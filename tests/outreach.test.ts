@@ -257,6 +257,22 @@ describe("outreach: what is stored and what reaches a model", () => {
     expect(outreachMessageIssues("  ", [], null)).toEqual(["Write the message first."]);
   });
 
+  it("lets a founder say 'I built' whatever voice the project posts in", () => {
+    // The sentence a real gpt-4o draft opened with on 2026-11-29. With a real
+    // profile (brand voice by default) the check used to block every agent draft.
+    const profile = { ...DEMO_PROJECT.profile, publisherVoice: "brand" as const };
+    const message = `I built ${profile.name} for people who run scheduled jobs. Try it once and tell me what was unclear.`;
+    expect(outreachMessageIssues(message, DEMO_PROJECT.facts, profile)).toEqual([]);
+    // The founder voice is not a licence to report results.
+    expect(
+      outreachMessageIssues(
+        `I built ${profile.name}. In one experiment, activity picked up in just 72 hours.`,
+        DEMO_PROJECT.facts,
+        profile
+      )
+    ).not.toEqual([]);
+  });
+
   it("suggests only research sources with a real quote that are not listed yet", () => {
     const source = (id: string, verification: string) => ({
       id,
