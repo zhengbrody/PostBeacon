@@ -68,8 +68,13 @@ export function outreachMessageIssues(
     issues.push(`Keep it under ${OUTREACH_LIMITS.message} characters.`);
   if (PLACEHOLDER.test(text))
     issues.push("Replace the placeholder with real words before sending.");
+  // A contact message is always sent by the founder in person, so "I built this"
+  // is honest here whatever voice the project uses for public posts.
   if (profile)
-    for (const issue of auditDraftSafety({ hook: "", body: text }, facts, profile).issues)
+    for (const issue of auditDraftSafety({ hook: "", body: text }, facts, {
+      ...profile,
+      publisherVoice: "founder",
+    }).issues)
       issues.push(issue.title);
   return [...new Set(issues)];
 }
