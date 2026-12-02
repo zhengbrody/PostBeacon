@@ -578,3 +578,46 @@ describe("auditDraftSafety — honest copy the blocking checks must let through"
     expect(performance.now() - started).toBeLessThan(150);
   });
 });
+
+describe("guarantee negation reaches the promise (M27.3 follow-up)", () => {
+  const product = (name: string): ProductProfile => ({ ...DEMO_PROJECT.profile, name });
+  const codes = (body: string, name = "Cronwise") =>
+    auditDraftSafety(post(body, "Cron monitoring"), [], product(name)).issues.map(
+      (item) => item.code
+    );
+
+  it.each([
+    "No setup and guaranteed results.",
+    "Without any config it works every time.",
+    "Nothing to install and it never fails.",
+    "Not a toy, so results are guaranteed.",
+  ])("blocks %s", (body) => {
+    expect(codes(body)).toContain("unsupported-guarantee");
+  });
+
+  it.each([
+    "No guarantees.",
+    "Without any guarantee.",
+    "I can't guarantee anything.",
+    "Nothing is guaranteed.",
+    "I am not going to tell you this is guaranteed.",
+    "We don't offer a money-back guarantee.",
+  ])("passes %s", (body) => {
+    expect(codes(body)).not.toContain("unsupported-guarantee");
+  });
+
+  it("matches the product name case-sensitively", () => {
+    expect(codes("Guaranteed checks your cron jobs.", "Guaranteed")).not.toContain(
+      "unsupported-guarantee"
+    );
+    expect(codes("With Guaranteed, delivery is guaranteed.", "Guaranteed")).toContain(
+      "unsupported-guarantee"
+    );
+  });
+
+  it("stays fast when a one-letter product name repeats", () => {
+    const started = performance.now();
+    codes("no guarantee ".repeat(4000), "a");
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});

@@ -58,7 +58,11 @@ export function outreachUrl(raw: unknown): string | undefined {
 const OUTCOME = "fix|solve|resolve|prevent|stop|avoid|end|eliminate";
 const POINTER = "(?:exactly\\s+)?(?:this|that|it|these|those)\\b";
 /** What the person is struggling with: "that", "this for you", "your problem". */
-const THEIR_PROBLEM = `(?:${POINTER}|your\\s+(?:\\w+\\s+)?(?:problems?|issues?|bugs?|pain|headaches?|troubles?)\\b)`;
+const PROBLEM_NOUN = "problems?|issues?|bugs?|pain|headaches?|troubles?|outages?|errors?";
+const GONE_WRONG =
+  "missed|missing|failed|failing|broken|lost|removed|deleted|flaky|slow|duplicate|rejected";
+/** What the person is struggling with: "that", "your on-call pain", "your missed backups", "the problem you described", "everything". */
+const THEIR_PROBLEM = `(?:${POINTER}|everything\\b|your\\s+(?:[\\w-]+\\s+){0,2}(?:${PROBLEM_NOUN})\\b|your\\s+(?:${GONE_WRONG})\\s+[\\w-]+|the\\s+(?:${PROBLEM_NOUN})\\b)`;
 
 /** A phrase that may be a promise, and whether a verified claim says the same. */
 interface PromisePattern {
@@ -134,9 +138,12 @@ const sentences = (text: string) =>
     .map((part) => part.trim())
     .filter(Boolean);
 
+/** A hedge or "you said" excuses only the clause it sits in, not a promise after "and". */
+const CLAUSE_BREAK = /[,;:\u2014\u2013]|\s-\s|\b(?:and|but)\b/i;
+
 /**
  * The first phrase that promises something no verified fact says, if any.
- * Sentences matching one of `exempt` are skipped whole.
+ * A match is skipped when one of `exempt` appears in its own clause.
  */
 function unsupportedPromise(
   message: string,
@@ -146,10 +153,14 @@ function unsupportedPromise(
 ): string | undefined {
   const verified = trialProductFacts(facts).map((fact) => fact.claim.toLowerCase());
   for (const sentence of sentences(message)) {
-    if (exempt.some((skip) => skip.test(sentence))) continue;
     for (const { pattern, stated } of patterns) {
       const match = pattern.exec(sentence);
-      if (match && !stated(match, verified)) return match[0];
+      if (!match) continue;
+      const before = sentence.slice(0, match.index).split(CLAUSE_BREAK).pop() ?? "";
+      const clause = before + match[0];
+      // A question is judged whole: its mark sits at the end of the sentence.
+      if (exempt.some((skip) => skip.test(skip === QUESTION ? sentence : clause))) continue;
+      if (!stated(match, verified)) return match[0];
     }
   }
   return undefined;

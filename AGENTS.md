@@ -319,7 +319,7 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
                         Buffer publishing, voice lint and Copilot prompt contract; 103 files /
-                        1322 offline tests as of 2026-12-01; eval.live (gated)
+                        1352 offline tests as of 2026-12-02; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -470,8 +470,13 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   green; browser-verified at desktop and 375 px. Two real gpt-4o requests: two contact
   messages with distinct person-specific closings and no promise, the unrelated person
   left out; one X draft at 277 characters, truth and voice clean. No SQL, env, dependency
-  or schema change. Deferred with evidence: promise phrasings that still slip through,
-  unchecked Copilot reply prose, soft capability claims. See `docs/M27.3-draft-quality.md`.
+  or schema change. The reviewer's three deferred findings (whole-sentence exemptions,
+  a narrow problem object, a negation window that crossed "and") were fixed the next day
+  with 30 more tests (1352 total). PR #8 was merged while the CI dependency audit was red
+  on newly published advisories; PR #9 patched them (next 15.5.29, 0 vulnerabilities) and
+  was the first full CI run over this milestone. Still open: unchecked Copilot reply
+  prose, soft capability claims, present-tense promises. See
+  `docs/M27.3-draft-quality.md`.
 - **2026-11-29, contact drafts: founder voice + a tighter prompt** (PRs #6, #7). The
   first approved real `draftOutreachMessages` request was blocked by the Truth Gate as
   brand impersonation for opening "I built PostBeacon", so no agent-drafted message
