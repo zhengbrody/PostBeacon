@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import {
   OUTREACH_LIMITS,
   OUTREACH_STATUS_LABEL,
+  outreachMessageHints,
   outreachMessageIssues,
 } from "@/lib/outreach";
 import type { OutreachController } from "@/hooks/useOutreach";
@@ -45,6 +46,9 @@ function ContactRow({
     contact.message && editable
       ? outreachMessageIssues(contact.message, controller.facts, controller.profile)
       : [];
+  const hints = editable
+    ? outreachMessageHints(contact, controller.contacts, controller.facts)
+    : [];
   const id = `outreach-${contact.id}`;
 
   const copy = async () => {
@@ -112,6 +116,15 @@ function ContactRow({
                 <li key={issue}>Fix before sending: {issue}</li>
               ))}
             </ul>
+          )}
+          {hints.length > 0 && !dirty && (
+            <div role="note">
+              <ul className="mt-2 space-y-1 text-xs text-neutral-400">
+                {hints.map((hint) => (
+                  <li key={hint}>Worth a look, your call: {hint}</li>
+                ))}
+              </ul>
+            </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {dirty && (

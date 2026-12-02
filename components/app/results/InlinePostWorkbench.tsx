@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { DraftSafetyNotice } from "./DraftSafetyNotice";
+import { VoiceHint } from "./VoiceHint";
 import { DraftDecisionSupport } from "./DraftDecisionSupport";
 import type { ExecutionStep } from "@/lib/execution";
 import { buildPublishHandoff } from "@/lib/publishHandoff";
@@ -358,6 +359,7 @@ export function InlinePostWorkbench({
       </div>
 
       {(!safety.ready || !trialStale) && <DraftSafetyNotice report={safety} />}
+      <VoiceHint text={`${post.hook}\n\n${post.body}`} />
       {trialStale && (
         <p
           role="alert"

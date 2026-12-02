@@ -4,6 +4,7 @@ import { discoverChannels } from "@/lib/discovery";
 import { guardRoute } from "@/lib/usage";
 import { factsForPrompt } from "@/lib/facts";
 import {
+  contractForStrategyPrompt,
   groundRecommendations,
   scoreAllPlatforms,
   SCORING_PROMPT_VERSION,
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
 ${JSON.stringify(profile, null, 2)}
 
 EXPERIMENT SUCCESS CONTRACT:
-${successContract ? JSON.stringify(successContract, null, 2) : "Not configured. Do not invent a target."}
+${contractForStrategyPrompt(successContract)}
 
 ${factsForPrompt(ledger)}
 
@@ -85,6 +86,7 @@ Return JSON exactly:
 Rules:
 - At least one risk must be about avoiding looking like an ad / getting flagged on the strict communities (HN, Reddit, Lobsters).
 - Sequence the plan around the stated primary signal and evaluation window. Do not replace the founder's target with a different success definition.
+- Every field describes what to do next. No field may report a test, experiment, launch or metric result: none has been given to you, and the contract's target and window are not results.
 - Concrete over generic everywhere. Real numbers, real communities, real actions.`,
     });
 

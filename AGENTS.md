@@ -67,6 +67,10 @@ app/
                                  bounded operator dispatch; separately gated, not enabled
     buffer/{connections,callback,deliveries}/route.ts C.5 default-OFF owner-bound
                                  OAuth, exact publishing approvals and delivery receipts
+    weekly-task/route.ts        M27.1 signed-in weekly-task proposal; one bounded
+                                 model request, no state transition of its own
+    outreach/route.ts           M27.2 contact-message drafts from verified facts; the
+                                 person's label and link never reach a model
     billing/{checkout,webhook}/route.ts                              Polar checkout + webhook
 lib/
   types.ts              All shared types (Provider, ProductProfile, MarketingStrategy, ...)
@@ -153,6 +157,15 @@ lib/
                               shared-budget daily reservation and bounded dispatch
   autonomousResearch.ts / autonomousResearchServer.ts Approved exact-host public search,
                               independent quote checks and one existing OpenAI attempt
+  agentPlan.ts          M27 THE derived Marketing-agent plan: per step owner (agent or
+                        you), status, next action and model-request count; research
+                        counts only sources whose quote was really found
+  weeklyTask.ts / weeklyTaskServer.ts M27.1 one reviewed weekly product task: pure
+                        plan→confirm→build→verify→verified machine, bounded proposal
+                        budget, small history; PostBeacon never inspects code or repos
+  outreach.ts / outreachServer.ts M27.2 people-to-contact list (≤20, in workspace),
+                        founder-voice drafts for up to five people in one request,
+                        founder-reported sent/reply; sends nothing, searches for nobody
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
@@ -205,6 +218,12 @@ hooks/
                         explicit review into the reducer; no localStorage job ledger
   useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
                         commands; aborts stale work, no connect/send on focus or refresh
+  useAgentRun.ts        M27 runs the plan's agent steps in a row after one explicit
+                        start; nothing is persisted, so a reload ends the run
+  useAgentMission.ts    Standing delegations live on the server; never starts work on
+                        polling, rendering or fictional examples
+  useWeeklyTask.ts      M27.1 weekly-task reads/commands (one bounded request)
+  useOutreach.ts        M27.2 contact list + draft commands; stale requests abort
 components/
   ui/                   Button, Card, Badge, Spinner, Field, Tabs (design system primitives)
   app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
@@ -216,11 +235,18 @@ components/
                         score library), ResultsView (workspace orchestrator:
                         action-first Today + Strategy Library/Progress/Weekly Review),
                         PlanSummary, CopilotPanel, ProjectBar, SignIn, AuthScreen (guest
-                        preview + explicit login handoff), DemoGuide, Paywall,
+                        preview + explicit login handoff), DemoGuide,
+                        AgentPlanCard (M27: the whole agent plan, its next step and
+                        its stopping points), WeeklyTaskCard (M27.1),
+                        OutreachCard (M27.2 — Diagnose and Today), Paywall,
                         UsageBadge, FeedbackCTA
   app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench,
                         DraftDecisionSupport, ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
-                        ReviewTab — plus the full report (PlanReport wrapping
+                        ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
+                        DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
+                        VoiceHint (M27.3 non-blocking marketing-phrasing hint),
+                        BufferPublishingCard (default-OFF approved scheduling)
+                        — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
   landing/              Nav, Hero, HowItWorks, PlatformShowcase, Pricing, FAQ, Footer
@@ -261,6 +287,24 @@ docs/M26.C1-dependency-migration.md Approved Zod 4/OpenAI SDK 7 security migrati
                                   installed-SDK wire regression and release boundaries
 docs/M26.C5-approved-buffer-scheduling.md Default-OFF approved scheduling contract,
                         threat/data-rights boundaries and operator installation gates
+docs/M26.C2.0-bounded-agent-runs.md  Flag-closed owner-scoped agent jobs, atomic
+                        reservations, fenced worker and manual-review boundary
+docs/M26.C2.1-assisted-publishing-plan.md  User-initiated composer handoff plus the
+                        approved-API distribution contract that is NOT implemented
+docs/M26.C2.2-cmo-trial-workbench.md  Editable CMO Brief, product-led trial kit and
+                        dual-confirm release evidence
+docs/M26.C3-daily-research-pilot.md  Standing public-source research authorization,
+                        budgets, expiry and the separate installation/enablement gates
+docs/M26.C4-beta-hardening-and-distribution.md  Cross-owner/usage P1 fixes, ownership
+                        and atomic-usage migrations and their installation gates
+docs/M27.1-weekly-task.md  One reviewed, founder-verified weekly product task (phase 1)
+docs/M27.2-outreach.md  People to contact: agent drafts, founder sends; plus the two
+                        prompt/truth-check fixes found by the first real draft
+docs/M27.3-draft-quality.md  Promise/result/voice guards, the independent review's
+                        findings and fixes, real-request evidence, what stays open
+docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
+                        only the owner can turn on, what is NOT verified on production
+docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
 tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook route, validate,
                         golden (12-fixture offline evals), generateRoute, flowReducer
                         (state-machine invariants), storage (draft migrations), workspace
@@ -272,14 +316,22 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         destructive gates, memory), account (deletion coverage vs schema,
                         export), guest preview (quota/config/token/route/orchestration/handoff),
                         retention, log (redaction), privacy (source consistency, provider
-                        ordering); eval.live (gated)
+                        ordering), success contract, experiment queue/history, trial
+                        editorial, agent plan/runs/missions, weekly task, outreach and
+                        Buffer publishing, voice lint and Copilot prompt contract; 103 files /
+                        1322 offline tests as of 2026-12-01; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
                         (owner-only RLS) + delete RPC
-supabase/migrations/    production-safe, transactional repair migrations
-supabase/audit.sql      single-result PASS/FAIL report for project columns/tables/RLS/
-                        policies/cascades/RPC
+supabase/migrations/    11 production-safe, transactional repair + additive migrations
+                        (workspace + delete RPC, outcome verdict, agent runs, agent
+                        missions, atomic usage, workspace ownership, Buffer
+                        connections/deliveries/data rights)
+supabase/audit*.sql     single-result PASS/FAIL reports: base (projects/tables/RLS/
+                        policies/cascades/RPC) + workspace ownership, usage, agent
+                        runs, agent missions, Buffer connections/deliveries/data
+                        rights — 59 checks, all PASS in production (2026-10-27)
 .github/workflows/ci.yml  dependency audit · typecheck · lint · format:check · offline tests · build on every push/PR
 eslint.config.mjs / .prettierrc.json   non-interactive lint + format (next lint is deprecated)
 ```
@@ -364,7 +416,7 @@ The signed-out preview additionally needs the complete fail-closed set documente
   URL/token; DeepSeek needs its separate guest-preview opt-in and the visitor's
   server-enforced pre-submit acknowledgement.
 
-**Live (verified 2026-07-25):** Vercel project `zhengbrodys-projects/postbeacon` → **https://postbeacon.app** + www.
+**Live (verified 2026-11-30):** Vercel project `zhengbrodys-projects/postbeacon` → **https://postbeacon.app** + www.
 Porkbun DNS: apex `A 76.76.21.21`, www `CNAME cname.vercel-dns.com` (nameservers stay on Porkbun).
 Set in Vercel: OPENAI/DEEPSEEK keys; Claude is intentionally disabled. Supabase public configuration is enabled and the
 production login gate is active. `SUPABASE_SERVICE_ROLE_KEY` is configured as a Sensitive,
@@ -383,9 +435,54 @@ configured and verified; in-app reminders remain active. Signed-out preview is l
 Upstash persistent visitor/global quota, signing secret and DeepSeek pre-submit consent gate;
 the 2026-07-25 production acceptance passed first success, repeat 429, consent 400 and
 cross-origin 403. Aggregate product-health reporting is operator-only at `/api/metrics`.
+Current production (read 2026-11-30): merging to `main` auto-deploys, and the alias
+serves `3f5f6d2` (PR #7) built 2026-11-29 16:50 PT, so M27.1/M27.2 are live in code.
+Production env names present: OPENAI/DEEPSEEK keys, `DEFAULT_PROVIDER`,
+`NEXT_PUBLIC_DEEPSEEK_FALLBACK`, Supabase public config + service role, `CRON_SECRET`,
+`RETENTION_DAYS`, `NEXT_PUBLIC_PRIVACY_EMAIL`, the full guest-preview set,
+`SEARCH_API_KEY` (added 2026-10-27, after the C.3 entry below said it was absent),
+`AGENT_RUNS_ENABLED`, `AGENT_MISSIONS_ENABLED`, `BUFFER_PUBLISHING_ENABLED=false`.
+Absent, therefore off: Resend/event email, all Polar variables, `SCRAPE_API_KEY` and
+every Buffer OAuth credential. Nothing in M27 has been exercised on production yet.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-01**: **M27.3 — draft quality: honest copy passes, invented results and
+  promises do not.** Built by three parallel agents in separate worktrees, attacked by an
+  independent review agent, fixed, re-reviewed, then shipped. (1) Contact drafts: the
+  prompt lost its parrot-able example question and may not imply the product fixes the
+  person's problem unless a verified fact says so; code blocks an assured outcome no fact
+  states ("It will fix that") and quotes the phrase, while an implied purpose or a repeated
+  closing is a non-blocking hint. (2) `lintVoice` is whole-word and inflection-aware
+  (leverages, seamlessly, game-changing) with literal-sense exemptions, and the workbench
+  shows a non-blocking "Sounds like marketing copy" hint live (`VoiceHint`, prompt g6).
+  (3) The Truth Gate's result check covers elapsed-time, counted-response, "our tests
+  show", "early results" and "since launching" phrasings per sentence, and a narrow new
+  issue blocks absolute promises (guaranteed, risk-free, never fails, 100% uptime) no fact
+  states. (4) Copilot prompts carry a code-computed list of experiments with a recorded
+  outcome; any copy-producing request gets the goal and signal only, never the target or
+  window; the strategy prompt gets labelled sentences instead of a raw contract (s3). The
+  review's first verdict was SHIP AFTER FIXES: six executed false positives in blocking
+  checks (bare "100%", curly-quote negations, the honest disclaimer "I can't promise it
+  will fix that", capability and builder-story sentences, product-behaviour sentences, the
+  Copilot repair button still receiving the target) — all fixed and pinned by tests;
+  second verdict SHIP. 1322 offline tests (was 1095), typecheck, lint, format and build
+  green; browser-verified at desktop and 375 px. Two real gpt-4o requests: two contact
+  messages with distinct person-specific closings and no promise, the unrelated person
+  left out; one X draft at 277 characters, truth and voice clean. No SQL, env, dependency
+  or schema change. Deferred with evidence: promise phrasings that still slip through,
+  unchecked Copilot reply prose, soft capability claims. See `docs/M27.3-draft-quality.md`.
+- **2026-11-29, contact drafts: founder voice + a tighter prompt** (PRs #6, #7). The
+  first approved real `draftOutreachMessages` request was blocked by the Truth Gate as
+  brand impersonation for opening "I built PostBeacon", so no agent-drafted message
+  could be marked sent for a project in brand voice. A contact message is always sent by
+  the founder, so `lib/contentSafety.ts` now reads it in founder voice; reported results
+  are still refused. The prompt then gained four rules — open with one detail the person
+  stated, never make a fact stronger than its words, use "I" and never "we", end with a
+  question answerable in one line — and a second approved request (2.4 s, gpt-4o) came
+  back clean and passed the gate. Recorded and NOT fixed: the opening can read as a
+  promise no fact supports, and the closing question is the prompt's own example word
+  for word. One draft is one sample. Evidence in `docs/M27.2-outreach.md`.
 - **2026-11-28, M27.2 outreach (beta)**: New "People to contact" list beside the
   Marketing agent plan (`lib/outreach.ts`, `/api/outreach`, `OutreachCard`). The founder
   adds a person (own label, optional public link, the need they described) or takes one
@@ -394,6 +491,20 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   nothing and does not search for people. Label and link never reach a model. Stored in
   `workspace.outreach` (≤20), so owner-only RLS, export, deletion and retention already
   apply; no migration. See `docs/M27.2-outreach.md` for checks and what is not verified.
+- **2026-11-27, M27.1 weekly task (beta)**: Today and Diagnose open with **This week's
+  task** (`lib/weeklyTask.ts`, `lib/weeklyTaskServer.ts`, `/api/weekly-task`,
+  `WeeklyTaskCard`, `useWeeklyTask`). The founder supplies the user pain, the success
+  signal (prefilled from the Success Contract) and the hours available; one bounded
+  request proposes exactly one task with cited verified facts, smallest scope,
+  acceptance scenarios, test requirements, assumptions, non-goals and unknowns. Code
+  owns every transition (plan → confirm → build → verify → verified); the model only
+  proposes, and a test pins prompt plus data under 6,500 characters even with a 60-fact
+  ledger. The Build Brief is copyable for Codex / Claude Code / Cursor, progress notes
+  are the founder's log and never evidence, and only the founder marks a task verified —
+  the card states that PostBeacon inspected neither product nor repository. Closing or
+  abandoning frees the slot and leaves a one-line history. Draft schema v13 rides
+  existing project JSON; no SQL. URL → facts → goal → task → Brief costs two model
+  requests and needs no channel strategy. See `docs/M27.1-weekly-task.md`.
 - **2026-10-27 production release accepted (Buffer OFF)**: Application revision
   `ec6e29b` is READY at `postbeacon.app` through
   `dpl_79X252qADUvm5xuhXSpxXQvUSnNW`; GitHub CI run `40643770186` passed every gate.

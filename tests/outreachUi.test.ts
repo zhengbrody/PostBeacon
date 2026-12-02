@@ -151,6 +151,52 @@ describe("outreach card", () => {
     expect(() => button("Record as sent")).toThrow();
   });
 
+  it("shows an implied promise as a hint and still offers copy and sent", async () => {
+    await mount(project(false));
+    await addPerson();
+    await type(
+      "Your message",
+      "You said picking a channel is hard. I built a tool to help with this. Try it?"
+    );
+    await click("Save message");
+    expect(text()).toContain('Worth a look, your call: "to help with this"');
+    expect(text()).not.toContain("Fix before sending");
+    expect(button("Copy message")).toBeTruthy();
+    expect(button("Record as sent")).toBeTruthy();
+  });
+
+  it("blocks a promised outcome, and marks agent drafts that end alike without blocking them", async () => {
+    const ending = "Would you try it once and tell me what was unclear?";
+    outreachApi.mockResolvedValue({
+      drafts: [
+        { alias: "c1", message: `You said channels are hard. ${ending}`, factIds: [] },
+        { alias: "c2", message: `You said posts take hours. ${ending}`, factIds: [] },
+        { alias: "c3", message: "You lost a post. It will fix that.", factIds: [] },
+      ],
+      meta: { provider: "openai", model: "m" },
+    });
+    await mount(project(false), "owner-1");
+    for (const n of [1, 2, 3]) {
+      await type("Who (your own label)", `Founder ${n}`);
+      await type("What they said they need", `Cannot tell which channel to try, ${n}`);
+      await click("Add to list");
+    }
+    await click("Draft 3 messages");
+    const rows = Array.from(container.querySelectorAll("li.rounded-lg")).map(
+      (row) => row.textContent ?? ""
+    );
+    expect(rows).toHaveLength(3);
+    for (const row of rows.slice(0, 2)) {
+      expect(row).toContain("Another message on your list ends with almost the same");
+      expect(row).toContain("Copy message");
+    }
+    // The hints stay a real list inside the note, not a list whose role was replaced.
+    expect(container.querySelector('[role="note"] > ul > li')).not.toBeNull();
+    expect(container.querySelector('ul[role="note"]')).toBeNull();
+    expect(rows[2]).toContain("Fix before sending: Remove the promise");
+    expect(rows[2]).not.toContain("Copy message");
+  });
+
   it("keeps the list unchanged and says so when drafting fails", async () => {
     outreachApi.mockRejectedValue(new Error("Daily limit reached."));
     await mount(project(false), "owner-1");
