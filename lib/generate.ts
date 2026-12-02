@@ -1,6 +1,6 @@
 import { generateJsonMeta } from "./llm";
 import { asRecord, asRecordList, asStringList } from "./coerce";
-import { ANTI_AI_RULES } from "./voice";
+import { ANTI_AI_RULES, VOICE_FINAL_CHECK } from "./voice";
 import { factsForPrompt } from "./facts";
 import { platformSupportsThreadReplies, type PlatformDef } from "./platforms";
 import type {
@@ -14,7 +14,7 @@ import type {
 } from "./types";
 
 /** Bump when the content prompt changes (recorded on every output). */
-export const GENERATE_PROMPT_VERSION = "g5";
+export const GENERATE_PROMPT_VERSION = "g6";
 
 /**
  * What the draft prompt is told about the success contract. Only the goal and
@@ -119,7 +119,9 @@ Field notes:
 - "howToPost": the concrete mechanics — where exactly to post, format, what to lead with
 - "whatToAvoid": the move that gets you flagged or ignored on ${p.name}
 - "firstReplies": ${supportsThreadReplies ? "2-3 short, truthful comments/replies that continue a real discussion without pretending another person spoke" : "MUST be [] because this channel has no native founder-seeded thread; put the real follow-up mechanic in howToPost instead"}
-- "postingWindow": the specific best window to post (default to "${p.bestTime}")`,
+- "postingWindow": the specific best window to post (default to "${p.bestTime}")
+
+${VOICE_FINAL_CHECK}`,
   });
 
   const posts: PlatformPost[] = asRecordList(data.posts).map((post) => ({
