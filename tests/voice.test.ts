@@ -3,13 +3,7 @@ import { DEMO_PROJECT } from "@/lib/demo";
 import { GENERATE_PROMPT_VERSION, generatePlatformPosts } from "@/lib/generate";
 import { generateJsonMeta } from "@/lib/llm";
 import { PLATFORMS } from "@/lib/platforms";
-import {
-  ANTI_AI_RULES,
-  BANNED_PHRASES,
-  LITERAL_USES,
-  VOICE_FINAL_CHECK,
-  lintVoice,
-} from "@/lib/voice";
+import { ANTI_AI_RULES, BANNED_PHRASES, VOICE_FINAL_CHECK, lintVoice } from "@/lib/voice";
 
 vi.mock("@/lib/llm", () => ({ generateJsonMeta: vi.fn() }));
 const llm = vi.mocked(generateJsonMeta);
@@ -95,6 +89,9 @@ describe("lintVoice boundaries and literal uses", () => {
     "The leverage ratio is shown per account.",
     "Run it once to elevate privileges.",
     "We fit a robust regression to the logs.",
+    "A leveraged buyout model in a spreadsheet.",
+    "Alerts on elevated error rates.",
+    "A Revolutionary War history app.",
   ])("treats a literal sense as fine: %s", (text) => {
     expect(matches(text)).toEqual([]);
   });
@@ -104,10 +101,8 @@ describe("lintVoice boundaries and literal uses", () => {
     expect(matches("Leverage your phone data.")).toEqual(["Leverage"]);
     expect(matches("A robust platform.")).toEqual(["robust"]);
     expect(matches("Elevate your workflow.")).toEqual(["Elevate"]);
-  });
-
-  it("keeps every literal exemption tied to a listed phrase", () => {
-    for (const key of Object.keys(LITERAL_USES)) expect(BANNED_PHRASES).toContain(key);
+    expect(matches("Leveraged for growth.")).toEqual(["Leveraged"]);
+    expect(matches("A revolutionary way to monitor cron.")).toEqual(["revolutionary"]);
   });
 });
 

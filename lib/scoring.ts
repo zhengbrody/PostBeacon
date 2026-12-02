@@ -31,6 +31,10 @@ export const SCORING_PROMPT_VERSION = "s3";
  * shown "72h" beside a goal has written it up as a result that already
  * happened. The route receives no experiment data, so no result exists here.
  */
+/** Founder-typed text inside a prompt: one line, bounded. */
+const promptLine = (value: string, max: number) =>
+  value.replace(/\s+/g, " ").trim().slice(0, max);
+
 export function contractForStrategyPrompt(successContract?: SuccessContract): string {
   if (!successContract) {
     return "Not configured. Do not invent a target, and do not report any result.";
@@ -41,8 +45,8 @@ export function contractForStrategyPrompt(successContract?: SuccessContract): st
       ? "Baseline before the experiment: not given. Do not assume one."
       : `Baseline before the experiment (entered by the founder): ${unit}${successContract.baseline}`;
   return `This is the rule a FUTURE experiment will be judged by. It is not a result: you have been given no experiment outcomes, so report none.
-Primary goal: ${successContract.primaryGoal}
-Signal the founder will count: ${signalLabel(successContract)}
+Primary goal: ${promptLine(successContract.primaryGoal, 500)}
+Signal the founder will count: ${promptLine(signalLabel(successContract), 80)}
 ${baseline}
 Minimum result that would count as meaningful: ${unit}${successContract.minimumResult}
 When it will be read: ${successContract.evaluationWindow} after the founder publishes

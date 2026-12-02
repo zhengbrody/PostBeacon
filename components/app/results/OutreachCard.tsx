@@ -118,11 +118,13 @@ function ContactRow({
             </ul>
           )}
           {hints.length > 0 && !dirty && (
-            <ul className="mt-2 space-y-1 text-xs text-neutral-400" role="note">
-              {hints.map((hint) => (
-                <li key={hint}>Worth a look, your call: {hint}</li>
-              ))}
-            </ul>
+            <div role="note">
+              <ul className="mt-2 space-y-1 text-xs text-neutral-400">
+                {hints.map((hint) => (
+                  <li key={hint}>Worth a look, your call: {hint}</li>
+                ))}
+              </ul>
+            </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {dirty && (

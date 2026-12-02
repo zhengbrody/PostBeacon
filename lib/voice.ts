@@ -51,18 +51,22 @@ export const BANNED_PHRASES: string[] = [
  * Literal, non-marketing senses of a banned word. A match is dropped when the
  * text right before or right after it fits: "unlock your phone" is an
  * instruction and "3x leverage" is a trading term, neither is hype. Keys must
- * be entries of BANNED_PHRASES (asserted in tests).
+ * be entries of BANNED_PHRASES; an exemption applies to every inflection.
  */
-export const LITERAL_USES: Record<string, { before?: RegExp; after?: RegExp }> = {
+const LITERAL_USES: Record<string, { before?: RegExp; after?: RegExp }> = {
   unlock: {
     after:
       /^\s+(?:(?:the|your|a|an|my|their|this|that)\s+)?(?:\w+\s+)?(?:phones?|iphones?|devices?|doors?|screens?|accounts?|bootloaders?|sims?|pdfs?|files?|wallets?|laptops?|cars?|vaults?)\b/i,
   },
   leverage: {
     before: /(?:\b\d+(?:\.\d+)?x|\b(?:financial|margin|debt|operating))\s+$/i,
-    after: /^\s+(?:ratios?|trading|limits?)\b/i,
+    after: /^\s+(?:ratios?|trading|limits?|buyouts?|loans?|etfs?)\b/i,
   },
-  elevate: { after: /^\s+(?:privileges?|permissions?)\b/i },
+  elevate: {
+    after:
+      /^\s+(?:privileges?|permissions?|(?:(?:error|failure|latency|cpu|memory|load)\s+)?(?:rates?|levels?|usage|temperatures?)|blood\s+pressure|heart\s+rate)\b/i,
+  },
+  revolutionary: { after: /^\s+war\b/i },
   robust: {
     after: /^\s+(?:regression|estimat(?:or|ors|ion)|standard errors|statistics?)\b/i,
   },

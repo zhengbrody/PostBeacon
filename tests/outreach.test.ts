@@ -396,10 +396,18 @@ describe("outreach: promises and repeated endings in a contact message", () => {
     const supported = [
       fact("f1", "Prevents duplicate posts across channels."),
       fact("f2", "Helps founders choose a first channel."),
-      fact("f3", "A removed draft never has to be rewritten."),
+      fact("f3", "You never lose a draft again."),
     ];
     expect(blocked("It will prevent that.", supported)).toEqual([]);
-    expect(blocked("So this never happens again.", supported)).toEqual([]);
+    expect(blocked("With it you'll never lose a draft again.", supported)).toEqual([]);
+    // "Never" or "again" in a fact is not the same outcome.
+    expect(blocked("So this never happens again.", supported)).toHaveLength(1);
+    expect(
+      blocked("So this never happens again.", [
+        fact("f4", "A removed draft never has to be rewritten."),
+        fact("f5", "Run the check again at any time."),
+      ])
+    ).toHaveLength(1);
     expect(hints("I built it to help with this.", supported)).toEqual([]);
     // An inferred fact is not support.
     const guessed = supported.map((f) => ({ ...f, status: "inferred" as const }));
@@ -420,12 +428,56 @@ describe("outreach: promises and repeated endings in a contact message", () => {
       expect(outreachMessageIssues(message, FACTS, profile), message).toEqual([]);
       expect(hints(message), message).toEqual([]);
     }
-    // Disclaiming the outcome is the opposite of promising it. (The shared truth
-    // check separately reads "can't promise" as a product limitation.)
-    const disclaimed = "I can't promise it will fix that. Would you tell me if it does?";
-    expect(blocked(disclaimed)).toEqual([]);
-    expect(blocked("There is no guarantee this never happens again.")).toEqual([]);
-    expect(hints(disclaimed)).toEqual([]);
+    // Disclaiming the outcome is the opposite of promising it, with either apostrophe.
+    for (const disclaimed of [
+      "I can't promise it will fix that. Would you tell me if it does?",
+      "I can’t promise it will fix that. Would you tell me if it does?",
+      "I can't promise it will fix that.",
+      "I can't guarantee anything. Would you try it?",
+      "I can’t guarantee anything. Would you try it?",
+      "I built PostBeacon. I cannot say it will fix that.",
+      "There is no guarantee this never happens again.",
+    ]) {
+      expect(outreachMessageIssues(disclaimed, FACTS, profile), disclaimed).toEqual([]);
+      expect(hints(disclaimed), disclaimed).toEqual([]);
+    }
+  });
+
+  it("does not read behaviour, a hope or the person's own words as a promise", () => {
+    for (const message of [
+      "It will stop sending alerts after 5 failures.",
+      "PostBeacon will end the trial after 14 days.",
+      "I hope it will fix that.",
+      "I think it will fix that, but tell me if not.",
+      "This will probably solve nothing for you, honestly.",
+      "You said it never happens again after a restart. Is that right?",
+      "You mentioned it will never run on time again.",
+      "It is 100% free. Would you try it?",
+    ])
+      expect(outreachMessageIssues(message, FACTS, profile), message).toEqual([]);
+  });
+
+  it("names the promised phrase so the founder knows which sentence to change", () => {
+    expect(
+      outreachMessageIssues("Reddit removed your post. It will fix that.", FACTS, profile)
+    ).toEqual([
+      'Remove the promise "It will fix that". No verified fact says their problem will be fixed or never happen again.',
+    ]);
+    expect(blocked("PostBeacon will solve your posting problem.")[0]).toContain(
+      '"PostBeacon will solve your posting problem"'
+    );
+    expect(blocked("Use it so this never happens again.")[0]).toContain(
+      '"this never happens again"'
+    );
+  });
+
+  it("does not hint at a question about what the person tried or wants", () => {
+    for (const question of [
+      "What would solve this for you?",
+      "What did you try to fix it?",
+      "Is anyone able to fix this?",
+    ])
+      expect(hints(`You said Reddit removed your post. ${question}`), question).toEqual([]);
   });
 
   it("finds drafts in one batch that end with almost the same sentence", () => {

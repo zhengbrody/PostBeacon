@@ -39,7 +39,9 @@ const list = <T>(v: T[] | undefined | null): T[] => (Array.isArray(v) ? v : []);
  * the goal and the signal only: the numeric target and the 24h/72h window
  * describe how a later read is judged, and a copywriting model that sees them
  * has written them up as a result ("Our 72-Hour Result"). Advice actions keep
- * the full contract, labelled as a rule about the future.
+ * the full contract, labelled as a rule about the future. A request bound to
+ * one draft (the repair and "ask Copilot" entry points use `ask`) produces a
+ * full variant of that draft, so it is copywriting whatever its action.
  */
 const COPY_ACTIONS = new Set<CopilotAction>(["rewrite", "improve-posts", "first-replies"]);
 
@@ -195,7 +197,7 @@ function buildContext(req: CopilotRequest): string {
   const ledger = factsForPrompt(list(req.facts));
   if (ledger) out.push("", ledger);
 
-  const copyOnly = COPY_ACTIONS.has(action);
+  const copyOnly = COPY_ACTIONS.has(action) || req.targetPostIdx !== undefined;
   const contract = req.workspace?.successContract;
   if (contract) {
     out.push(

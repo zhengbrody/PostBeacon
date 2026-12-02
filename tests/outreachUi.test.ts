@@ -190,6 +190,9 @@ describe("outreach card", () => {
       expect(row).toContain("Another message on your list ends with almost the same");
       expect(row).toContain("Copy message");
     }
+    // The hints stay a real list inside the note, not a list whose role was replaced.
+    expect(container.querySelector('[role="note"] > ul > li')).not.toBeNull();
+    expect(container.querySelector('ul[role="note"]')).toBeNull();
     expect(rows[2]).toContain("Fix before sending: Remove the promise");
     expect(rows[2]).not.toContain("Copy message");
   });
