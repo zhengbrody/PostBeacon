@@ -132,8 +132,14 @@ const ABSOLUTE_GUARANTEE = new RegExp(ABSOLUTE_GUARANTEE_SOURCE, "gi");
 const STATES_GUARANTEE = new RegExp(ABSOLUTE_GUARANTEE_SOURCE, "i");
 // "can't guarantee", "nothing is guaranteed", "not going to tell you this is
 // guaranteed": a negation earlier in the same run of words.
-const NEGATED_GUARANTEE =
-  /\b(?:no|not|never|without|nothing|nobody|no\s+one|can't|cannot|don't|doesn't|didn't|won't|wouldn't|isn't|aren't|wasn't)\s+(?:[\w'-]+\s+){0,6}$/i;
+// The negation has to reach the match: it may not cross "and/but/so/then",
+// and a bare "no"/"without" only negates the next word or two ("no
+// guarantees"), so "No setup and guaranteed results" stays a promise.
+const NEGATION_FILLER = String.raw`(?:(?!(?:and|but|so|then)\b)[\w'-]+\s+)`;
+const NEGATED_GUARANTEE = new RegExp(
+  String.raw`\b(?:(?:not|never|nothing|nobody|no\s+one|can't|cannot|don't|doesn't|didn't|won't|wouldn't|isn't|aren't|wasn't)\s+${NEGATION_FILLER}{0,6}|(?:no|without)\s+${NEGATION_FILLER}{0,1})$`,
+  "i"
+);
 // "Guaranteed delivery is not something cron gives you."
 const DENIED_AFTER =
   /^[^,;:.!?\n—–]{0,40}\b(?:is|are)(?:\s+not|n't)\s+(?:something|a\s+thing|real|possible|what|how)\b/i;
@@ -282,13 +288,12 @@ function unsupportedGuaranteeSentence(
   corpus: string[],
   productName: string
 ): string | undefined {
-  const name = productName.trim().toLowerCase();
+  // Case-sensitive: a product called "Guaranteed" does not excuse "guaranteed".
+  const name = productName.trim();
   const withinName = (sentence: string, start: number, end: number) => {
     if (!name) return false;
-    const lower = sentence.toLowerCase();
-    for (let at = lower.indexOf(name); at !== -1; at = lower.indexOf(name, at + 1))
-      if (at <= start && end <= at + name.length) return true;
-    return false;
+    const at = sentence.indexOf(name, Math.max(0, end - name.length));
+    return at !== -1 && at <= start && end <= at + name.length;
   };
   // Only a source that itself makes an absolute claim can support one.
   const assurances = corpus.filter((source) => STATES_GUARANTEE.test(source));

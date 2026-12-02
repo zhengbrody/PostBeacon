@@ -532,3 +532,42 @@ describe("outreach: promises and repeated endings in a contact message", () => {
     expect(hints(message)).toEqual([]);
   });
 });
+
+describe("promises that used to slip through (M27.3 follow-up)", () => {
+  const issues = (message: string) =>
+    outreachMessageIssues(message, [], DEMO_PROJECT.profile).filter((issue) =>
+      issue.startsWith("Remove the promise")
+    );
+
+  it.each([
+    // An exemption earlier in the sentence does not excuse a later clause.
+    "You said backups fail, and it will fix that.",
+    "You said it breaks; with Cronwise it will never happen again.",
+    "Maybe you noticed: it will fix that.",
+    "I don't know you, but it will fix that.",
+    "Not sure if you saw: it will fix that.",
+    // The person's problem named in more ways than a bare pointer.
+    "It will fix your missed backups.",
+    "It will fix the problem you described.",
+    "It will fix everything.",
+    "It will prevent the outage you had.",
+    "It will end your on-call pain.",
+  ])("blocks %s", (message) => {
+    expect(issues(message), message).toHaveLength(1);
+  });
+
+  it.each([
+    // The exemption sits in the promise's own clause.
+    "You said it never happens again after a restart. Is that right?",
+    "I hope it will fix that.",
+    "It will probably fix that.",
+    "I can't promise it will fix that.",
+    // Product behaviour, not the person's problem.
+    "It will stop sending alerts after 5 failures.",
+    "Cronwise will end the trial after 14 days.",
+    "It will end your trial after 14 days.",
+    "It will stop your scheduled job when you pause it.",
+  ])("passes %s", (message) => {
+    expect(issues(message), message).toEqual([]);
+  });
+});

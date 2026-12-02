@@ -328,7 +328,7 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
                         Buffer publishing, voice lint and Copilot prompt contract; 103 files /
-                        1322 offline tests as of 2026-12-01; eval.live (gated)
+                        1352 offline tests as of 2026-12-02; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -394,10 +394,10 @@ The signed-out preview additionally needs the complete fail-closed set documente
   URL/token; DeepSeek needs its separate guest-preview opt-in and the visitor's
   server-enforced pre-submit acknowledgement.
 
-**Live (verified 2026-11-30):** Vercel project `zhengbrodys-projects/postbeacon` → **https://postbeacon.app** + www.
+**Live (verified 2026-12-02):** Vercel project `zhengbrodys-projects/postbeacon` → **https://postbeacon.app** + www.
 Porkbun DNS: apex `A 76.76.21.21`, www `CNAME cname.vercel-dns.com` (nameservers stay on
-Porkbun). Merging to `main` auto-deploys production: the alias currently serves `3f5f6d2`
-(PR #7), built 2026-11-29 16:50 PT, so every M27 change is live.
+Porkbun). Merging to `main` auto-deploys production: the alias serves the latest `main`
+(M27.3 and its follow-ups, first deployed 2026-12-02), so every M27 change is live.
 Production env (names read 2026-11-30): `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`,
 `DEFAULT_PROVIDER` (openai) and `NEXT_PUBLIC_DEEPSEEK_FALLBACK` — Claude is intentionally
 disabled; Supabase public config plus `SUPABASE_SERVICE_ROLE_KEY` (Sensitive,
@@ -439,8 +439,13 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   green; browser-verified at desktop and 375 px. Two real gpt-4o requests: two contact
   messages with distinct person-specific closings and no promise, the unrelated person
   left out; one X draft at 277 characters, truth and voice clean. No SQL, env, dependency
-  or schema change. Deferred with evidence: promise phrasings that still slip through,
-  unchecked Copilot reply prose, soft capability claims. See `docs/M27.3-draft-quality.md`.
+  or schema change. The reviewer's three deferred findings (whole-sentence exemptions,
+  a narrow problem object, a negation window that crossed "and") were fixed the next day
+  with 30 more tests (1352 total). PR #8 was merged while the CI dependency audit was red
+  on newly published advisories; PR #9 patched them (next 15.5.29, 0 vulnerabilities) and
+  was the first full CI run over this milestone. Still open: unchecked Copilot reply
+  prose, soft capability claims, present-tense promises. See
+  `docs/M27.3-draft-quality.md`.
 - **2026-11-29**: **Two fixes from the first real contact draft** (PRs #6, #7). One
   approved real `draftOutreachMessages` request exposed a blocking bug: the Truth Gate read
   "I built PostBeacon" as brand impersonation, so an agent-drafted message could never be
@@ -1096,6 +1101,5 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   saved project and a mobile pass (nothing in M27.1/M27.2 has been exercised there).
 - Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
   Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
-- Next truth-gate pass (reviewer P2s, `docs/M27.3-draft-quality.md`): clause-scoped
-  outreach exemptions, a wider problem object, a tighter negation window; then gate
-  Copilot reply prose. Re-run the live golden eval to measure prompt g6 against M22.
+- Next truth-gate pass (`docs/M27.3-draft-quality.md`): gate Copilot reply prose and
+  present-tense promises. Re-run the live golden eval to measure prompt g6 against M22.
