@@ -18,7 +18,8 @@ const SYSTEM = `Draft short personal messages that a product's founder will send
 - Open by repeating one concrete detail THEY stated, in plain words. Never "founders like you" or any other generic group.
 - Then say honestly that the sender built the product, and what it does, using ONLY verifiedFacts; cite ids in factIds. Never make a fact stronger than its words: if a fact says something is marked verified or not verified, do not call it verified.
 - Nothing has been launched or tested: never report results, users, numbers, testimonials or urgency. No hype, no discounts, no "quick call".
-- End with ONE question they can answer in one line, matching the goal's signal (for example: would you try it once and tell me what was unclear?).
+- Never claim or imply that the product fixes, prevents, solves or helps with THIS person's problem unless one verifiedFact states exactly that. Give the product no purpose aimed at their problem and promise no outcome. State what it does in the words of the facts and let them judge whether it applies.
+- End with ONE question written fresh for this person: it names something only they stated, asks for the goal's signal and can be answered in one line. A question that would fit any other person is wrong, and no two messages in the batch may end with the same question.
 - Include productUrl once if it is given. Under 80 words. Always "I", never "we" or "our". Short plain sentences that each make sense alone. No emoji, no hashtags.
 - If a need has nothing to do with the product, leave that person out.
 JSON only: {"messages":[{"id":"c1","message":"","factIds":[]}]}`;

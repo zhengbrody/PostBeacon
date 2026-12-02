@@ -1,5 +1,6 @@
 import { asRecord, asRecordList, asString, clipString } from "./coerce";
 import { auditDraftSafety } from "./contentSafety";
+import { trialProductFacts } from "./opportunityResearch";
 import type {
   Fact,
   OpportunityResearch,
@@ -52,9 +53,61 @@ export function outreachUrl(raw: unknown): string | undefined {
   }
 }
 
+/* ---------- promises about the person's own problem ---------- */
+
+const OUTCOME = "fix|solve|resolve|prevent|stop|avoid|end|eliminate";
+const POINTER = "(?:exactly\\s+)?(?:this|that|it|these|those)\\b";
+/** "so this never happens again", "you'll never lose a post again". */
+const NEVER_AGAIN =
+  /\b(?:you|it|this|that|they)(?:'ll|\s+will)?\s+(never)\b[^.!?\n]{0,40}\bagain\b|\b(?:won't|will not)\s+happen\s+(again)\b/i;
+/** "to help with this", "can fix that": a purpose that points at THEIR problem. */
+const IMPLIED_HELP = new RegExp(
+  `\\b(?:to|can|could|would|should|might|may)\\s+(?:(help)(?:\\s+you)?\\s+with|(${OUTCOME}))\\s+${POINTER}|\\b(help)s\\s+(?:you\\s+)?with\\s+${POINTER}`,
+  "i"
+);
+/** "I can't promise it will fix that" is the honest sentence, not the promise. */
+const DISCLAIMED =
+  /\b(?:can't|cannot|can not|don't|do not|doesn't|does not|won't|will not|not)\s+(?:\w+\s+)?(?:promise|guarantee|claim|say|know)\b|\bno\s+(?:promise|guarantee)\b|\bnot sure\b/i;
+
+/** "It will fix that", "<Product> will prevent this": the product assures an outcome. */
+const assuredFix = (productName: string) =>
+  new RegExp(
+    `\\b(?:it|this|that|which|${productName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") || "it"})(?:'ll|\\s+will)\\s+(?:\\w+ly\\s+)?(${OUTCOME})\\b`,
+    "i"
+  );
+
+const sentences = (text: string) =>
+  text
+    .replace(/[‘’]/g, "'")
+    .replace(/https?:\/\/\S+/g, " ")
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+/** The first phrase that promises something no verified fact says, if any. */
+function unsupportedPromise(
+  message: string,
+  facts: Fact[],
+  patterns: RegExp[]
+): string | undefined {
+  const verified = trialProductFacts(facts).map((fact) => fact.claim.toLowerCase());
+  for (const sentence of sentences(message)) {
+    if (DISCLAIMED.test(sentence)) continue;
+    for (const pattern of patterns) {
+      const match = pattern.exec(sentence);
+      const word = match?.slice(1).find(Boolean)?.toLowerCase();
+      // Supported only when a verified fact uses the same word about the product.
+      if (match && word && !verified.some((claim) => new RegExp(`\\b${word}`).test(claim)))
+        return match[0];
+    }
+  }
+  return undefined;
+}
+
 /**
  * Why a message may not be recorded as sent. Same deterministic truth check as
- * public drafts, plus the two things specific to a personal message.
+ * public drafts, plus what is specific to a personal message: its length, a
+ * leftover placeholder and an assured outcome that no verified fact states.
  */
 export function outreachMessageIssues(
   message: string,
@@ -76,7 +129,73 @@ export function outreachMessageIssues(
       publisherVoice: "founder",
     }).issues)
       issues.push(issue.title);
+  if (unsupportedPromise(text, facts, [assuredFix(profile?.name ?? ""), NEVER_AGAIN]))
+    issues.push(
+      "Remove the promise that their problem will be fixed or never happen again. No verified fact says that."
+    );
   return [...new Set(issues)];
+}
+
+/* ---------- hints: shown beside a message, never blocking ---------- */
+
+const closingWords = (message: string): string[] => {
+  const all = sentences(message);
+  const closing = all.filter((part) => part.endsWith("?")).pop() ?? all.pop() ?? "";
+  return closing.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+};
+
+/** Same closing: at least four words each, and four fifths of the distinct words shared. */
+function sameClosing(a: string[], b: string[]): boolean {
+  if (a.length < 4 || b.length < 4) return false;
+  const left = new Set(a);
+  const right = new Set(b);
+  const shared = [...left].filter((word) => right.has(word)).length;
+  return shared / (left.size + right.size - shared) >= 0.8;
+}
+
+/**
+ * For each message, how many of the others end with almost the same sentence.
+ * One batch of drafts and the stored list are both just a list of messages.
+ */
+export function repeatedClosings(messages: string[]): number[] {
+  const closings = messages.map(closingWords);
+  return closings.map(
+    (closing, index) =>
+      closings.filter((other, at) => at !== index && sameClosing(closing, other)).length
+  );
+}
+
+/**
+ * Worth a second look, but the founder's call, so these never block Copy or
+ * "Record as sent": an implied promise about this person's problem, and an
+ * agent draft that ends like the other messages on the list.
+ */
+export function outreachMessageHints(
+  contact: OutreachContact,
+  list: OutreachContact[],
+  facts: Fact[]
+): string[] {
+  if (!contact.message || contact.example) return [];
+  const hints: string[] = [];
+  const implied = unsupportedPromise(contact.message, facts, [IMPLIED_HELP]);
+  if (implied)
+    hints.push(
+      `"${implied}" can read as a promise about their exact problem, and no verified fact says the product does that. Say what it does in the words of a verified fact.`
+    );
+  if (contact.messageSource === "agent") {
+    const others = list.filter((c) => c.id !== contact.id && c.message && !c.example);
+    const repeats = repeatedClosings([
+      contact.message,
+      ...others.map((c) => c.message ?? ""),
+    ])[0];
+    if (repeats)
+      hints.push(
+        repeats === 1
+          ? "Another message on your list ends with almost the same sentence. Ask about something only this person said."
+          : `${repeats} other messages on your list end with almost the same sentence. Ask about something only this person said.`
+      );
+  }
+  return hints;
 }
 
 export function normalizeOutreach(raw: unknown): OutreachContact[] {
@@ -328,7 +447,7 @@ export function outreachSuggestions(
 
 /** Fictional message for the demo. Written by code; no model is called. */
 export function exampleOutreachMessage(productName: string): string {
-  return `Fictional example. You mentioned this problem, and I built ${productName} to help with it. Would you try it once and tell me where it was unclear?`;
+  return `Fictional example. You mentioned this problem. I built ${productName} and cannot say yet whether it is any use for it. Would you try it once and tell me where it was unclear?`;
 }
 
 /** What the model receives for one contact: the need only, never who or where. */
