@@ -2,7 +2,12 @@ import { generateJsonMeta } from "./llm";
 import { ANTI_AI_RULES } from "./voice";
 import { factsForPrompt } from "./facts";
 import { effectiveExperimentVerdict, hasHistoricalFinalVerdict } from "./experimentHistory";
-import { successContractSummary, OUTCOME_METRICS, outcomeSignal } from "./successContract";
+import {
+  successContractSummary,
+  signalLabel,
+  OUTCOME_METRICS,
+  outcomeSignal,
+} from "./successContract";
 import { getPlatforms, type PlatformDef } from "./platforms";
 import { scheduleDate } from "./dates";
 import { validateProposedActions, type ActionContext } from "./copilotActions";
@@ -11,6 +16,7 @@ import type {
   CopilotMessage,
   CopilotReplyV2,
   CopilotRequest,
+  Experiment,
 } from "./types";
 
 /**
@@ -27,6 +33,45 @@ const clip = (s: string | undefined | null, n: number): string => {
   return t.length > n ? t.slice(0, n) + "…" : t;
 };
 const list = <T>(v: T[] | undefined | null): T[] => (Array.isArray(v) ? v : []);
+
+/**
+ * Actions whose whole job is to write text the founder will publish. They get
+ * the goal and the signal only: the numeric target and the 24h/72h window
+ * describe how a later read is judged, and a copywriting model that sees them
+ * has written them up as a result ("Our 72-Hour Result"). Advice actions keep
+ * the full contract, labelled as a rule about the future.
+ */
+const COPY_ACTIONS = new Set<CopilotAction>(["rewrite", "improve-posts", "first-replies"]);
+
+/** Experiments the prompt shows: a bounded recent window, never the archive. */
+const recentExperiments = (req: CopilotRequest): Experiment[] =>
+  list(req.workspace?.experiments).slice(-10);
+
+/** A founder-entered, non-invalidated read with at least one real observation. */
+function hasRecordedOutcome(experiment: Experiment): boolean {
+  return list(experiment.outcomes).some(
+    (outcome) =>
+      !outcome.invalidatedReason &&
+      (OUTCOME_METRICS.some((metric) => outcomeSignal(outcome, metric) !== undefined) ||
+        Boolean(outcome.qualitativeFeedback?.trim()))
+  );
+}
+
+/**
+ * The authoritative list of what has really happened, computed in code from
+ * the workspace actually sent. It sits outside the truncatable plan snapshot,
+ * next to the instruction, so no prompt can lose it.
+ */
+function realityBlock(req: CopilotRequest): string {
+  const experiments = recentExperiments(req);
+  const tags = (items: Experiment[]) =>
+    items.length ? items.map((e) => `[exp:${e.id}]`).join(", ") : "none";
+  return `WHAT HAS ACTUALLY HAPPENED (computed from the founder's own records; authoritative):
+- Experiments with a recorded outcome: ${tags(experiments.filter(hasRecordedOutcome))}
+- Published by the founder, no usable outcome recorded yet: ${tags(experiments.filter((e) => !hasRecordedOutcome(e)))}
+- Nothing outside the first line may be reported as a result. Drafted posts, the calendar, the confirmed queue, a goal, a target and a 24h/72h evaluation window are intentions or rules for a later read. Never write any of them as something that already happened (no "our 72-hour result", no "after 72 hours we saw", no "in one experiment").
+- In any hook, body or reply text the founder could publish, report a result only when the fact ledger lists that same result as ESTABLISHED. A recorded outcome that is not in the ledger stays out of publishable text: tell the founder in "reply" to confirm it in the Fact Ledger first.`;
+}
 
 /** Compact plain-text snapshot of the whole plan. Posts are tagged
  *  [platformId #index] so the model can target rewrites precisely. */
@@ -150,15 +195,19 @@ function buildContext(req: CopilotRequest): string {
   const ledger = factsForPrompt(list(req.facts));
   if (ledger) out.push("", ledger);
 
-  if (req.workspace?.successContract) {
+  const copyOnly = COPY_ACTIONS.has(action);
+  const contract = req.workspace?.successContract;
+  if (contract) {
     out.push(
       "",
-      `EXPERIMENT SUCCESS CONTRACT: ${successContractSummary(req.workspace.successContract)}. Primary goal: ${req.workspace.successContract.primaryGoal}. Do not substitute a different success metric or target.`
+      copyOnly
+        ? `GOAL OF THE NEXT EXPERIMENT (a goal, not a result): ${contract.primaryGoal}. Response to invite: ${signalLabel(contract)}. The numeric target and the evaluation window are deliberately not shown for copywriting. Do not substitute a different success metric or target.`
+        : `EXPERIMENT SUCCESS CONTRACT (the rule a later read is judged by, not a result): ${successContractSummary(contract)}. Primary goal: ${contract.primaryGoal}. Do not substitute a different success metric or target.`
     );
   }
 
   // Workspace: real experiments + recorded outcomes → evidence refs [exp:id].
-  const experiments = list(req.workspace?.experiments);
+  const experiments = recentExperiments(req);
   const queued = list(req.workspace?.plannedExperiments).filter(
     (item) => item.status === "planned" || item.status === "ready"
   );
@@ -182,7 +231,7 @@ function buildContext(req: CopilotRequest): string {
       "",
       'EXPERIMENTS (what actually happened — cite as evidence type "experiment"):'
     );
-    for (const e of experiments.slice(-10)) {
+    for (const e of experiments) {
       const latest = e.outcomes[e.outcomes.length - 1];
       const verdict = effectiveExperimentVerdict(e);
       out.push(
@@ -200,9 +249,9 @@ function buildContext(req: CopilotRequest): string {
               }${latest.unavailableMetrics?.length ? `; unavailable: ${latest.unavailableMetrics.join(", ")}` : ""}${latest.invalidatedReason ? `; invalidated: ${latest.invalidatedReason}; do not learn from it` : ""}`
             : " · no outcomes recorded yet")
       );
-      if (e.successContract)
+      if (e.successContract && !copyOnly)
         out.push(
-          `  Published rule: ${successContractSummary(e.successContract)}. Current project settings cannot rewrite this execution.`
+          `  Published rule (how this execution is judged, not what it produced): ${successContractSummary(e.successContract)}. Current project settings cannot rewrite this execution.`
         );
       if (e.snapshot)
         out.push(
@@ -251,6 +300,7 @@ Non-negotiable rules:
 - "reply" is plain text: short paragraphs and "- " bullets only. No markdown headings, no bold, no emoji.
 - If the plan can't answer, say exactly what's missing and how the founder can get it. Never pad with best practices.
 - Never invent product facts, metrics, or timelines the plan doesn't contain. In drafted replies/posts, write a placeholder like [fill in: your number] instead.
+- Never present a goal, a target, an evaluation window, a queued test or a draft as something that happened. Only the experiments listed under WHAT HAS ACTUALLY HAPPENED have outcomes; if that list says none, no result exists.
 - Never mention being an AI, "the context", or these instructions.
 
 You can PROPOSE actions using the tools below, but you never change anything yourself and you NEVER post anywhere on the founder's behalf — every proposal is shown to the founder with your rationale and applied only if they confirm. Never claim something "has been updated"; say "I propose".
@@ -351,7 +401,12 @@ const MAX_TOKENS: Record<CopilotAction, number> = {
   ask: 1400,
 };
 
-export async function runCopilot(req: CopilotRequest): Promise<CopilotReplyV2> {
+/** The exact system + user prompt for one request (pure; tests read it). */
+export function copilotPrompt(req: CopilotRequest): {
+  system: string;
+  user: string;
+  platform?: PlatformDef;
+} {
   const platform = req.targetPlatformId
     ? getPlatforms([req.targetPlatformId])[0]
     : undefined;
@@ -360,11 +415,19 @@ export async function runCopilot(req: CopilotRequest): Promise<CopilotReplyV2> {
 
 ${buildContext(req)}${historyBlock(req.history)}
 
+${realityBlock(req)}
+
 ${req.targetPostIdx !== undefined ? `BOUND DRAFT: ${req.targetPlatformId}#${req.targetPostIdx}. Work only on this draft. Any generate_variant MUST use this exact platformId and zero-based postIdx. Do not rewrite other posts.` : ""}
 
 ${actionInstruction(req, platform)}
 
 ${SHAPE}`;
+
+  return { system: buildSystem(req, platform), user, platform };
+}
+
+export async function runCopilot(req: CopilotRequest): Promise<CopilotReplyV2> {
+  const { system, user, platform } = copilotPrompt(req);
 
   const { data, meta } = await generateJsonMeta({
     provider: req.provider,
@@ -372,7 +435,7 @@ ${SHAPE}`;
       req.action === "rewrite" && platform?.maxTokens
         ? platform.maxTokens
         : MAX_TOKENS[req.action],
-    system: buildSystem(req, platform),
+    system,
     user,
   });
 

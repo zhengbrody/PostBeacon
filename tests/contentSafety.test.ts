@@ -267,3 +267,128 @@ describe("auditDraftSafety — results that never happened", () => {
     ).not.toContain("invented-result");
   });
 });
+
+describe("auditDraftSafety — wider invented-result phrasings (M27.1 follow-up)", () => {
+  const founder: ProductProfile = { ...profile, publisherVoice: "founder" };
+  const codes = (body: string, facts: Fact[] = []) =>
+    auditDraftSafety(post(body), facts, founder).issues.map((item) => item.code);
+
+  it.each([
+    ["elapsed time then a report", "After 48 hours we saw founders reply in the thread."],
+    ["time later", "72 hours later, we had a full inbox."],
+    ["a counted response", "We got 14 replies from the first post."],
+    ["a possessive test in present tense", "Our tests show founders skip long posts."],
+    ["our numbers", "Our numbers show one channel is enough."],
+    ["early results", "Early results show the short hook wins."],
+    ["promising signals", "Early signs are promising for the short hook."],
+    ["results announced", "The results are in."],
+    ["results so far", "Results so far: the plain title wins."],
+    ["since launching", "Since launching, signups have doubled."],
+    ["a perfect-tense lift", "Signups have already tripled."],
+    ["a metric that is up", "Traffic is up this week."],
+    ["users already reporting", "Users are already reporting fewer missed posts."],
+    ["users telling us", "Early users told us the ledger is the best part."],
+    ["a reception", "The response has been overwhelming."],
+    ["a lessons title", "What we learned from our first experiment."],
+    ["a report after a clause break", "If you're wondering, our test showed more replies."],
+  ])("blocks %s", (_name, body) => {
+    expect(codes(body)).toContain("invented-result");
+  });
+
+  it.each([
+    ["a future measurement", "We'll measure replies over 72 hours."],
+    ["an invitation to report back", "Tell me what you see after a day."],
+    ["a promise to share later", "We'll share our results next week."],
+    ["a condition", "If our test shows a lift, we will write it up."],
+    ["an honest empty state", "No results so far, because nothing is posted yet."],
+    ["the reader's own users", "Your users are already used to copy and paste."],
+    ["a product mechanism", "After 24 hours PostBeacon asks what you saw."],
+    ["results appearing in the app", "Early results show up in the Timeline tab."],
+    ["a technical response", "The response was a 500 until the timeout was fixed."],
+    ["a product walkthrough", "Our beta shows a plan in two requests."],
+    ["where reports go", "Users reported issues go to GitHub."],
+    ["an open question to readers", "How long before replies pick up for you?"],
+    ["a waiting-list invitation", "Sign up and tell us which channel to test first."],
+  ])("allows %s", (_name, body) => {
+    expect(codes(body)).not.toContain("invented-result");
+  });
+
+  it.each([
+    "After 48 hours we saw 14 replies from founders",
+    "Since launching, signups have doubled",
+    "Early users told us the fact ledger is the best part",
+    "Early results show the short hook wins",
+  ])("allows a verified fact stating the same result: %s", (claim) => {
+    expect(codes(`${claim}.`, [fact(claim)])).not.toContain("invented-result");
+  });
+
+  it("does not accept an inferred fact as support", () => {
+    const inferred: Fact = {
+      ...fact("Since launching, signups have doubled"),
+      status: "inferred",
+    };
+    expect(codes("Since launching, signups have doubled.", [inferred])).toContain(
+      "invented-result"
+    );
+  });
+
+  it("still catches an unsupported report when an earlier one is verified", () => {
+    const confirmed = fact("Early users told us the fact ledger is the best part");
+    expect(
+      codes(
+        "Early users told us the fact ledger is the best part. Since launching, signups have doubled.",
+        [confirmed]
+      )
+    ).toContain("invented-result");
+  });
+});
+
+describe("auditDraftSafety — absolute promises", () => {
+  const cron: ProductProfile = {
+    ...profile,
+    name: "Cronwise",
+    tagline: "Know when a cron job dies",
+    valueProp: "Get told when a scheduled job stops checking in",
+    audience: "Solo developers",
+    differentiators: ["One-line setup"],
+    features: ["Slack alerts", "100% open source agent"],
+    category: "developer tools",
+  };
+  const codes = (body: string, facts: Fact[] = [], product = cron) =>
+    auditDraftSafety(post(body, "Cron monitoring"), facts, product).issues.map(
+      (item) => item.code
+    );
+
+  it.each([
+    "Guaranteed to catch every dead job.",
+    "Cronwise never fails.",
+    "A risk-free way to run backups.",
+    "It works every time.",
+    "100% of dead jobs are caught.",
+  ])("blocks %s", (body) => {
+    expect(codes(body)).toContain("unsupported-guarantee");
+  });
+
+  it.each([
+    ["a negated guarantee", "Cronwise can't guarantee a job ran correctly."],
+    ["no guarantees", "No guarantees: it only knows the ping did not arrive."],
+    ["a claim the profile states", "The agent is 100% open source."],
+    ["the documented soft claim", "It eliminates the guesswork of cron monitoring."],
+    ["ordinary product copy", "You get told on Slack when a job stops checking in."],
+  ])("allows %s", (_name, body) => {
+    expect(codes(body)).not.toContain("unsupported-guarantee");
+  });
+
+  it("allows a guarantee the ledger verifies", () => {
+    const claim = "30-day money-back guarantee on every paid plan";
+    expect(
+      codes("Every paid plan has a 30-day money-back guarantee.", [fact(claim)])
+    ).not.toContain("unsupported-guarantee");
+  });
+
+  it("leaves regulated products to the existing high-risk check, without a duplicate", () => {
+    const found = codes("Guaranteed to protect your portfolio.", [], profile);
+    expect(found).toContain("regulated-outcome");
+    expect(found).not.toContain("unsupported-guarantee");
+  });
+});

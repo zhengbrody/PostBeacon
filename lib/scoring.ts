@@ -1,6 +1,7 @@
 import { PLATFORMS, type PlatformDef } from "./platforms";
 import { factsForPrompt } from "./facts";
 import { asRecord, asRecordList, clipString } from "./coerce";
+import { signalLabel } from "./successContract";
 import type {
   DiscoveredChannel,
   Fact,
@@ -9,6 +10,7 @@ import type {
   ProductProfile,
   ScoreBreakdown,
   ScoreDimension,
+  SuccessContract,
 } from "./types";
 
 /**
@@ -19,8 +21,33 @@ import type {
  * returns exactly one recommendation per catalog platform.
  */
 
-/** Bump when the scoring prompt changes (recorded on strategy meta). */
-export const SCORING_PROMPT_VERSION = "s2";
+/** Bump when the scoring or strategy-plan prompt changes (recorded on strategy meta). */
+export const SCORING_PROMPT_VERSION = "s3";
+
+/**
+ * What the strategy-plan prompt is told about the success contract. The plan
+ * needs the target and the window to sequence the work, so they stay in, but
+ * as labelled sentences about a FUTURE read instead of a raw object: a model
+ * shown "72h" beside a goal has written it up as a result that already
+ * happened. The route receives no experiment data, so no result exists here.
+ */
+export function contractForStrategyPrompt(successContract?: SuccessContract): string {
+  if (!successContract) {
+    return "Not configured. Do not invent a target, and do not report any result.";
+  }
+  const unit = successContract.primarySignal === "revenue" ? "$" : "";
+  const baseline =
+    successContract.baseline === undefined
+      ? "Baseline before the experiment: not given. Do not assume one."
+      : `Baseline before the experiment (entered by the founder): ${unit}${successContract.baseline}`;
+  return `This is the rule a FUTURE experiment will be judged by. It is not a result: you have been given no experiment outcomes, so report none.
+Primary goal: ${successContract.primaryGoal}
+Signal the founder will count: ${signalLabel(successContract)}
+${baseline}
+Minimum result that would count as meaningful: ${unit}${successContract.minimumResult}
+When it will be read: ${successContract.evaluationWindow} after the founder publishes
+Never describe the target or the window as something that already happened (no "our ${successContract.evaluationWindow} result", no "after ${successContract.evaluationWindow} we saw").`;
+}
 
 /** Dimensions the model rates (everything else is code-derived). */
 export const MODEL_DIMS = [
