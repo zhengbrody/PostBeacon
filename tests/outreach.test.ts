@@ -5,15 +5,19 @@ import {
   OUTREACH_LIMITS,
   applyOutreachCommand,
   asOutreachDrafts,
+  exampleOutreachMessage,
   normalizeOutreach,
+  outreachMessageHints,
   outreachMessageIssues,
   outreachModelInput,
   outreachSuggestions,
   outreachSummary,
+  repeatedClosings,
   type OutreachCommand,
 } from "@/lib/outreach";
 import type {
   CopilotRequest,
+  Fact,
   OpportunityResearch,
   OutreachContact,
   WorkspaceState,
@@ -293,5 +297,186 @@ describe("outreach: what is stored and what reaches a model", () => {
     const listed = [{ sourceId: "s1" } as OutreachContact];
     expect(outreachSuggestions(research, listed).map((s) => s.sourceId)).toEqual(["s3"]);
     expect(outreachSuggestions({ ...research, example: true }, [])).toEqual([]);
+  });
+});
+
+describe("outreach: promises and repeated endings in a contact message", () => {
+  // Assembled from the sentences docs/M27.2-outreach.md quotes from the real
+  // gpt-4o draft of 2026-11-29; the full text was not recorded.
+  const REAL_DRAFT =
+    "You mentioned that Reddit removed your post. I built PostBeacon to help with this. It lists product facts, each marked verified or not verified. Would you try it once and tell me what was unclear? https://postbeacon.app";
+  const fact = (id: string, claim: string, status: Fact["status"] = "observed"): Fact => ({
+    id,
+    claim,
+    status,
+    sourceType: "page",
+    confidence: 0.9,
+    lastVerifiedAt: at,
+  });
+  const FACTS = [fact("f1", "Lists product facts, each marked verified or not verified.")];
+  const profile = { ...DEMO_PROJECT.profile, name: "PostBeacon" };
+  const contact = (
+    id: string,
+    message: string,
+    extra: Partial<OutreachContact> = {}
+  ): OutreachContact => ({
+    id,
+    revision: 1,
+    label: "Someone",
+    need: "Reddit removed my post about a new app",
+    origin: "founder",
+    status: "drafted",
+    message,
+    messageSource: "agent",
+    createdAt: at,
+    updatedAt: at,
+    ...extra,
+  });
+  const hints = (message: string, facts = FACTS, list: OutreachContact[] = []) =>
+    outreachMessageHints(contact("me", message), list, facts);
+  const blocked = (message: string, facts = FACTS) =>
+    outreachMessageIssues(message, facts, profile).filter((issue) =>
+      issue.includes("promise")
+    );
+
+  it("hints at 'to help with this' in the real draft without blocking it", () => {
+    expect(outreachMessageIssues(REAL_DRAFT, FACTS, profile)).toEqual([]);
+    const [hint, ...rest] = hints(REAL_DRAFT);
+    expect(hint).toContain('"to help with this"');
+    expect(hint).toContain("no verified fact");
+    expect(rest).toEqual([]);
+  });
+
+  it("hints at other purposes aimed at the person's problem", () => {
+    for (const sentence of [
+      "I built it to fix exactly this.",
+      "PostBeacon can help you with that.",
+      "It helps with this.",
+      "I made it to prevent that.",
+    ])
+      expect(
+        hints(`You said Reddit removed your post. ${sentence}`),
+        sentence
+      ).toHaveLength(1);
+  });
+
+  it("blocks an assured outcome that no verified fact states", () => {
+    for (const sentence of [
+      "PostBeacon will fix that.",
+      "It will fix that.",
+      "It'll prevent this for good.",
+      "Use it so this never happens again.",
+      "With it you’ll never lose a post again.",
+      "That won't happen again.",
+    ])
+      expect(blocked(`Reddit removed your post. ${sentence}`), sentence).toHaveLength(1);
+  });
+
+  it("refuses to record a promised outcome as sent, and allows it once reworded", () => {
+    const space = ok({}, add());
+    const promised = ok(space, {
+      type: "edit-message",
+      message: "You said choosing a channel is hard. It will fix that.",
+      ...bound(space),
+    });
+    expect(
+      refusal(promised, { type: "mark-sent", confirmed: true, ...bound(promised) })
+    ).toContain("Remove the promise");
+    const reworded = ok(promised, {
+      type: "edit-message",
+      message: "You said choosing a channel is hard. I built a tool for that. Try it once?",
+      ...bound(promised),
+    });
+    expect(
+      run(reworded, { type: "mark-sent", confirmed: true, ...bound(reworded) }).ok
+    ).toBe(true);
+  });
+
+  it("accepts the promise or the purpose when a verified fact uses the same word", () => {
+    const supported = [
+      fact("f1", "Prevents duplicate posts across channels."),
+      fact("f2", "Helps founders choose a first channel."),
+      fact("f3", "A removed draft never has to be rewritten."),
+    ];
+    expect(blocked("It will prevent that.", supported)).toEqual([]);
+    expect(blocked("So this never happens again.", supported)).toEqual([]);
+    expect(hints("I built it to help with this.", supported)).toEqual([]);
+    // An inferred fact is not support.
+    const guessed = supported.map((f) => ({ ...f, status: "inferred" as const }));
+    expect(blocked("It will prevent that.", guessed)).toHaveLength(1);
+    expect(hints("I built it to help with this.", guessed)).toHaveLength(1);
+  });
+
+  it("leaves honest messages alone", () => {
+    for (const message of [
+      "You said Reddit removed your post. I built PostBeacon. It lists product facts, each marked verified or not verified. Would the removal reason be worth checking there?",
+      // The founder's own commitment is not a product promise.
+      "Thanks for the report. I will fix that today and tell you when it is live.",
+      "I do not know whether it can help with this. Would you try it?",
+      "I never want to write a launch post by hand again, so I built this.",
+      "It stopped working for me too. Did you find a way to get help with posting?",
+      "I will stop by the thread again tomorrow.",
+    ]) {
+      expect(outreachMessageIssues(message, FACTS, profile), message).toEqual([]);
+      expect(hints(message), message).toEqual([]);
+    }
+    // Disclaiming the outcome is the opposite of promising it. (The shared truth
+    // check separately reads "can't promise" as a product limitation.)
+    const disclaimed = "I can't promise it will fix that. Would you tell me if it does?";
+    expect(blocked(disclaimed)).toEqual([]);
+    expect(blocked("There is no guarantee this never happens again.")).toEqual([]);
+    expect(hints(disclaimed)).toEqual([]);
+  });
+
+  it("finds drafts in one batch that end with almost the same sentence", () => {
+    const parroted = "Would you try it once and tell me what was unclear?";
+    expect(
+      repeatedClosings([
+        `You said Reddit removed your post. ${parroted}`,
+        `You said picking a channel is hard. ${parroted} https://postbeacon.app`,
+        "You said you post at night. Would you try it once and tell me where it was unclear?",
+        "You said your thread got no replies. Which subreddit was it?",
+        "No question here. Thanks for reading.",
+      ])
+    ).toEqual([2, 2, 2, 0, 0]);
+    // Too short to call a pattern, and different questions that share stock words.
+    expect(repeatedClosings(["Try it?", "Try it?"])).toEqual([0, 0]);
+    expect(
+      repeatedClosings([
+        "Would you tell me which subreddit removed it?",
+        "Would you tell me how long a post takes you?",
+      ])
+    ).toEqual([0, 0]);
+  });
+
+  it("hints at a repeated ending on agent drafts only, and stops once it is reworded", () => {
+    const ending = "Would you try it once and tell me what was unclear?";
+    const other = contact("b", `You said picking a channel is hard. ${ending}`);
+    const sent = contact("c", `You post at night. ${ending}`, { status: "sent" });
+    const message = `You said Reddit removed your post. ${ending}`;
+    expect(hints(message, FACTS, [other])[0]).toContain("Another message");
+    expect(hints(message, FACTS, [other, sent])[0]).toContain("2 other messages");
+    // Words the founder wrote, and the coded demo text, are not second-guessed.
+    expect(
+      outreachMessageHints(
+        contact("me", message, { messageSource: "founder" }),
+        [other],
+        FACTS
+      )
+    ).toEqual([]);
+    expect(
+      hints(message, FACTS, [contact("d", `Fictional. ${ending}`, { example: true })])
+    ).toEqual([]);
+    expect(
+      hints("You said Reddit removed your post. Which rule did they cite?", FACTS, [other])
+    ).toEqual([]);
+    // A repeated ending never blocks Copy or "Record as sent".
+    expect(outreachMessageIssues(message, FACTS, profile)).toEqual([]);
+  });
+
+  it("keeps the coded demo message clear of both checks", () => {
+    const message = exampleOutreachMessage("PostBeacon");
+    expect(outreachMessageIssues(message, FACTS, profile)).toEqual([]);
+    expect(hints(message)).toEqual([]);
   });
 });

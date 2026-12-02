@@ -79,6 +79,18 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     expect(call.user.length).toBeLessThan(6000);
   });
 
+  it("gives the model no sentence to copy and forbids promising to fix their problem", async () => {
+    await POST(request(body()));
+    const system: string = seams.llm.mock.calls[0][0].system;
+    // The first prompt carried an example question; a real draft returned it word for word.
+    expect(system).not.toMatch(/for example|e\.g\.|would you try/i);
+    expect(system).not.toContain("?");
+    expect(system).toContain("no two messages in the batch may end with the same question");
+    expect(system).toMatch(/Never claim or imply that the product fixes, prevents, solves/);
+    expect(system).toContain("unless one verifiedFact states exactly that");
+    expect(system.length).toBeLessThan(2600);
+  });
+
   it("never sends the goal's target number or window to the model", async () => {
     await POST(
       request(
