@@ -253,6 +253,7 @@ components/
                         DraftDecisionSupport, ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
+                        VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling)
                         — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
@@ -308,6 +309,8 @@ docs/M26.C4-beta-hardening-and-distribution.md  Cross-owner/usage P1 fixes, owne
 docs/M27.1-weekly-task.md  One reviewed, founder-verified weekly product task (phase 1)
 docs/M27.2-outreach.md  People to contact: agent drafts, founder sends; plus the two
                         prompt/truth-check fixes found by the first real draft
+docs/M27.3-draft-quality.md  Promise/result/voice guards, the independent review's
+                        findings and fixes, real-request evidence, what stays open
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
                         only the owner can turn on, what is NOT verified on production
 docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
@@ -324,8 +327,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing; 102 files / 1095 offline tests as of
-                        2026-11-30; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 103 files /
+                        1322 offline tests as of 2026-12-01; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -413,6 +416,31 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-01**: **M27.3 — draft quality: honest copy passes, invented results and
+  promises do not.** Built by three parallel agents in separate worktrees, attacked by an
+  independent review agent, fixed, re-reviewed, then shipped. (1) Contact drafts: the
+  prompt lost its parrot-able example question and may not imply the product fixes the
+  person's problem unless a verified fact says so; code blocks an assured outcome no fact
+  states ("It will fix that") and quotes the phrase, while an implied purpose or a repeated
+  closing is a non-blocking hint. (2) `lintVoice` is whole-word and inflection-aware
+  (leverages, seamlessly, game-changing) with literal-sense exemptions, and the workbench
+  shows a non-blocking "Sounds like marketing copy" hint live (`VoiceHint`, prompt g6).
+  (3) The Truth Gate's result check covers elapsed-time, counted-response, "our tests
+  show", "early results" and "since launching" phrasings per sentence, and a narrow new
+  issue blocks absolute promises (guaranteed, risk-free, never fails, 100% uptime) no fact
+  states. (4) Copilot prompts carry a code-computed list of experiments with a recorded
+  outcome; any copy-producing request gets the goal and signal only, never the target or
+  window; the strategy prompt gets labelled sentences instead of a raw contract (s3). The
+  review's first verdict was SHIP AFTER FIXES: six executed false positives in blocking
+  checks (bare "100%", curly-quote negations, the honest disclaimer "I can't promise it
+  will fix that", capability and builder-story sentences, product-behaviour sentences, the
+  Copilot repair button still receiving the target) — all fixed and pinned by tests;
+  second verdict SHIP. 1322 offline tests (was 1095), typecheck, lint, format and build
+  green; browser-verified at desktop and 375 px. Two real gpt-4o requests: two contact
+  messages with distinct person-specific closings and no promise, the unrelated person
+  left out; one X draft at 277 characters, truth and voice clean. No SQL, env, dependency
+  or schema change. Deferred with evidence: promise phrasings that still slip through,
+  unchecked Copilot reply prose, soft capability claims. See `docs/M27.3-draft-quality.md`.
 - **2026-11-29**: **Two fixes from the first real contact draft** (PRs #6, #7). One
   approved real `draftOutreachMessages` request exposed a blocking bug: the Truth Gate read
   "I built PostBeacon" as brand impersonation, so an agent-drafted message could never be
@@ -1068,6 +1096,6 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   saved project and a mobile pass (nothing in M27.1/M27.2 has been exercised there).
 - Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
   Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
-- Contact-draft quality: the opening can still imply a promise no fact supports and the
-  closing question repeats the prompt's example (recorded in `docs/M27.2-outreach.md`).
-- Voice lint (seamless/leverage/unlock) remains the weakest content metric (M22).
+- Next truth-gate pass (reviewer P2s, `docs/M27.3-draft-quality.md`): clause-scoped
+  outreach exemptions, a wider problem object, a tighter negation window; then gate
+  Copilot reply prose. Re-run the live golden eval to measure prompt g6 against M22.
