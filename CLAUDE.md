@@ -9,16 +9,22 @@ specific product, then generates **ready-to-post** native content + a launch cal
 The plan opens into an action-first growth workspace: one next best move → manual publish →
 24h/72h result → verdict → next experiment. Launch mode becomes Growth mode after the first
 measured publish; weekly completed learning loops are the retention north star.
-**No auto-posting** by design (copy-paste keeps users off platform ban radar).
+Since M27 the whole thing presents itself as one **Marketing agent plan**: every step
+names its owner (agent or founder), its status and its model cost, and two founder-facing
+steps sit beside the channel work — **one reviewed weekly product task** (M27.1) and
+**people to contact**, drafted by the agent and sent by hand (M27.2).
+**No auto-posting** by design (copy-paste keeps users off platform ban radar), and nothing
+claims a result the founder did not enter.
 
 - Brand: **PostBeacon**, domain **postbeacon.app** (owned). `postbeacon.com` was also
   free at selection time if a `.com` is wanted later. (Renamed from earlier "PostPilot",
   which collided with an existing marketing company.)
 
 ## Stack
-Next.js 15 (App Router) · React 19 · Tailwind v4 · TypeScript (strict) · zod ·
+Next.js 15 (App Router) · React 19 · Tailwind v4 · TypeScript (strict) · Node 24 · zod 4 ·
 Claude/OpenAI/DeepSeek (switchable) · Supabase (optional accounts) · cheerio + Firecrawl
-(scraping) · vitest + ESLint + Prettier + GitHub Actions CI. Deploys to Vercel.
+(scraping) · OpenAI SDK 7 · vitest 4 + ESLint + Prettier + GitHub Actions CI (dependency
+audit · typecheck · lint · format · offline tests · build). Deploys to Vercel.
 
 ## Data flow
 ```
@@ -26,8 +32,17 @@ guest URL ──► /api/preview ──► one safe channel + one truth-checked 
 URL ──► /api/analyze  ──► ProductProfile        (scrape + LLM extract)
         /api/strategy ──► MarketingStrategy      (score & rank ALL platforms + positioning)
         /api/generate ──► GenerateResult         (per-platform content + launch calendar)
+
+beside the plan (each one bounded model request, each optional):
+        /api/weekly-task   ──► one reviewed weekly product task     (M27.1)
+        /api/outreach      ──► contact-message drafts, founder sends (M27.2)
+        /api/opportunities ──► explicit-source research / trial kit  (C.1)
+        /api/agent-runs | /api/agent-missions ──► persistent + standing research
+        /api/buffer/*      ──► approved scheduling, default-OFF      (C.5)
 ```
-The frontend drives this as a 4-step flow: input → profile → strategy → results.
+The frontend drives this as a 4-step flow: input → profile → strategy → results,
+and `lib/agentPlan.ts` projects the whole thing as one Marketing-agent plan: who owns
+each step (agent or founder), what is next, and where the agent deliberately stops.
 
 ## Architecture map
 ```
@@ -50,7 +65,21 @@ app/
                                        service role, fails closed 503 without it)
     retention|reminders/route.ts       CRON_SECRET-gated daily operator jobs; reminders
                                        are explicit opt-in and fail closed without Resend
+    metrics/route.ts                   CRON_SECRET-gated aggregate funnel/weekly-retention
+                                       report; no identities, content, or outcome values
     copilot/route.ts                                                 Launch Copilot (plan-scoped CMO chat)
+    opportunities/route.ts      C.1 signed-in, explicit-source trial research; one model
+                                 request, no automatic fallback or autonomous publishing
+    agent-runs/route.ts         C.2.0 flag-gated persistent research tasks; owner-scoped
+                                 reads, atomic reservations and request-backed fenced worker
+    agent-missions/{route,tick/route}.ts C.3 standing public-research authorization and
+                                 bounded operator dispatch; separately gated, not enabled
+    buffer/{connections,callback,deliveries}/route.ts C.5 default-OFF owner-bound
+                                 OAuth, exact publishing approvals and delivery receipts
+    weekly-task/route.ts        M27.1 signed-in weekly-task proposal; one bounded
+                                 model request, no state transition of its own
+    outreach/route.ts           M27.2 contact-message drafts from verified facts; the
+                                 person's label and link never reach a model
     billing/{checkout,webhook}/route.ts                              Polar checkout + webhook
 lib/
   types.ts              All shared types (Provider, ProductProfile, MarketingStrategy, ...)
@@ -62,25 +91,29 @@ lib/
                         inferred/unknown), ≤3 clarifying-question picker, prompt partitioning
   contentSafety.ts      M20 deterministic last-mile truth gate: placeholders, impersonation,
                         invented identity/story/testimonial, unsupported metrics/limitations,
-                        high-risk outcome promises and platform char limits; blocks
-                        copy/publish until repaired
+                        and high-risk outcome promises; blocks copy/publish until repaired
   analysis.ts           Analyze engine (profile + enforced facts + questions) — route & evals share it
   scoring.ts            Explainable scoring: model rates dimensions, CODE computes the 0-100 total,
                         19-platform completeness pipeline (retry→fallback), venue grounding
-  generate.ts           Per-platform content+playbook prompt (generatePlatformPosts) — shared by generate+regenerate
+  generate.ts           Per-platform content prompt (generatePlatformPosts) — shared by generate+regenerate
   copilot.ts            Launch Copilot: plan+workspace+memory context builder, tool-based
                         {reply, actions} contract (runCopilot)
   copilotActions.ts     The action engine (M16): strict per-tool schemas, id/evidence
                         verification, destructive detection, impact lines, applyActionPlan
                         — the ONLY proposal→state bridge, used on explicit confirm
   voice.ts              ANTI_AI_RULES — house rules injected into content prompts to kill AI tells
-  demo.ts               DEMO_PROJECT — a hand-authored full example plan (the no-API-key showcase)
+  demo.ts               DEMO_PROJECT — hand-authored full example plan (the no-API-key showcase)
   guestPreview.ts       Minimal scrape→analyze→rank→one draft orchestration; same Truth Gate
   guestPreviewConfig.ts Fail-closed feature/provider/privacy/limit configuration
   guestPreviewQuota.ts  Atomic per-visitor + global Upstash quota (no submitted content)
   guestPreviewToken.ts  Signed random visitor identity + keyed quota digest (no IP/fingerprint)
   previewHandoff.ts     1h browser-only guest result + 30m one-time auth nonce handoff;
                         explicit account continuation, consumed only by matching callback
+  productAnalytics.ts  Allowlisted cookieless funnel events; drops content/identity fields
+  productMetrics.ts    Pure aggregate funnel + two-window weekly-retention engine and
+                       paginated, content-free normalized-table reader
+  sourceCoverage.ts    M25.0 server-authored Analyze receipt, persisted-JSON normalizer
+                       and deterministic submitted-extract coverage labels
   site.ts               Public config (feedback + monitored privacy contact) —
                         NEXT_PUBLIC_* overridable with safe fallbacks
   privacy.ts            M17 single source for public privacy claims: data inventory,
@@ -101,19 +134,69 @@ lib/
   export.ts             Launch plan → Markdown / JSON; downloadFile helper
   dates.ts              scheduleDate(launchDate, day) for the calendar
   auth.ts               bearer(req) — read the Supabase token from a request
-  usage.ts              Entitlement read/increment + FREE_LAUNCHES (server metering)
+  usage.ts              Service-only atomic daily reservation/success counter; storage
+                        failures close before model spend; new usage RPC migration required
   plan.ts               Shared plan shaping: rank ordering, canonical calendar entries (M14)
   today.ts              Workspace engine (M15): Today derivation (≤3 actions), 24h/72h
                         check-in due logic, one primary move + collapsed alternatives,
                         rule-based verdicts, first-value path, timeline, weekly review
   growth.ts             M18 Launch/Growth mode boundary + stage-aware primary-goal helper
+  successContract.ts    M25.1 bounded success definition, persisted-data normalizer,
+                        visible summaries and checkpoint/signal helpers
+  strategyDecision.ts   M25.2 deterministic one-experiment ranking, honest comparison,
+                        effort and observable-signal projection
+  experimentContract.ts M25.3 pure Prepare/Publish contract, draft provenance and bounded
+                        X/LinkedIn share-kit projections from canonical plan state
+  experimentQueue.ts    M26 A/B bounded planned-test normalization and deterministic
+                        comparison boundary; changed held conditions become exploratory
+  learningEvidence.ts   M26 A/B Outcome-referenced, final-window angle evidence and
+                        observed 72h-minus-24h deltas; unknown/invalid tests excluded
+  opportunityResearch.ts C.1/C.2.2 bounded receipts, explicit product-led/evidence-led modes,
+                         verified facts and reviewed-context trial provenance; not AgentRun jobs
+  trialBrief.ts          Editable three-question CMO Brief suggestions, not feature evidence
+  trialDraftSafety.ts    Actual platform/post-index trial exit checks shared by Today/library
+  trialEditorial.ts      Deterministic repeated-opening/internal-ID/platform-budget exits;
+                         preserves rejected text for explicit review, never silent repair
+  opportunityResearchServer.ts Explicit source-only safe fetch and single-request provider
+                              orchestration; quote verification is not demand/rules review
+  agentRuns.ts                Owner-visible job receipts, bounded status projection; no fake progress
+  agentRunServer.ts           Saved-context/owner check, reserve/transition RPC seam and
+                              at-most-one-model worker; not an always-on scheduler
+  agentMissions.ts / agentMissionServer.ts C.3 owner/revision/expiry authorization,
+                              shared-budget daily reservation and bounded dispatch
+  autonomousResearch.ts / autonomousResearchServer.ts Approved exact-host public search,
+                              independent quote checks and one existing OpenAI attempt
+  agentPlan.ts          M27 THE derived Marketing-agent plan: per step owner (agent or
+                        you), status, next action and model-request count; research
+                        counts only sources whose quote was really found
+  weeklyTask.ts / weeklyTaskServer.ts M27.1 one reviewed weekly product task: pure
+                        plan→confirm→build→verify→verified machine, bounded proposal
+                        budget, small history; PostBeacon never inspects code or repos
+  outreach.ts / outreachServer.ts M27.2 people-to-contact list (≤20, in workspace),
+                        founder-voice drafts for up to five people in one request,
+                        founder-reported sent/reply; sends nothing, searches for nobody
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations
+  publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
+                        composer shortcut; complete manual fallback, never publication
+  bufferConfig/Crypto/Connections/Provider.ts C.5 fail-closed setup, AES-GCM vault,
+                        browser-safe metadata and fixed OAuth/GraphQL transport
+  bufferConnectionServer.ts C.5 staged PKCE/owner/browser binding, rotating refresh
+                        lease, DB setup cooldown, metadata and disconnect
+  bufferPublishing{,Server,Provider}.ts C.5 canonical truth-checked approval hashes,
+                        atomic one-attempt budgets, uncertainty and exact status reads;
+                        no automatic experiment bridge or autonomous rewriting
+  experimentHistory.ts M24.1 Outcome-owned verdict reads, honest legacy-final fallback
+                        and v7 workspace compatibility repair
+  experimentIdentity.ts M24.1 draft/execution/checkpoint task identity helpers
+  trackedUrl.ts         M24.1 absolute HTTP(S)-only live-post navigation/persistence seam
   projectIdentity.ts    Same-name saved-project labels (product + hostname + updated date)
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
   async.ts              mapLimit — bounded-concurrency runner (route + evals share it, M14)
+  asyncScope.ts         Ephemeral stale-request/abort boundary and owner/project keyed
+                        ordered client writes; not a persistent Agent job system
   errors.ts             PublicError/BlockedUrlError + ApiErrorBody/ApiErrorCode — THE error
                         shape every route returns and the client consumes
   urlPolicy.ts          SSRF URL policy (schemes/ports/hostnames/IPv4+IPv6 ranges); isomorphic,
@@ -130,7 +213,8 @@ lib/
   api.ts                Browser→server typed client (used by the hook)
   projectSaveError.ts   Bounded Supabase/PostgREST project-save error copy
   storage.ts            Versioned localStorage draft (DRAFT_SCHEMA_VERSION + migrateDraft;
-                        v6 includes reminder preference; projects.meta carries the same version)
+                        v12 adds explicit product-led mode, fact IDs and reviewed-context snapshots;
+                        projects.meta carries the authoritative workspace)
   supabase/client.ts    Browser Supabase client (graceful if unconfigured)
   supabase/server.ts    Service-role client (server-only; trust-counts usage)
 hooks/
@@ -139,15 +223,38 @@ hooks/
                         posted marks ⊆ existing posts, step never deeper than the data)
   useLaunchFlow.ts      Thin hook over the reducer: async API actions + ephemeral UI state
   useAutosave.ts        Debounced persist: localStorage (anon) / Supabase upsert (signed-in)
+  useGrowthAgent.ts     Account/project-scoped remote job reads/commands, bounded polling,
+                        explicit review into the reducer; no localStorage job ledger
+  useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
+                        commands; aborts stale work, no connect/send on focus or refresh
+  useAgentRun.ts        M27 runs the plan's agent steps in a row after one explicit
+                        start; nothing is persisted, so a reload ends the run
+  useAgentMission.ts    Standing delegations live on the server; never starts work on
+                        polling, rendering or fictional examples
+  useWeeklyTask.ts      M27.1 weekly-task reads/commands (one bounded request)
+  useOutreach.ts        M27.2 contact list + draft commands; stale requests abort
 components/
   ui/                   Button, Card, Badge, Spinner, Field, Tabs (design system primitives)
-  app/                  Stepper, UrlStep, ProfileForm, FactLedger, StrategyView, ResultsView
-                        (action-first Today + Strategy Library/Progress/Weekly Review), PlanSummary,
-                        CopilotPanel (Launch Copilot drawer), ProjectBar, SignIn, AuthScreen,
-                        Paywall, UsageBadge, FeedbackCTA
-  app/results/          Interactive workbench (M19): TodayTab + InlinePostWorkbench,
-                        ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
-                        ReviewTab — plus the full report (PlanReport wrapping
+  app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
+                        SourceCoverageReceipt (real fetch/verification/provider receipt +
+                        explicit bounded evidence-source inputs),
+                        DiagnosisSummary + EvidenceReview (compact first read + full proof),
+                        LaunchSetup (Success Contract + date + weekly budget),
+                        StrategyView (one next experiment + secondary comparisons/full
+                        score library), ResultsView (workspace orchestrator:
+                        action-first Today + Strategy Library/Progress/Weekly Review),
+                        PlanSummary, CopilotPanel, ProjectBar, SignIn, AuthScreen (guest
+                        preview + explicit login handoff), DemoGuide,
+                        AgentPlanCard (M27: the whole agent plan, its next step and
+                        its stopping points), WeeklyTaskCard (M27.1),
+                        OutreachCard (M27.2 — Diagnose and Today), Paywall,
+                        UsageBadge, FeedbackCTA
+  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench,
+                        DraftDecisionSupport, ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
+                        ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
+                        DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
+                        BufferPublishingCard (default-OFF approved scheduling)
+                        — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
   landing/              Nav, Hero, HowItWorks, PlatformShowcase, Pricing, FAQ, Footer
@@ -164,22 +271,74 @@ docs/M20-truthful-execution.md Product contract for explicit publisher voice, de
 docs/M21-product-system-audit.md Pre-launch audit: journey/state maps, evidenced P0–P3
                         findings, fix scope and acceptance criteria
 docs/M23-first-value.md Landing/guest preview/demo/handoff contract and activation boundary
+docs/M24-product-measurement.md Guest-preview production acceptance, aggregate funnel,
+                               retention definitions and privacy/operator contract
+docs/M24.1-correctness.md Outcome Verdict, legacy history, tracked URL and execution-id contract
+docs/M25-evidence-receipt.md Server-authored source coverage, multi-page evidence and v8 contract
+docs/M25.1-success-contract.md Compact Diagnose, measurable success definition and v9 contract
+docs/M25.2-focused-strategy.md One-decision Strategy, deterministic rank/migration contract
+docs/M25.3-experiment-contract.md Auditable Prepare/Publish contract, repair Diff and Share Kit
+docs/M26-calibrated-continuity.md A/B delivery: honest observations, graded learning,
+                                confirmed queue, frozen publish history and QA boundary
+docs/M26.C1-source-trials.md Source→trial-kit→confirm→queue slice; budgets, provenance,
+                           no-background-job boundary and pending production acceptance
+docs/M26-release-acceptance.md Explicit release scope, signed-out smoke evidence,
+                              required real-provider/cloud/account acceptance
+scripts/release-smoke.mjs  Credential-free public release gates; never labels smoke
+                          as full production acceptance or invokes a model/deletion
+scripts/research-acceptance.ts  Explicit bounded provider acceptance, controlled scenario,
+                               local continuity checks; not authenticated production QA
+docs/M26.C1-provider-acceptance.md Recovery fixes and the exact live-provider evidence boundary
+docs/M26.C1-cloud-boundary-audit.md Async ownership/save/export audit, regression fixes,
+                                  remaining major dependency and real-account gates
+docs/M26.C1-dependency-migration.md Approved Zod 4/OpenAI SDK 7 security migration,
+                                  installed-SDK wire regression and release boundaries
+docs/M26.C5-approved-buffer-scheduling.md Default-OFF approved scheduling contract,
+                        threat/data-rights boundaries and operator installation gates
+docs/M26.C2.0-bounded-agent-runs.md  Flag-closed owner-scoped agent jobs, atomic
+                        reservations, fenced worker and manual-review boundary
+docs/M26.C2.1-assisted-publishing-plan.md  User-initiated composer handoff plus the
+                        approved-API distribution contract that is NOT implemented
+docs/M26.C2.2-cmo-trial-workbench.md  Editable CMO Brief, product-led trial kit and
+                        dual-confirm release evidence
+docs/M26.C3-daily-research-pilot.md  Standing public-source research authorization,
+                        budgets, expiry and the separate installation/enablement gates
+docs/M26.C4-beta-hardening-and-distribution.md  Cross-owner/usage P1 fixes, ownership
+                        and atomic-usage migrations and their installation gates
+docs/M27.1-weekly-task.md  One reviewed, founder-verified weekly product task (phase 1)
+docs/M27.2-outreach.md  People to contact: agent drafts, founder sends; plus the two
+                        prompt/truth-check fixes found by the first real draft
+docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
+                        only the owner can turn on, what is NOT verified on production
+docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
 tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook route, validate,
                         golden (12-fixture offline evals), generateRoute, flowReducer
                         (state-machine invariants), storage (draft migrations), workspace
-                        (Today/verdicts/review), execution (lifecycle/countdowns),
+                        (Today/verdicts/review), source coverage/analyze route,
+                        Success Contract normalization/target reads/history snapshots,
+                        execution (lifecycle/countdowns),
                         coerce (metric parsing), export (learning-loop
                         completeness), copilotActions (action boundary, injection,
                         destructive gates, memory), account (deletion coverage vs schema,
-                        export), retention, log (redaction), privacy (source consistency,
-                        provider ordering); eval.live (gated)
+                        export), guest preview (quota/config/token/route/orchestration/handoff),
+                        retention, log (redaction), privacy (source consistency, provider
+                        ordering), success contract, experiment queue/history, trial
+                        editorial, agent plan/runs/missions, weekly task, outreach and
+                        Buffer publishing; 102 files / 1095 offline tests as of
+                        2026-11-30; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
-supabase/schema.sql     projects (+ meta jsonb) + entitlements + webhook_events +
-                        M15 campaigns/experiments/outcomes/tasks (owner-only RLS) + delete RPC
-supabase/migrations/    production-safe, transactional repair migrations
-supabase/audit.sql      single-result PASS/FAIL report for project columns/tables/RLS/
-                        policies/cascades/RPC
-.github/workflows/ci.yml  typecheck · lint · format:check · offline tests · build on every push/PR
+supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
+                        experiments/outcomes (checkpoint verdict)/tasks tables
+                        (owner-only RLS) + delete RPC
+supabase/migrations/    11 production-safe, transactional repair + additive migrations
+                        (workspace + delete RPC, outcome verdict, agent runs, agent
+                        missions, atomic usage, workspace ownership, Buffer
+                        connections/deliveries/data rights)
+supabase/audit*.sql     single-result PASS/FAIL reports: base (projects/tables/RLS/
+                        policies/cascades/RPC) + workspace ownership, usage, agent
+                        runs, agent missions, Buffer connections/deliveries/data
+                        rights — 59 checks, all PASS in production (2026-10-27)
+.github/workflows/ci.yml  dependency audit · typecheck · lint · format:check · offline tests · build on every push/PR
 eslint.config.mjs / .prettierrc.json   non-interactive lint + format (next lint is deprecated)
 ```
 
@@ -192,6 +351,11 @@ eslint.config.mjs / .prettierrc.json   non-interactive lint + format (next lint 
 - Plan state changes go through hooks/launchFlowReducer.ts actions — never parallel useState
   that can drift. Loose JSON is normalized with lib/coerce.ts, not `any`. Rank ordering and
   calendar entries come from lib/plan.ts (one source, three consumers).
+- A model proposes; CODE transitions. `lib/weeklyTask.ts`, `lib/outreach.ts` and
+  `lib/copilotActions.ts` own every state change, and the plan the UI shows is derived
+  (`lib/agentPlan.ts`) — never a second hand-kept list of steps. PostBeacon publishes
+  nothing and reports no result the founder did not enter: every draft clears
+  `lib/contentSafety.ts` before it can be copied, sent or recorded.
 - Security invariants (M12): any user/model/search-supplied URL is fetched ONLY via
   `lib/safeFetch.ts` (`lib/fetch.ts` is for operator-configured endpoints); every API body is
   parsed with a `lib/validate.ts` schema (never `as`-casts); routes expose only `PublicError`
@@ -227,25 +391,194 @@ The signed-out preview additionally needs the complete fail-closed set documente
   URL/token; DeepSeek needs its separate guest-preview opt-in and the visitor's
   server-enforced pre-submit acknowledgement.
 
-**Live (verified 2026-07-13):** Vercel project `zhengbrodys-projects/postbeacon` → **https://postbeacon.app** + www.
-Porkbun DNS: apex `A 76.76.21.21`, www `CNAME cname.vercel-dns.com` (nameservers stay on Porkbun).
-Set in Vercel: OPENAI/DEEPSEEK keys; Claude is intentionally disabled. Supabase public configuration is enabled and the
-production login gate is active. `SUPABASE_SERVICE_ROLE_KEY` is configured as a Sensitive,
-Production-only secret; Preview has only the public Supabase URL/anon key. The original
-seven-check schema/RLS/cascade audit is fully green in production: seven tables/RLS, six
-owner policies, six auth-user cascades,
-four workspace-parent cascades, closed webhook ledger and service-role-only transactional deletion
-RPC all PASS. Billing remains unverified/off unless all Polar variables are set.
-`NEXT_PUBLIC_PRIVACY_EMAIL=privacy@postbeacon.app` is live; Porkbun forwarding delivered an
-external inbound test to the monitored founder mailbox. `DEFAULT_PROVIDER=openai`;
-`NEXT_PUBLIC_DEEPSEEK_FALLBACK=true` allows a visibly disclosed DeepSeek retry during beta.
-Inactive projects and webhook ids are retained for 30 days. `Pricing` is hidden during beta.
-Event email code is deployed fail-closed but remains off until Resend/sender/public flag are
-configured and verified; in-app reminders remain active. Signed-out preview code is present
-but remains hidden/off until its persistent quota configuration is added and verified.
+**Live (verified 2026-11-30):** Vercel project `zhengbrodys-projects/postbeacon` → **https://postbeacon.app** + www.
+Porkbun DNS: apex `A 76.76.21.21`, www `CNAME cname.vercel-dns.com` (nameservers stay on
+Porkbun). Merging to `main` auto-deploys production: the alias currently serves `3f5f6d2`
+(PR #7), built 2026-11-29 16:50 PT, so every M27 change is live.
+Production env (names read 2026-11-30): `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`,
+`DEFAULT_PROVIDER` (openai) and `NEXT_PUBLIC_DEEPSEEK_FALLBACK` — Claude is intentionally
+disabled; Supabase public config plus `SUPABASE_SERVICE_ROLE_KEY` (Sensitive,
+Production-only; Preview has only the URL/anon key), so the login gate and server
+metering are active; `CRON_SECRET`, `RETENTION_DAYS` (30 days),
+`NEXT_PUBLIC_PRIVACY_EMAIL=privacy@postbeacon.app`; the complete guest-preview set
+(`GUEST_PREVIEW_ENABLED`, signing secret, Upstash REST URL/token,
+`GUEST_PREVIEW_ALLOW_DEEPSEEK`); `SEARCH_API_KEY`, `AGENT_RUNS_ENABLED` and
+`AGENT_MISSIONS_ENABLED`; and an explicit `BUFFER_PUBLISHING_ENABLED=false`.
+NOT configured, therefore off: Resend/event email, every Polar billing variable,
+`SCRAPE_API_KEY` (no Firecrawl SPA rendering) and every Buffer OAuth credential.
+The signed-out preview is live (2026-07-25 production acceptance). Eleven migrations are
+installed and the unified production audit is 59/59 PASS (2026-10-27). `Pricing` stays
+hidden during beta. What only the owner can switch on — and what is still NOT verified
+on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-11-29**: **Two fixes from the first real contact draft** (PRs #6, #7). One
+  approved real `draftOutreachMessages` request exposed a blocking bug: the Truth Gate read
+  "I built PostBeacon" as brand impersonation, so an agent-drafted message could never be
+  marked sent for a project in brand voice. A contact message is always sent by the
+  founder, so the check now reads it in founder voice; reported results are still refused.
+  The prompt was then tightened — open with one detail the person actually stated, never
+  make a fact stronger than its words, use "I" and never "we", end with a question
+  answerable in one line — and a second approved request (2.4 s, gpt-4o) came back clean
+  and passed the gate with the project in brand voice. Recorded and NOT fixed: "I built
+  PostBeacon to help with this" can read as a promise no fact supports, and the closing
+  question is the prompt's own example word for word, so every message may end the same
+  way. One draft is one sample; it shows the old failures did not repeat, not how often
+  they would. See `docs/M27.2-outreach.md`.
+- **2026-11-28**: **M27.2 — people to contact: the agent drafts, the founder sends.**
+  A **People to contact** card on Diagnose and Today (`lib/outreach.ts`, `/api/outreach`,
+  `OutreachCard`): the founder adds a person (own label, optional public link, the need
+  they described) or takes one from a research source whose quote was really found; one
+  OpenAI request drafts up to five short messages from verified facts only; the founder
+  edits, copies, sends by hand and records sent / reply. A message that reports an
+  unverified result, keeps a `[Name]` placeholder or runs too long cannot be copied or
+  recorded. PostBeacon sends nothing and searches for nobody; the label and link never
+  reach a model. Stored in `workspace.outreach` (≤20), so owner-only RLS, export,
+  deletion and retention already cover it — no migration. The same release made the
+  **Marketing agent plan** visible (`lib/agentPlan.ts`, `AgentPlanCard`): every step with
+  its owner (agent or you), status, next action and model-request count, research included,
+  and one explicit start can run ranking and drafts in a row (`useAgentRun.ts`, nothing
+  persisted, a reload ends the run). `docs/BETA-status.md` is the new one-page answer to
+  "what can a founder do today": live, deployed-but-off, and what only the owner can
+  switch on.
+- **2026-11-27**: **M27.1 — one reviewed, verifiable weekly task on Today.** Today (and
+  Diagnose, right after analysis) opens with **This week's task**: the founder gives the
+  user pain, the success signal (prefilled from the Success Contract) and the hours
+  available; one bounded model request proposes exactly one task with cited verified facts,
+  smallest scope, acceptance scenarios, test requirements, assumptions, non-goals and
+  unknowns. The founder confirms or edits or writes it by hand, copies a **Build Brief**
+  for Codex / Claude Code / Cursor, logs progress, then records a result per acceptance
+  scenario — and only the founder can mark it verified: the card says plainly that
+  PostBeacon inspected neither the product nor the repository. `lib/weeklyTask.ts` owns
+  every transition (the model returns a proposal, never state); the request budget pins
+  prompt + data under 6,500 characters even with a 60-fact ledger. Closing or abandoning a
+  task frees the slot and leaves a one-line history. Draft schema v13 rides existing
+  project JSON — no SQL. A founder can now go URL → facts → goal →
+  weekly task → Build Brief in two model requests without building a channel strategy
+  at all. See `docs/M27.1-weekly-task.md`.
+- **2026-10-27**: **Production SQL installed; release accepted with Buffer OFF.** The
+  owner's five approved migrations (C.4 workspace ownership + atomic usage, C.5 Buffer
+  connections / deliveries / data rights) were installed in the production project in
+  ownership → usage → connections → deliveries → data-rights order.
+  The unified audit is **59 PASS, zero FAIL** (base 9, workspace ownership 7, usage 4,
+  Buffer connection 8, delivery 8, data rights 5, Agent 8, mission 10). Revision `ec6e29b`
+  is READY at postbeacon.app; nine signed-out HTTP probes pass and the five-minute
+  error/fatal scan is empty. The C.5 feature itself — approved Buffer scheduling to X
+  and LinkedIn — is implemented and deployed **default-OFF**: exact canonical
+  draft/account/UTC review, short-lived explicit approval, one scheduling attempt, OAuth
+  PKCE + owner/browser state, AES-GCM server-only grants, rotating refresh leases,
+  duplicate-content guard, atomic user/account/global limits, and export that excludes
+  vault/OAuth keys. `BUFFER_PUBLISHING_ENABLED=false` is explicit in production with no
+  OAuth credentials installed; real OAuth and one real approved post remain owner gates.
+  This was never real publication. See `docs/M26.C5-approved-buffer-scheduling.md`.
+- **2026-10-26**: **C.3 beta released; the persistent agent is on, daily search is
+  fail-closed. C.4 hardening accepted locally.** Production has `AGENT_RUNS_ENABLED=true`
+  and `AGENT_MISSIONS_ENABLED=true`, both agent migrations installed (base 9 + agent 8 +
+  mission 10 audit rows PASS), and Vercel confirms the authenticated mission tick once
+  daily at 12:00 UTC — but `SEARCH_API_KEY` is absent in this project, so effective
+  daily missions stay unavailable by design rather than guessing. A dedicated synthetic QA
+  project completed exactly one product-led `gpt-4o` task; published executions remain
+  zero. The tested draft repeated its opening and exposed an inline fact ID, so editorial
+  review stayed required rather than claimed publication-ready. C.4 (same day, local)
+  closed a confirmed cross-owner workspace-parent attachment and racy fail-open daily
+  usage, plus silent dispatcher outages, stale A→B→A busy locks and partial
+  fail-open account config; autonomous source fetching now permits at most two approved
+  same-origin redirects with per-hop SSRF/DNS checks. See `docs/M26.C3-daily-research-pilot.md`
+  and `docs/M26.C4-beta-hardening-and-distribution.md`.
+- **2026-10-25**: **C.3 daily research pilot (local) + C.2.2 CMO Brief and trial kit
+  (released).** Today gained explicit query/domain delegation with separate search and
+  OpenAI approvals, revision and 30-day expiry, Check now and Pause — no automatic
+  posts, no automatic contacts, no standing DeepSeek fallback, shared atomic budgets, owner
+  isolation, and export/delete coverage. C.2.2 shipped the editable audience/task/feedback
+  **CMO Brief** → review → dual confirm → matching Today draft, with
+  product-led invitations requiring verified facts, reviewed-context and banned-claim checks
+  guarding real draft identities, and canonical queue state driving step feedback.
+  Production investigation that day confirmed the agent tables were still absent (eight
+  audit rows FAIL), which is why installation came separately on 2026-10-26.
+- **2026-10-24**: **C.2.0 bounded agent runs (code released, execution OFF) + C.2.1
+  assisted publishing handoff + the approved dependency migration.** Flag-closed
+  owner-scoped agent tasks with a composite project-owner FK, transactional user/global UTC
+  daily reservations, one fenced worker attempt, explicit pre-model resume and cancellation
+  fencing; completed jobs still require manual review before the dual-confirm queue. The
+  code shipped with no `AGENT_RUNS_ENABLED` variable in production, and the new agent
+  routes returned 401 / 403 as expected. C.2.1 added a fixed-origin X single-post composer
+  prefill behind the current Truth Gate with conservative length limits, no truncation and
+  an explicit draft-in-URL disclosure — opening the composer never records a publish or
+  consumes an experiment, and every other channel stays copy-and-open. Dependencies moved
+  to **Zod 4 and OpenAI SDK 7** under an approved migration with installed-SDK wire
+  regression tests. See `docs/M26.C2.0-bounded-agent-runs.md`,
+  `docs/M26.C2.1-assisted-publishing-plan.md`, `docs/M26.C1-dependency-migration.md`.
+- **2026-10-11**: **M26 A/B — calibrated learning and continuous experiments** (plus
+  C.1 source-backed trials, deployed 2026-10-12). Unknown or unavailable observations no
+  longer become zero; invalid tests keep their history without becoming losing memory;
+  channel-specific signals, custom labels and 72h deltas lead Measure. Angle memory is
+  rebuilt from eligible FINAL Outcome reads and distinguishes early / repeated /
+  conflicting evidence instead of promoting a promising read into a win. Explicit follow-up
+  confirmation creates an independently identified planned test, preparation appends a new
+  draft, and publishing consumes the queue atomically; changed held conditions downgrade a
+  comparison to exploratory. Publish freezes audience, voice, facts, draft and success
+  rule. C.1 added bounded explicit-source research with provenance and budgets
+  (`lib/opportunityResearch.ts`, `/api/opportunities`) — one model request, no automatic
+  fallback, no autonomous publishing. Schema v10/v11 on existing project JSON; no SQL.
+- **2026-08-12**: **M25.3 — Prepare and Publish are auditable.** The primary draft opens
+  with one **Experiment Contract** assembled from canonical profile, recommendation and
+  Success Contract state: audience/venue, one tested Hook, the held-constant angle and the
+  exact 24h/72h decision rule. Hook selection emits a visible before/after receipt. `Why
+  this draft` exposes only recommendation-cited Fact IDs, the deterministic catalog rule,
+  the selected angle and explicit inference warnings — missing legacy evidence stays
+  missing. A blocked Truth Gate now opens a tightly scoped Copilot repair request, and the
+  existing proposal/confirm boundary shows Hook and Body diffs, preserves the original and
+  reruns the deterministic gate. A lightweight Share Kit gives three ordered screenshot
+  jobs, focus notes, alt text, a redaction reminder and bounded X/LinkedIn copy.
+- **2026-08-10**: **M25.2 — Strategy is one executable decision.** Strategy no longer
+  opens with a report and four preselected channels: a deterministic projection selects
+  exactly one recommendation by computed score, canonical catalog order and platform ID,
+  and the first card exposes venue provenance, best move, goal fit, a labelled effort
+  estimate, stored risk, the Success Contract signal and the factual reason #1 outranks #2.
+  `Prepare this experiment` sends one platform to generation; top-three comparison, all
+  ranked channels and the full narrative become secondary disclosures. Replacement cannot
+  leave zero or multiple choices; old multi-select projects focus their highest-ranked
+  selected channel and historical multi-channel plans stay unchanged.
+- **2026-08-04**: **M25.1 — compact Diagnose + a real Success Contract** (and **M25.0**,
+  same day, the **visible evidence boundary**). Diagnose now opens with Product, Audience,
+  Main value, Primary goal and deterministic verified/inferred/unknown counts, with quotes,
+  source coverage and the full Fact Ledger under one `Review all evidence` disclosure.
+  Primary Goal became real: the founder picks a primary signal, optional baseline,
+  meaningful minimum result and 24h/72h window; one validated contract feeds Strategy,
+  generation, Copilot, Today and export, and the reducer snapshots it onto every published
+  Experiment so later goal changes cannot rewrite history. Verdict reads that stored target
+  (reached / baseline-improving / early / unmeasured / final-miss, each explaining its
+  rule); pre-v9 experiments keep the legacy rule instead of a fabricated target. M25.0 made
+  signed-in Analyze return and persist a server-authored receipt (validated/fetched source
+  counts, static vs rendered, truncation, final URLs, fact statuses, actual
+  provider/model/fallback), let operators add up to four Pricing/Docs/Changelog/GitHub
+  pages through the existing SSRF policy with no adjacent-page crawling, and made
+  multi-page fact verification find the exact corpus containing each quote. Draft schema
+  v8/v9 on existing JSON; no SQL.
+- **2026-08-02**: **M24.1 — correct experiment history and safe tracked links.** Each
+  new Outcome owns the deterministic Verdict produced at that checkpoint
+  (`lib/experimentHistory.ts`); `Experiment.verdict` is only the latest compatibility
+  summary, so Timeline, export, lifecycle and Copilot stop projecting a 72h read backwards
+  onto 24h. Unrecoverable pre-v7 reads are labelled "Historical final verdict —
+  checkpoint unavailable" and never fabricated into old rows. Live-post URLs cross one
+  absolute HTTP(S)-only input/render/mirror seam (`lib/trackedUrl.ts`), so `javascript:`,
+  `data:`, `mailto:`, relative and protocol-relative values stay inert. Publish task
+  identity became draft-specific (`post:<platform>:<index>`), so a generated variant on the
+  same channel can become its own experiment. The additive `outcomes.verdict jsonb`
+  migration deliberately backfills nothing.
+- **2026-07-25**: **M24 — guest-preview acceptance + privacy-safe product metrics.** The
+  live guest route passed a fresh production run (one truth-checked channel and draft with
+  real provider provenance), same-visitor repeat limit with `Retry-After`, DeepSeek
+  acknowledgement rejection and cross-origin rejection — so the signed-out preview is
+  live, not merely deployed. First-value and execution stages now emit a fixed cookieless
+  Vercel funnel through one central guard that permits only provider/checkpoint/mode/source
+  enums and structurally drops URLs, content, identities and outcome values
+  (`lib/productAnalytics.ts`). A `CRON_SECRET`-gated `/api/metrics` reads only keys and
+  timestamps from the existing normalized mirrors and returns aggregate saved → plan
+  → publish → measure → learning-loop conversion, current/prior 7-day
+  activity, returned users and completed loops; sub-10 baselines are labelled directional
+  and it fails rather than truncating. Manual early reads never inflate completed loops.
 - **2026-07-21**: **M23 — first value before the full report.** Public positioning now
   leads with verified facts → one experiment → manual publish → measured result → next move,
   including metadata and OG. Signed-out users can receive one best channel and one
@@ -731,4 +1064,10 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
-- Effect tracking (post analytics).
+- Verify M27 on production: one real weekly-task proposal, one real contact draft, one
+  saved project and a mobile pass (nothing in M27.1/M27.2 has been exercised there).
+- Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
+  Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
+- Contact-draft quality: the opening can still imply a promise no fact supports and the
+  closing question repeats the prompt's example (recorded in `docs/M27.2-outreach.md`).
+- Voice lint (seamless/leverage/unlock) remains the weakest content metric (M22).
