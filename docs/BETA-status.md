@@ -56,20 +56,20 @@ account, a new test project for postbeacon.app itself). Three real gpt-4o reques
 
 Found in that pass:
 
-- **Fixed (not yet deployed when this was written):** reopening the project marked the
+- **Fixed (PR #11):** reopening the project marked the
   waiting proposal "Your product facts or goal changed" and locked Confirm, although
   nothing had changed. Loading replaced a goal the page had only suggested with a
   founder-confirmed fact stamped at load time. A reload now leaves that fact as saved.
 - The primary goal was the page's own button label, "Launch app →", shown as the
-  selected growth goal and sent on as the success signal. Open.
+  selected growth goal and sent on as the success signal. Fixed in M27.4.
 - The first load of `/app` showed only a spinner for more than 15 seconds; a second
-  load took about 6. Seen once, cause not found. Open.
+  load took about 6. Seen once. Cause found and fixed in M27.4.
 - After a reload the app opens on an empty Analyze step; the founder has to click the
-  saved project to get back to it. Open.
+  saved project to get back to it. Fixed in M27.4.
 - On a 1400 x 950 window the Product URL field sits below the nine-step plan, off screen.
-  Open.
+  Fixed in M27.4.
 - The contact draft opens with "I see your Reddit post was removed", which claims the
-  founder saw something they were only told. Open.
+  founder saw something they were only told. Prompt changed in M27.4; effect unmeasured.
 
 ## Still not verified on production
 
@@ -77,3 +77,6 @@ Found in that pass:
 - The agent run (Rank my channels / Run through to drafts), confirming a weekly task
   through to verified, and recording a contact message as sent.
 - Two-account isolation, export and deletion on a dedicated test account.
+
+The fixes for the five findings above are in `M27.4-first-run-fixes.md`, with what that
+milestone itself leaves unmeasured.

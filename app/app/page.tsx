@@ -30,6 +30,7 @@ import { supabaseConfigured } from "@/lib/supabase/client";
 import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { shouldResetForAccountBoundary } from "@/lib/accountBoundary";
+import { clearOpenProject, rememberOpenProject } from "@/lib/openProject";
 import {
   clearPreviewHandoff,
   consumePreviewHandoffForAuthReturn,
@@ -40,9 +41,12 @@ import { PRODUCT_EVENTS, trackProductEvent } from "@/lib/productAnalytics";
 
 export default function AppPage() {
   const { userId, userEmail, supabase, loading: authLoading } = useSupabaseUser();
-  const previousUserId = useRef<string | null | undefined>(undefined);
+  // The identity whose boundary has been handled. It is state, not a ref: the
+  // wipe of an already-empty flow changes nothing, so recording the identity
+  // has to be what re-renders the page out of the pending spinner.
+  const [settledUserId, setSettledUserId] = useState<string | null | undefined>(undefined);
   const boundaryPending =
-    !authLoading && shouldResetForAccountBoundary(previousUserId.current, userId);
+    !authLoading && shouldResetForAccountBoundary(settledUserId, userId);
   const f = useLaunchFlow(authLoading ? undefined : userId);
   const { resetAccountBoundary } = f;
   const { lastSaved, saveError, saving, saveNow } = useAutosave(f, {
@@ -62,8 +66,8 @@ export default function AppPage() {
   }, []);
 
   useEffect(() => {
-    if (authLoading) return;
-    const previous = previousUserId.current;
+    if (authLoading || settledUserId === userId) return;
+    const previous = settledUserId;
     if (shouldResetForAccountBoundary(previous, userId)) {
       resetAccountBoundary();
       // A guest handoff may cross the initial signed-out → signed-in redirect,
@@ -72,8 +76,31 @@ export default function AppPage() {
         clearHandoffState();
       }
     }
-    previousUserId.current = userId;
-  }, [authLoading, userId, resetAccountBoundary, clearHandoffState]);
+    // The remembered open project belongs to one account. Signed out, or a
+    // different account arriving, nothing of it may remain on this device.
+    if (!userId || (typeof previous === "string" && previous !== userId)) {
+      clearOpenProject();
+    }
+    setSettledUserId(userId);
+  }, [authLoading, userId, settledUserId, resetAccountBoundary, clearHandoffState]);
+
+  // Reopening is decided at most once per page load, and only on a page nobody
+  // has used. Both facts live here because ProjectBar unmounts for the example
+  // and remounts afterwards; "used" latches, so typing and deleting counts.
+  const reopenSettled = useRef(false);
+  const flowInUse = Boolean(f.demo || f.url || f.profile || f.projectId || f.loading);
+  const [flowTouched, setFlowTouched] = useState(false);
+  useEffect(() => {
+    if (flowInUse) setFlowTouched(true);
+  }, [flowInUse]);
+
+  // Remember only which saved project is open (two ids, no content), so a
+  // reload can return to it. Never the example, never across an account switch.
+  const openProjectId = f.demo ? "" : f.projectId;
+  useEffect(() => {
+    if (authLoading || boundaryPending || !userId || !openProjectId) return;
+    rememberOpenProject(userId, openProjectId);
+  }, [authLoading, boundaryPending, userId, openProjectId]);
 
   useEffect(() => {
     if (authLoading || !userId) return;
@@ -127,6 +154,12 @@ export default function AppPage() {
             key={userId ?? "signed-out"}
             snapshot={f.snapshot}
             onLoad={f.loadProject}
+            reopenSettled={reopenSettled}
+            reopenGuard={{
+              demo: f.demo,
+              handoffPending: Boolean(previewHandoff),
+              flowStarted: flowInUse || flowTouched,
+            }}
             lastSaved={lastSaved}
             saveError={saveError}
             saving={saving}
@@ -242,21 +275,25 @@ function AppFlow({
     run: runAgentStep,
   });
 
+  const agentPlanCard = (
+    <AgentPlanCard
+      plan={agentPlan}
+      view={f.step}
+      loading={f.loading}
+      demo={f.demo}
+      onRun={runAgentStep}
+      agentRun={agentRun}
+      onOpen={(view) => {
+        if (reachable.includes(view)) f.setStep(view);
+      }}
+    />
+  );
+
   return (
     <>
       <Stepper step={f.step} enabled={reachable} onNavigate={f.setStep} />
 
-      <AgentPlanCard
-        plan={agentPlan}
-        view={f.step}
-        loading={f.loading}
-        demo={f.demo}
-        onRun={runAgentStep}
-        agentRun={agentRun}
-        onOpen={(view) => {
-          if (reachable.includes(view)) f.setStep(view);
-        }}
-      />
+      {f.step !== "input" && agentPlanCard}
 
       {previewHandoff && f.step === "input" && !f.demo && (
         <div className="no-print mb-6 rounded-xl border border-accent-700/50 bg-accent-950/20 p-4 sm:p-5">
@@ -359,6 +396,9 @@ function AppFlow({
           onDemo={f.loadDemo}
         />
       )}
+
+      {/* On Analyze the URL field is the first action, so the plan follows it. */}
+      {f.step === "input" && <div className="mt-6">{agentPlanCard}</div>}
 
       {f.step === "profile" && f.profile && (
         <div className="space-y-6">

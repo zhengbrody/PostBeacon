@@ -1,4 +1,5 @@
 import { clipString } from "./coerce";
+import { isNavigationOnlyGoal, stripGoalOrnaments } from "./conversionGoal";
 import type { ClarifyingQuestion, Fact, FactStatus, ProductProfile } from "./types";
 
 /**
@@ -98,6 +99,13 @@ export function auditFactsAcrossPages(
   const list = Array.isArray(rawFacts) ? rawFacts : [];
   const seen = new Set<string>();
   const out: Fact[] = [];
+  const productName = str(
+    (
+      list.find((raw) => (raw as { field?: unknown } | null)?.field === "name") as
+        { claim?: unknown } | undefined
+    )?.claim,
+    200
+  );
 
   for (const raw of list) {
     if (out.length >= MAX_FACTS) break;
@@ -111,6 +119,7 @@ export function auditFactsAcrossPages(
     let status: FactStatus;
     let keptEvidence: string | undefined;
     let sourceUrl: string | undefined;
+    let claimPage: PageCorpus | undefined;
 
     if (proposed === "observed") audit.proposedObserved++;
     if (proposed === "user-confirmed") audit.proposedUserConfirmed++;
@@ -124,7 +133,7 @@ export function auditFactsAcrossPages(
       confidence = 0;
     } else if (proposed === "observed") {
       const evidencePage = pages.find((page) => quoteAppearsOnPage(evidence, page));
-      const claimPage = pages.find((page) => quoteAppearsOnPage(claim, page));
+      claimPage = pages.find((page) => quoteAppearsOnPage(claim, page));
       const matchedPage = evidencePage ?? claimPage;
       if (matchedPage) {
         status = "observed";
@@ -147,6 +156,24 @@ export function auditFactsAcrossPages(
       confidence = Math.min(confidence, 0.6);
     }
 
+    // A verified call-to-action is still only a button label. Drop its
+    // ornament (a trailing arrow), and refuse one that merely opens the
+    // product ("Launch app"): that is navigation, not a goal the founder chose.
+    // The quote decides as much as the claim: a goal worded freely around a
+    // quoted "Launch app" button is still that button, unless the claim's own
+    // words are on the page, in which case they become the evidence.
+    if (field === "conversionGoal" && status === "observed") {
+      const quotedClaim = claim;
+      claim = stripGoalOrnaments(claim);
+      const navigationQuote = isNavigationOnlyGoal(keptEvidence ?? "", productName);
+      if (isNavigationOnlyGoal(claim, productName) || (navigationQuote && !claimPage)) {
+        status = "unknown";
+      } else if (navigationQuote && claimPage) {
+        keptEvidence = quotedClaim;
+        sourceUrl = claimPage.url;
+      }
+    }
+
     // A model cannot know founder state, the outcome that matters now, or
     // owned launch assets merely by interpreting landing-page copy. Keep an
     // exact page observation, but turn every model inference for these three
@@ -162,9 +189,26 @@ export function auditFactsAcrossPages(
       confidence = 0;
     }
 
-    const id = field && !seen.has(field) ? field : `fact-${out.length + 1}`;
+    // A refused context fact must not shadow a later verified one for the same
+    // field: the verified one takes its place and its id, so readers that look
+    // a field up find the answer and the founder is not asked.
+    const refused =
+      status === "observed"
+        ? out.findIndex(
+            (fact) =>
+              fact.field === field &&
+              fact.status === "unknown" &&
+              CONTEXT_FIELDS.includes(field as ContextField)
+          )
+        : -1;
+    const id =
+      refused >= 0
+        ? out[refused].id
+        : field && !seen.has(field)
+          ? field
+          : `fact-${out.length + 1}`;
     seen.add(id);
-    out.push({
+    out.splice(refused >= 0 ? refused : out.length, refused >= 0 ? 1 : 0, {
       id,
       field,
       claim,

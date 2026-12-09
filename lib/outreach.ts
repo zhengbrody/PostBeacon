@@ -206,6 +206,57 @@ export function outreachMessageIssues(
 
 /* ---------- hints: shown beside a message, never blocking ---------- */
 
+/**
+ * "I see your Reddit post was removed": the sender claims to have watched what
+ * they were only told. A sighting needs something that can be seen: the
+ * person's public work ("your post", "the thread you started") or an event
+ * ("you shipped two weeks ago"). "I see your point", "I read your message"
+ * and "I saw you mentioned" claim none. English only.
+ */
+const SAW = "saw|noticed|spotted|watched|found|came\\s+across|stumbled\\s+(?:up)?on";
+const LOOKED = "checked\\s+out|looked\\s+(?:at|through)|visited|viewed|browsed";
+/** Sentence-initial "Saw your post"; "Read your post" there would be an instruction. */
+const SAW_BARE = `${SAW}|${LOOKED}`;
+const SAW_ANY = `see|seen|notice|read|come\\s+across|${SAW_BARE}`;
+const SAW_EVENT = "see|saw|seen|notice|noticed|spotted|watched";
+/** "Did I read your post right?" asks; it claims nothing. */
+const NOT_ASKING =
+  "(?<!\\b(?:did|do|have|had|can|could|should|would|will|may|might|if|whether)\\s+)";
+const witnessed = (verbs: string, bareVerbs: string, seen: string) =>
+  new RegExp(
+    `(?:${NOT_ASKING}\\bI(?:'ve|\\s+(?:have|can|could|did))?\\s+(?:(?:just|also|recently|actually)\\s+)?(?:${verbs})|^(?:(?:just|also|recently)\\s+)?(?:${bareVerbs}))\\s+${seen}`,
+    "iu"
+  );
+/** Work the person put in public. A message, an email or a reply reached the sender. */
+const PUBLIC_WORK =
+  "(?:posts?|threads?|comments?|tweets?|launch|site|website|(?:landing\\s+)?page|repo(?:sitory)?|profile|videos?|articles?|blog|write-?up|listing|review|announcement|submission|portfolio|newsletter|podcast|talk|demo|project|channel|feed|timeline)\\b";
+const WORD = "[\\p{L}\\p{N}'-]+";
+const DESCRIBING = `(?:\\s+(?!(?:on|to|in|at|about|for|from|with|and|or|is|was)\\b)${WORD}){0,2}`;
+const SPEECH = "said|say|mentioned|wrote|told|asked";
+const WITNESSED = [
+  witnessed(SAW_ANY, SAW_BARE, `(?:that\\s+)?your${DESCRIBING}\\s+${PUBLIC_WORK}`),
+  witnessed(
+    SAW_ANY,
+    SAW_BARE,
+    `the${DESCRIBING}\\s+${PUBLIC_WORK}\\s+(?:that\\s+)?you\\s+(?:wrote|posted|started|made|shared|published|launched)\\b`
+  ),
+  witnessed(
+    SAW_EVENT,
+    "saw|noticed|spotted|watched",
+    `(?:that\\s+)?you(?!')(?!\\s+(?:(?:had|have|also|just|already)\\s+)?(?:${SPEECH}|are|were|seem|feel|felt)\\b)(?:\\s+${WORD}){1,6}`
+  ),
+];
+
+/** The first claim to have seen the person's post or situation, quoted whole. */
+function witnessClaim(message: string): string | undefined {
+  for (const sentence of sentences(message))
+    for (const pattern of WITNESSED) {
+      const match = pattern.exec(sentence);
+      if (match) return match[0];
+    }
+  return undefined;
+}
+
 const closingWords = (message: string): string[] => {
   const all = sentences(message);
   const closing = all.filter((part) => part.endsWith("?")).pop() ?? all.pop() ?? "";
@@ -235,8 +286,10 @@ export function repeatedClosings(messages: string[]): number[] {
 
 /**
  * Worth a second look, but the founder's call, so these never block Copy or
- * "Record as sent": an implied promise about this person's problem, and an
- * agent draft that ends like the other messages on the list.
+ * "Record as sent": a claim to have seen what the person only described, an
+ * implied promise about this person's problem, and an agent draft that ends
+ * like the other messages on the list. A person taken from a research source
+ * has a public link the founder opened, so "I saw your post" is true there.
  */
 export function outreachMessageHints(
   contact: OutreachContact,
@@ -245,6 +298,12 @@ export function outreachMessageHints(
 ): string[] {
   if (!contact.message || contact.example) return [];
   const hints: string[] = [];
+  const sawSource = contact.origin === "research" && Boolean(contact.url);
+  const sighting = sawSource ? undefined : witnessClaim(contact.message);
+  if (sighting)
+    hints.push(
+      `"${sighting}" says you saw it yourself. If you only know it because they told you, say it as something they told you.`
+    );
   const implied = unsupportedPromise(
     contact.message,
     facts,

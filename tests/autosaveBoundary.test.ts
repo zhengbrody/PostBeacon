@@ -138,6 +138,66 @@ describe("real autosave Hook under delayed requests", () => {
       await hook.unmount();
     }
   });
+  it("does not save a project that was only opened, and saves once it is edited", async () => {
+    vi.useFakeTimers();
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const wait = () => act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    const names = () => upsert.mock.calls.map(([row]) => row.profile.name);
+    const blank: Flow = {
+      ...flow("", ""),
+      snapshot: { ...flow().snapshot, url: "", profile: null },
+    };
+    const hook = await mountHook<{ flow: Flow; auth: Auth }, unknown>(useRenderedAutosave, {
+      flow: blank,
+      auth,
+    });
+    try {
+      // The load arrives: same content as the saved row, new load revision.
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await wait();
+      // A re-created but equal snapshot is still not an edit.
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await wait();
+      expect(upsert).not.toHaveBeenCalled();
+
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      await wait();
+      expect(names()).toEqual(["Edited"]);
+
+      // Editing back to the loaded text changes the saved row, so it saves.
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await wait();
+      expect(names()).toEqual(["Edited", "Loaded"]);
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("saves a project that was never loaded, and Save now writes an opened one", async () => {
+    vi.useFakeTimers();
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const hook = await mountHook(useRenderedAutosave, { flow: flow("Fresh"), auth });
+    try {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+      expect(upsert).toHaveBeenCalledTimes(1);
+      await hook.render({
+        flow: { ...flow("Opened", "project-B"), loadRevision: 1 },
+        auth,
+      });
+      await act(async () => void (await hook.current.saveNow()));
+      expect(upsert.mock.calls.map(([row]) => row.profile.name)).toEqual([
+        "Fresh",
+        "Opened",
+      ]);
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
   it("never writes a browser draft while authentication is unresolved", async () => {
     const hook = await mountHook(useRenderedAutosave, {
       flow: flow(),

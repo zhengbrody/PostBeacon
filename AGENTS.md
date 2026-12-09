@@ -114,6 +114,10 @@ lib/
   account.ts            Data rights: exportAccountData (RLS-scoped, no service role
                         needed) + deleteAccountData (transactional DB RPC, then auth
                         user removal; explicit fallback for pre-migration installs)
+  conversionGoal.ts     M27.4 pure goal-label rule: strip button ornaments, refuse
+                        navigation-only labels (open/launch/sign in/docs); English only
+  openProject.ts        M27.4 remembered open project ({userId, projectId} only) and the
+                        pure once-per-load reopen decision; never crosses accounts
   accountBoundary.ts    Pure account-switch rule: user A → sign-out/user B clears
                         in-memory/local draft state before the next identity sees it
   retention.ts          Operator retention sweep: stale projects (cascades workspace)
@@ -302,6 +306,8 @@ docs/M27.2-outreach.md  People to contact: agent drafts, founder sends; plus the
                         prompt/truth-check fixes found by the first real draft
 docs/M27.3-draft-quality.md  Promise/result/voice guards, the independent review's
                         findings and fixes, real-request evidence, what stays open
+docs/M27.4-first-run-fixes.md  Fixes from the first signed-in production pass: goal
+                        labels, reload-reopen, open-is-not-save, spinner, review record
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
                         only the owner can turn on, what is NOT verified on production
 docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
@@ -318,8 +324,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 103 files /
-                        1353 offline tests as of 2026-12-08; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 106 files /
+                        1521 offline tests as of 2026-12-08; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -447,6 +453,23 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-08**: **M27.4 — first-run fixes: what the production pass found, fixed.**
+  Three build agents in separate worktrees, an independent review agent with executed
+  probes on the real page, two fix agents, a second review (SHIP). (1) A navigation button
+  is never the conversion goal: `lib/conversionGoal.ts` strips ornaments and refuses
+  labels that only open the product, sign in or lead to a reference page, including when
+  the verifying quote is that button; the goal stays unknown and the founder is asked
+  (analyze prompt a6). (2) On Analyze the URL field comes before the nine-step plan.
+  (3) A reload returns a signed-in founder to the open project: the browser keeps only
+  `{userId, projectId}` (`lib/openProject.ts`), decided once per page load, never across
+  accounts, never in the example or a guest handoff. (4) Opening a project is not a save:
+  autosave waits for the first difference from the loaded state, so `updated_at` means
+  edited, not visited. (5) The sign-in spinner could stick when the session arrived last
+  (hit once on production); the settled identity is now state. (6) Contact drafts give
+  what the person said as something they said; a non-blocking hint flags "I see your
+  post". 1521 offline tests (was 1353), every gate green, no SQL, env or dependency
+  change, no model request — so prompt a6 and the contact wording are unmeasured. See
+  `docs/M27.4-first-run-fixes.md`.
 - **2026-12-08**: **First signed-in production pass over M27, and the reload bug it
   found.** Three real gpt-4o requests on postbeacon.app (`ab16cc7`): Analyze, one
   weekly-task proposal and one contact draft all returned 200 and survived a reload from

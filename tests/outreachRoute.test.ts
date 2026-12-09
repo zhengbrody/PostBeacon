@@ -91,6 +91,27 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     expect(system.length).toBeLessThan(2600);
   });
 
+  it("tells the model the sender only knows what the person said, and to keep the product to one sentence", async () => {
+    await POST(request(body()));
+    const system: string = seams.llm.mock.calls[0][0].system;
+    // A real draft opened "I see your Reddit post was removed" and listed features for three sentences.
+    expect(system).toContain("told back as something they said");
+    expect(system).toContain("The sender knows only their words.");
+    expect(system).toContain(
+      "Never claim that the sender saw, noticed, read, watched, found or came across their post or their situation"
+    );
+    // Three literal openers ("You mentioned", ...) were a template every draft would copy.
+    expect(system).not.toMatch(/"(?:You|I) [^"]*"/);
+    expect(system).toContain("no two messages in the batch may open with the same words");
+    expect(system).toContain("AT MOST ONE sentence about what it does");
+    expect(system).toContain("never a list of features");
+    // The earlier rules are still there.
+    expect(system).toContain("using ONLY verifiedFacts");
+    expect(system).toContain("Never make a fact stronger than its words");
+    expect(system).toContain('Always "I", never "we" or "our"');
+    expect(system).toContain("can be answered in one line");
+  });
+
   it("never sends the goal's target number or window to the model", async () => {
     await POST(
       request(

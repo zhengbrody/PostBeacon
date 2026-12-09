@@ -7,6 +7,7 @@ import { useOutreach } from "./useOutreach";
 import { useGrowthAgent } from "./useGrowthAgent";
 import { createAsyncScope, StaleRequestError } from "@/lib/asyncScope";
 import { clearDraft, loadDraft } from "@/lib/storage";
+import { clearOpenProject } from "@/lib/openProject";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { PLATFORMS } from "@/lib/platforms";
 import type { ContextField } from "@/lib/facts";
@@ -91,6 +92,9 @@ export function useLaunchFlow(accountId?: string | null) {
   );
   const [generations, setGenerations] = useState(0); // bumps once per successful generate (usage refetch trigger)
   const [pendingDraft, setPendingDraft] = useState<LoadedProject | null>(null); // saved draft offered for resume on mount
+  // Bumps in the same render a saved project or draft is loaded, so autosave
+  // can tell "just opened" from "edited" (hooks/useAutosave.ts).
+  const [loadRevision, setLoadRevision] = useState(0);
 
   useEffect(() => {
     api
@@ -645,6 +649,7 @@ export function useLaunchFlow(accountId?: string | null) {
 
   const loadProject = (p: LoadedProject) => {
     cancelPending();
+    setLoadRevision((revision) => revision + 1);
     dispatch({ type: "PROJECT_LOADED", project: p, demo: false });
   };
 
@@ -663,7 +668,8 @@ export function useLaunchFlow(accountId?: string | null) {
   };
   // Discarding also removes the draft from this device (M17: "clear local
   // draft"). Merely hiding the banner left a zombie copy that re-offered
-  // itself next visit or got silently overwritten by the next run.
+  // itself next visit or got silently overwritten by the next run. The note of
+  // which saved project is open is a different thing and is left alone.
   const clearLocalDraft = () => {
     clearDraft();
     setPendingDraft(null);
@@ -678,17 +684,18 @@ export function useLaunchFlow(accountId?: string | null) {
     setError("");
     setPaywall(null);
     dispatch({ type: "RESET" });
+    // The example is nobody's data, and `?demo=1` always shows it: put a fresh
+    // copy back after the wipe rather than leaving a blank or reopened page.
+    if (demoDeepLink())
+      dispatch({ type: "PROJECT_LOADED", project: DEMO_PROJECT, demo: true });
   }, [cancelPending]);
 
   // On mount: a `?demo=1` deep link opens the example; otherwise we *offer* to
-  // resume any in-progress draft (a banner on the input step) rather than
-  // silently dropping the user into their last project — opening /app should
-  // feel like a fresh start unless they choose to continue.
+  // resume a browser draft (a banner on the input step) rather than silently
+  // loading it. A signed-in founder's open saved project is a separate path:
+  // a reload returns to it once their project list arrives (lib/openProject.ts).
   useEffect(() => {
-    if (
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("demo") === "1"
-    ) {
+    if (demoDeepLink()) {
       loadDemo();
       return;
     }
@@ -789,9 +796,13 @@ export function useLaunchFlow(accountId?: string | null) {
     openPreparedDemo: () => dispatch({ type: "FOCUSED_RESULT_OPENED" }),
     reset: () => {
       cancelPending();
+      // Starting over is a decision to leave the open project, so a reload must
+      // not bring it back. Leaving the example decides nothing about real work.
+      if (!state.demo) clearOpenProject();
       dispatch({ type: "RESET" });
     },
     loadProject,
+    loadRevision,
     snapshot,
     // ---- workspace (M15) ----
     workspace: state.workspace,
@@ -887,6 +898,13 @@ export function useLaunchFlow(accountId?: string | null) {
       dispatch({ type: "EXPERIMENT_STOPPED", experimentId }),
     generateVariant,
   };
+}
+
+function demoDeepLink(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("demo") === "1"
+  );
 }
 
 /** Narrow an api.ts ApiError without `any`: gated 401/402s carry a code. */

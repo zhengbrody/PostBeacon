@@ -32,7 +32,14 @@ interface AutosaveFlow {
   launchDate: string;
   projectId: string;
   setProjectId: (id: string) => void;
+  /** Bumps in the render where a saved project or draft was loaded. */
+  loadRevision?: number;
   demo?: boolean; // when viewing the example plan, never persist it
+}
+
+/** What a save would write, as text: equal text means nothing to save. */
+function contentOf(f: AutosaveFlow) {
+  return JSON.stringify([f.snapshot, f.launchDate]);
 }
 
 function timeNow() {
@@ -44,6 +51,10 @@ function timeNow() {
  * draft; signed-in → upsert one row in Supabase `projects` (stable id). The app
  * treats sign-in/account changes as a hard client-data boundary, so it never
  * assumes an existing browser draft belongs to the arriving account.
+ *
+ * Opening is not editing: after a saved project is loaded, the debounce stays
+ * idle until the content differs from what the load produced, so a reload never
+ * rewrites the row (or its `updated_at`). "Save now" always writes.
  */
 export function useAutosave(
   f: AutosaveFlow,
@@ -69,6 +80,14 @@ export function useAutosave(
     scope.current.invalidate();
     observedProjectIdRef.current = f.projectId;
     projectIdRef.current = f.projectId;
+  }
+
+  // The content exactly as the last load left it, until the first difference.
+  const asLoaded = useRef<string | null>(null);
+  const observedLoadRef = useRef(f.loadRevision);
+  if (f.loadRevision !== observedLoadRef.current) {
+    observedLoadRef.current = f.loadRevision;
+    asLoaded.current = contentOf(f);
   }
 
   // Latest values in a ref so the debounced persist() never reads stale state.
@@ -227,6 +246,10 @@ export function useAutosave(
 
   useEffect(() => {
     if (!hasContent || authLoading || f.demo) return;
+    if (asLoaded.current !== null) {
+      if (asLoaded.current === contentOf(f)) return;
+      asLoaded.current = null;
+    }
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void persist(), 1500);
     return () => {
