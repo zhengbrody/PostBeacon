@@ -110,6 +110,14 @@ describe("open-project storage", () => {
     expect(parseOpenProject({ userId: "user-a", projectId: "x".repeat(129) })).toBeNull();
   });
 
+  it("removes a value it cannot use instead of leaving it on the device", () => {
+    for (const unusable of ["{not json", '"project-1"', '{"userId":"user-a"}', "null"]) {
+      storage.set("postbeacon:open-project", unusable);
+      expect(readOpenProject()).toBeNull();
+      expect(storage.has("postbeacon:open-project")).toBe(false);
+    }
+  });
+
   it("drops extra fields so content can never ride along", () => {
     expect(parseOpenProject({ ...remembered, url: "https://example.com" })).toEqual(
       remembered

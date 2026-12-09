@@ -28,8 +28,9 @@ export function parseOpenProject(raw: unknown): OpenProjectRecord | null {
  * The one rule for reopening after a reload. It runs once per page load, when
  * the signed-in account's project list first arrives.
  *   forget — the note belongs to another account, or its project is gone
- *   none   — nothing remembered, or this page load is already doing something
- *            else (the example, a guest-preview handoff, a flow in progress)
+ *   none   — nothing remembered, or this page load has already been used for
+ *            something else (the example, a guest-preview handoff, or any use
+ *            of the flow — even one that was undone again)
  *   open   — the same account still lists the project and the page is untouched
  */
 export function decideReopen(input: {
@@ -50,12 +51,22 @@ export function decideReopen(input: {
 
 export function readOpenProject(): OpenProjectRecord | null {
   if (typeof window === "undefined") return null;
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? parseOpenProject(JSON.parse(raw)) : null;
+    raw = localStorage.getItem(KEY);
   } catch {
     return null;
   }
+  if (raw === null) return null;
+  let record: OpenProjectRecord | null = null;
+  try {
+    record = parseOpenProject(JSON.parse(raw));
+  } catch {
+    // not JSON: handled as any other unusable note below
+  }
+  // A note this code cannot use must not linger on the device.
+  if (!record) clearOpenProject();
+  return record;
 }
 
 export function rememberOpenProject(userId: string, projectId: string) {

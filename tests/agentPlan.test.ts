@@ -62,6 +62,12 @@ describe("deriveAgentPlan", () => {
     expect(result.remainingModelRequests).toBe(4);
   });
 
+  it("never points below the plan for the URL field, which now sits above it", () => {
+    for (const url of ["", "https://example.com"]) {
+      expect(step({ url }, "read").detail).not.toMatch(/below/i);
+    }
+  });
+
   it("counts verified facts from state and stops for the founder's goal", () => {
     const result = plan(analyzed);
     expect(result.steps[0].detail).toContain(

@@ -41,9 +41,12 @@ import { PRODUCT_EVENTS, trackProductEvent } from "@/lib/productAnalytics";
 
 export default function AppPage() {
   const { userId, userEmail, supabase, loading: authLoading } = useSupabaseUser();
-  const previousUserId = useRef<string | null | undefined>(undefined);
+  // The identity whose boundary has been handled. It is state, not a ref: the
+  // wipe of an already-empty flow changes nothing, so recording the identity
+  // has to be what re-renders the page out of the pending spinner.
+  const [settledUserId, setSettledUserId] = useState<string | null | undefined>(undefined);
   const boundaryPending =
-    !authLoading && shouldResetForAccountBoundary(previousUserId.current, userId);
+    !authLoading && shouldResetForAccountBoundary(settledUserId, userId);
   const f = useLaunchFlow(authLoading ? undefined : userId);
   const { resetAccountBoundary } = f;
   const { lastSaved, saveError, saving, saveNow } = useAutosave(f, {
@@ -63,8 +66,8 @@ export default function AppPage() {
   }, []);
 
   useEffect(() => {
-    if (authLoading) return;
-    const previous = previousUserId.current;
+    if (authLoading || settledUserId === userId) return;
+    const previous = settledUserId;
     if (shouldResetForAccountBoundary(previous, userId)) {
       resetAccountBoundary();
       // A guest handoff may cross the initial signed-out → signed-in redirect,
@@ -78,8 +81,18 @@ export default function AppPage() {
     if (!userId || (typeof previous === "string" && previous !== userId)) {
       clearOpenProject();
     }
-    previousUserId.current = userId;
-  }, [authLoading, userId, resetAccountBoundary, clearHandoffState]);
+    setSettledUserId(userId);
+  }, [authLoading, userId, settledUserId, resetAccountBoundary, clearHandoffState]);
+
+  // Reopening is decided at most once per page load, and only on a page nobody
+  // has used. Both facts live here because ProjectBar unmounts for the example
+  // and remounts afterwards; "used" latches, so typing and deleting counts.
+  const reopenSettled = useRef(false);
+  const flowInUse = Boolean(f.demo || f.url || f.profile || f.projectId || f.loading);
+  const [flowTouched, setFlowTouched] = useState(false);
+  useEffect(() => {
+    if (flowInUse) setFlowTouched(true);
+  }, [flowInUse]);
 
   // Remember only which saved project is open (two ids, no content), so a
   // reload can return to it. Never the example, never across an account switch.
@@ -141,10 +154,11 @@ export default function AppPage() {
             key={userId ?? "signed-out"}
             snapshot={f.snapshot}
             onLoad={f.loadProject}
+            reopenSettled={reopenSettled}
             reopenGuard={{
               demo: f.demo,
               handoffPending: Boolean(previewHandoff),
-              flowStarted: Boolean(f.url || f.profile || f.projectId || f.loading),
+              flowStarted: flowInUse || flowTouched,
             }}
             lastSaved={lastSaved}
             saveError={saveError}

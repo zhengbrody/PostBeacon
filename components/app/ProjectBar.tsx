@@ -47,6 +47,7 @@ interface SavedProject extends Omit<ProjectSnapshot, "selected" | "facts"> {
 export function ProjectBar({
   snapshot,
   onLoad,
+  reopenSettled,
   reopenGuard,
   lastSaved,
   saveError,
@@ -55,6 +56,8 @@ export function ProjectBar({
 }: {
   snapshot: ProjectSnapshot;
   onLoad: (p: SavedProject) => void;
+  /** Owned by the page: true once this page load has made its one reopen decision. */
+  reopenSettled: { current: boolean };
   /** Why this page load must not reopen the remembered project by itself. */
   reopenGuard: { demo: boolean; handoffPending: boolean; flowStarted: boolean };
   lastSaved: string;
@@ -73,8 +76,8 @@ export function ProjectBar({
   const requests = useRef(createAsyncScope());
   const listRequests = useRef(createAsyncScope());
   // The fetch resolves later than the render that started it, so the reopen
-  // decision reads the latest guard and load path, and is made only once.
-  const reopen = useRef({ guard: reopenGuard, onLoad, settled: false });
+  // decision reads the latest guard and load path.
+  const reopen = useRef({ guard: reopenGuard, onLoad });
   reopen.current.guard = reopenGuard;
   reopen.current.onLoad = onLoad;
   const currentOwner = useRef(userId);
@@ -133,8 +136,8 @@ export function ProjectBar({
   // A reload returns to the project that was open: the first list this account
   // receives decides, through the same load path as clicking the project chip.
   function reopenRemembered(listed: SavedProject[]) {
-    if (reopen.current.settled) return;
-    reopen.current.settled = true;
+    if (reopenSettled.current) return;
+    reopenSettled.current = true;
     const decision = decideReopen({
       remembered: readOpenProject(),
       userId,

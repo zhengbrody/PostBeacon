@@ -104,8 +104,8 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     detail: input.hasProfile
       ? `${plural(input.facts.length, "fact")} on record: ${verified} verified, ${unverified} not verified.`
       : input.url.trim()
-        ? "Start the analysis below. Only pages you submit are read."
-        : "Paste your product URL below to start.",
+        ? "Start the analysis. Only pages you submit are read."
+        : "Paste your product URL to start.",
     modelRequests: input.demo ? 0 : AGENT_STEP_REQUESTS.read,
     view: "input",
   };
