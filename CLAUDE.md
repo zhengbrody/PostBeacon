@@ -328,7 +328,7 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
                         Buffer publishing, voice lint and Copilot prompt contract; 103 files /
-                        1352 offline tests as of 2026-12-02; eval.live (gated)
+                        1353 offline tests as of 2026-12-08; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -416,6 +416,17 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-08**: **First signed-in production pass over M27, and the reload bug it
+  found.** Three real gpt-4o requests on postbeacon.app (`ab16cc7`): Analyze, one
+  weekly-task proposal and one contact draft all returned 200 and survived a reload from
+  the account. The pass found a real defect: reopening a project marked the waiting
+  proposal as changed and locked Confirm, because `PROJECT_LOADED` replaced a goal the
+  page had only suggested with a founder-confirmed fact stamped at load time — which
+  also promoted an unconfirmed goal. A reload now keeps the saved goal fact (1353 offline
+  tests). Recorded and open: the page's button label "Launch app →" became the
+  primary goal, one 15-second spinner on first load, reload lands on an empty Analyze
+  step, the URL field is below the fold, and signed-in mobile is still unchecked. See
+  `docs/BETA-status.md`.
 - **2026-12-01**: **M27.3 — draft quality: honest copy passes, invented results and
   promises do not.** Built by three parallel agents in separate worktrees, attacked by an
   independent review agent, fixed, re-reviewed, then shipped. (1) Contact drafts: the
@@ -1097,8 +1108,9 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
-- Verify M27 on production: one real weekly-task proposal, one real contact draft, one
-  saved project and a mobile pass (nothing in M27.1/M27.2 has been exercised there).
+- Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
+  through to verified, a contact recorded as sent. Fix what the 2026-12-08 pass left open
+  (button label as primary goal, empty step after reload, URL field below the fold).
 - Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
   Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
 - Next truth-gate pass (`docs/M27.3-draft-quality.md`): gate Copilot reply prose and
