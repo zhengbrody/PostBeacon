@@ -206,6 +206,24 @@ export function outreachMessageIssues(
 
 /* ---------- hints: shown beside a message, never blocking ---------- */
 
+/**
+ * "I see your Reddit post was removed": the sender claims to have watched what
+ * they were only told. The match runs two words past "you"/"your" so the hint
+ * can quote it. "I see your point" and "I saw you mentioned" claim no sighting.
+ */
+const WITNESSED =
+  /\bI(?:'ve|\s+have)?\s+(?:(?:just|also|recently)\s+)?(?:see|saw|seen|notice|noticed|spotted|came\s+across|come\s+across|read|watched|found|stumbled\s+(?:up)?on)\s+(?:that\s+)?(?:your(?!\s+point\b)|you(?!\s+(?:said|say|mentioned|wrote|told|asked)\b))\b(?:\s+[\p{L}\p{N}'-]+){0,2}/iu;
+
+/** The first claim to have seen the person's post or situation; a question claims nothing. */
+function witnessClaim(message: string): string | undefined {
+  for (const sentence of sentences(message)) {
+    if (QUESTION.test(sentence)) continue;
+    const match = WITNESSED.exec(sentence);
+    if (match) return match[0];
+  }
+  return undefined;
+}
+
 const closingWords = (message: string): string[] => {
   const all = sentences(message);
   const closing = all.filter((part) => part.endsWith("?")).pop() ?? all.pop() ?? "";
@@ -235,8 +253,9 @@ export function repeatedClosings(messages: string[]): number[] {
 
 /**
  * Worth a second look, but the founder's call, so these never block Copy or
- * "Record as sent": an implied promise about this person's problem, and an
- * agent draft that ends like the other messages on the list.
+ * "Record as sent": a claim to have seen what the person only described, an
+ * implied promise about this person's problem, and an agent draft that ends
+ * like the other messages on the list.
  */
 export function outreachMessageHints(
   contact: OutreachContact,
@@ -245,6 +264,11 @@ export function outreachMessageHints(
 ): string[] {
   if (!contact.message || contact.example) return [];
   const hints: string[] = [];
+  const witnessed = witnessClaim(contact.message);
+  if (witnessed)
+    hints.push(
+      `"${witnessed}" says you saw it yourself. If you only know it because they told you, start with "You mentioned" instead.`
+    );
   const implied = unsupportedPromise(
     contact.message,
     facts,

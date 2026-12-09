@@ -360,6 +360,74 @@ describe("outreach: promises and repeated endings in a contact message", () => {
       ).toHaveLength(1);
   });
 
+  // The real gpt-4o draft of 2026-12-08. The person had only told the founder
+  // that a Reddit post was removed; there was no link to see.
+  const WITNESS_DRAFT =
+    "I see your Reddit post was removed. I built PostBeacon. It verifies product facts, chooses a growth experiment, prepares a draft, and shapes your next move. It evaluates over 19 platforms. Does finding a platform with more tech-oriented discussions interest you?";
+
+  it("hints at 'I see your Reddit post' in the real draft and quotes it, without blocking", () => {
+    const before = outreachMessageIssues(
+      WITNESS_DRAFT.replace("I see your", "You mentioned your"),
+      FACTS,
+      profile
+    );
+    // The hint adds nothing to what blocks Copy or "Record as sent".
+    expect(outreachMessageIssues(WITNESS_DRAFT, FACTS, profile)).toEqual(before);
+    const found = hints(WITNESS_DRAFT);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('"I see your Reddit post"');
+    expect(found[0]).toContain("You mentioned");
+    // The founder's own words get the same hint: it is about the claim, not the author.
+    expect(
+      outreachMessageHints(
+        contact("me", WITNESS_DRAFT, { messageSource: "founder" }),
+        [],
+        FACTS
+      )
+    ).toHaveLength(1);
+  });
+
+  it("hints at other claims to have seen the person's post or situation", () => {
+    for (const [sentence, quoted] of [
+      ["I saw your post about Reddit.", "I saw your post about"],
+      ["I noticed your launch post got removed.", "I noticed your launch post"],
+      ["I spotted your thread yesterday.", "I spotted your thread yesterday"],
+      ["I came across your post on Reddit.", "I came across your post on"],
+      ["I read your post on Reddit.", "I read your post on"],
+      ["I watched your launch go quiet.", "I watched your launch go"],
+      ["I see that you tried Reddit once.", "I see that you tried Reddit"],
+      ["I noticed you shipped two weeks ago.", "I noticed you shipped two"],
+      ["i just saw your post.", "i just saw your post"],
+      ["I’ve seen your Reddit post.", "I've seen your Reddit post"],
+      ["I have read your thread.", "I have read your thread"],
+      ["I SAW YOUR POST.", "I SAW YOUR POST"],
+    ]) {
+      const found = hints(`${sentence} Which rule did they cite?`);
+      expect(found, sentence).toHaveLength(1);
+      expect(found[0], sentence).toContain(`"${quoted}"`);
+    }
+  });
+
+  it("leaves honest openings and non-sighting uses of the same verbs alone", () => {
+    for (const sentence of [
+      "You mentioned that Reddit removed your post.",
+      "You wrote that your Reddit post was removed.",
+      "You said you tried Reddit once.",
+      "I read that as a moderation problem.",
+      "I see why that is frustrating.",
+      "I see your point.",
+      "I saw you mentioned Reddit.",
+      "I noticed you said the post was removed.",
+      "I never saw your post.",
+      "Did I read your post right?",
+      "Have I seen your post before?",
+      "Reddit removed your post, you said.",
+      "I sawed your desk in half.",
+      "I ready your invite today.",
+    ])
+      expect(hints(`${sentence} Which rule did they cite?`), sentence).toEqual([]);
+  });
+
   it("blocks an assured outcome that no verified fact states", () => {
     for (const sentence of [
       "PostBeacon will fix that.",
