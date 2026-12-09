@@ -95,11 +95,14 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     await POST(request(body()));
     const system: string = seams.llm.mock.calls[0][0].system;
     // A real draft opened "I see your Reddit post was removed" and listed features for three sentences.
-    expect(system).toContain('as something they said: "You mentioned"');
+    expect(system).toContain("told back as something they said");
     expect(system).toContain("The sender knows only their words.");
-    expect(system).toMatch(
-      /Never "I see", "I saw", "I noticed", "I read", "I came across" or any other claim to have seen, watched or found/
+    expect(system).toContain(
+      "Never claim that the sender saw, noticed, read, watched, found or came across their post or their situation"
     );
+    // Three literal openers ("You mentioned", ...) were a template every draft would copy.
+    expect(system).not.toMatch(/"(?:You|I) [^"]*"/);
+    expect(system).toContain("no two messages in the batch may open with the same words");
     expect(system).toContain("AT MOST ONE sentence about what it does");
     expect(system).toContain("never a list of features");
     // The earlier rules are still there.

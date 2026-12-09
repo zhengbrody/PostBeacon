@@ -376,7 +376,9 @@ describe("outreach: promises and repeated endings in a contact message", () => {
     const found = hints(WITNESS_DRAFT);
     expect(found).toHaveLength(1);
     expect(found[0]).toContain('"I see your Reddit post"');
-    expect(found[0]).toContain("You mentioned");
+    // The hint names the problem and hands over no opener to paste.
+    expect(found[0]).toContain("say it as something they told you");
+    expect(found[0]).not.toMatch(/You (?:mentioned|said|wrote)/);
     // The founder's own words get the same hint: it is about the claim, not the author.
     expect(
       outreachMessageHints(
@@ -389,23 +391,86 @@ describe("outreach: promises and repeated endings in a contact message", () => {
 
   it("hints at other claims to have seen the person's post or situation", () => {
     for (const [sentence, quoted] of [
-      ["I saw your post about Reddit.", "I saw your post about"],
+      ["I saw your post about Reddit.", "I saw your post"],
       ["I noticed your launch post got removed.", "I noticed your launch post"],
-      ["I spotted your thread yesterday.", "I spotted your thread yesterday"],
-      ["I came across your post on Reddit.", "I came across your post on"],
-      ["I read your post on Reddit.", "I read your post on"],
-      ["I watched your launch go quiet.", "I watched your launch go"],
-      ["I see that you tried Reddit once.", "I see that you tried Reddit"],
-      ["I noticed you shipped two weeks ago.", "I noticed you shipped two"],
+      ["I spotted your thread yesterday.", "I spotted your thread"],
+      ["I came across your post on Reddit.", "I came across your post"],
+      ["I read your post on Reddit.", "I read your post"],
+      ["I watched your launch go quiet.", "I watched your launch"],
+      ["I see that you tried Reddit once.", "I see that you tried Reddit once"],
+      ["I noticed you shipped two weeks ago.", "I noticed you shipped two weeks ago"],
       ["i just saw your post.", "i just saw your post"],
-      ["I’ve seen your Reddit post.", "I've seen your Reddit post"],
+      ["I\u2019ve seen your Reddit post.", "I've seen your Reddit post"],
       ["I have read your thread.", "I have read your thread"],
       ["I SAW YOUR POST.", "I SAW YOUR POST"],
+      ["Just saw your post.", "Just saw your post"],
+      ["Saw your post on Reddit.", "Saw your post"],
+      ["I can see your post was removed.", "I can see your post"],
+      ["I did see your post.", "I did see your post"],
+      ["I noticed the post you wrote.", "I noticed the post you wrote"],
+      ["I saw the thread you started.", "I saw the thread you started"],
+      ["I checked out your site.", "I checked out your site"],
+      ["I looked at your landing page.", "I looked at your landing page"],
     ]) {
       const found = hints(`${sentence} Which rule did they cite?`);
       expect(found, sentence).toHaveLength(1);
       expect(found[0], sentence).toContain(`"${quoted}"`);
     }
+  });
+
+  it("hints at a sighting stated in a sentence that ends with a question", () => {
+    for (const [message, quoted] of [
+      [
+        "I saw your Reddit post was removed, which rule did they cite?",
+        "I saw your Reddit post",
+      ],
+      ["I saw your post \u2014 did the mods say why?", "I saw your post"],
+    ]) {
+      const found = hints(message);
+      expect(found, message).toHaveLength(1);
+      expect(found[0], message).toContain(`"${quoted}"`);
+    }
+  });
+
+  it("leaves idioms and what the founder really received alone", () => {
+    for (const sentence of [
+      "I see your frustration.",
+      "I see your problem with Reddit.",
+      "I see your points.",
+      "I read you loud and clear.",
+      "I found your product interesting.",
+      "I found you through a friend.",
+      "I see you're frustrated.",
+      "I see you are frustrated.",
+      "I read your message.",
+      "I read your email.",
+      "I saw your reply to me.",
+      "I saw you had mentioned Reddit.",
+      "I didn't see your post.",
+      "Read your post once more before you send it.",
+    ])
+      expect(hints(`${sentence} Which rule did they cite?`), sentence).toEqual([]);
+  });
+
+  it("shows no sighting hint for a person taken from a research source with a link", () => {
+    const fromResearch = contact("me", WITNESS_DRAFT, {
+      origin: "research",
+      sourceId: "s1",
+      url: "https://www.reddit.com/r/SideProject/comments/abc",
+    });
+    expect(outreachMessageHints(fromResearch, [], FACTS)).toEqual([]);
+    // Without a link there was nothing for the founder to open.
+    expect(
+      outreachMessageHints({ ...fromResearch, url: undefined }, [], FACTS)
+    ).toHaveLength(1);
+    // The other hints still apply to a research contact.
+    expect(
+      outreachMessageHints(
+        { ...fromResearch, message: "I saw your post. I built it to fix exactly this." },
+        [],
+        FACTS
+      )
+    ).toHaveLength(1);
   });
 
   it("leaves honest openings and non-sighting uses of the same verbs alone", () => {

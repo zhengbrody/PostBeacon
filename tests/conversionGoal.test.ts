@@ -40,6 +40,27 @@ const NAVIGATION_LABELS = [
   "Read the docs",
   "→",
   "",
+  // Reviewer probes: bare verbs, a trailing parenthetical, more app targets,
+  // sign-in variants and the product name with "app" or a domain ending.
+  "Launch",
+  "Launch now",
+  "Open",
+  "Enter",
+  "Try now",
+  "Launch App (Beta)",
+  "Launch dApp",
+  "Access app",
+  "Access the dashboard",
+  "Open Studio",
+  "Open Editor",
+  "Open Playground",
+  "Sign in with Google",
+  "Continue with Google",
+  "Log in / Sign up",
+  "Open PostBeacon app",
+  "Launch the PostBeacon app",
+  "Go to PostBeacon.app",
+  "Launch app \u276F",
 ];
 
 const REAL_CONVERSIONS = [
@@ -63,6 +84,19 @@ const REAL_CONVERSIONS = [
   "Try PostBeacon free",
   "Launch your first campaign",
   "Open a pull request",
+  "Try it free",
+  "Get started \u2014 it's free",
+  "Open an account",
+  "Open your account",
+  "Start building",
+  "Launch your store",
+  "Visit our store",
+  "View demo",
+  "Start for free",
+  "Create your account",
+  "Download",
+  "Get the app",
+  "Sign up with Google",
 ];
 
 describe("stripGoalOrnaments", () => {
@@ -77,6 +111,11 @@ describe("stripGoalOrnaments", () => {
     ["Join  the\n waitlist!", "Join the waitlist"],
     ["Get early access…", "Get early access"],
     ["Download for Mac.", "Download for Mac"],
+    ["Launch app \u276F", "Launch app"],
+    ["\u276E Back to app \u2771", "Back to app"],
+    ["\u{1F680} Start free trial", "Start free trial"],
+    ["Join the waitlist \u{1F44B}\u{1F3FD}", "Join the waitlist"],
+    ["\u2728 Get early access \u2728", "Get early access"],
   ])("%j becomes %j", (raw, clean) => {
     expect(stripGoalOrnaments(raw)).toBe(clean);
   });
@@ -84,6 +123,21 @@ describe("stripGoalOrnaments", () => {
   it("leaves an undecorated goal and inner punctuation untouched", () => {
     expect(stripGoalOrnaments("Join the waitlist")).toBe("Join the waitlist");
     expect(stripGoalOrnaments("Sign up - it's free")).toBe("Sign up - it's free");
+  });
+
+  it.each([" ", ".", "-", "=", "\u2192", "- ", ". -"])(
+    "stays fast on 100,000 repeats of %j",
+    (filler) => {
+      const started = performance.now();
+      stripGoalOrnaments(`Join${filler.repeat(100_000)}now`);
+      stripGoalOrnaments(filler.repeat(100_000));
+      isNavigationOnlyGoal(`${filler.repeat(100_000)}x`, filler.repeat(100_000));
+      expect(performance.now() - started).toBeLessThan(250);
+    }
+  );
+
+  it("reads no further than a fact claim is long", () => {
+    expect(stripGoalOrnaments(`Join ${"a".repeat(600)}`)).toHaveLength(500);
   });
 });
 
@@ -100,6 +154,33 @@ describe("isNavigationOnlyGoal", () => {
   it("only treats the product's own name as an app target", () => {
     expect(isNavigationOnlyGoal("Open PostBeacon")).toBe(false);
     expect(isNavigationOnlyGoal("Open C++ (beta)", "C++ (beta)")).toBe(true);
+  });
+
+  it.each([
+    "PostBeacon \u2014 AI CMO for vibecoders",
+    "PostBeacon - AI CMO",
+    "PostBeacon | your AI CMO",
+    "PostBeacon: AI CMO",
+    "PostBeacon.app",
+    "postbeacon.io",
+    "Post Beacon",
+  ])("recognizes the product behind the name fact %j", (name) => {
+    for (const label of [
+      "Open PostBeacon",
+      "Launch Post Beacon \u2192",
+      "Go to PostBeacon app",
+    ])
+      expect(isNavigationOnlyGoal(label, name), label).toBe(true);
+    expect(isNavigationOnlyGoal("Try PostBeacon free", name)).toBe(false);
+    expect(isNavigationOnlyGoal("Open an account", name)).toBe(false);
+  });
+
+  it("never treats a name made of offer words as an app target", () => {
+    expect(isNavigationOnlyGoal("Try Pro", "Pro")).toBe(false);
+    expect(isNavigationOnlyGoal("Try Free Trial", "Free Trial")).toBe(false);
+    expect(isNavigationOnlyGoal("Try Pro", "Pro Tools")).toBe(false);
+    expect(isNavigationOnlyGoal("View demo", "Demo Day")).toBe(false);
+    expect(isNavigationOnlyGoal("Open Pro Tools", "Pro Tools")).toBe(true);
   });
 });
 
@@ -159,6 +240,70 @@ describe("conversion goal enforcement in the fact ledger", () => {
     expect(pickClarifyingQuestions(facts).map((q) => q.id)).not.toContain("conversionGoal");
   });
 
+  it.each(["Launch the app and start using it", "Users click Launch app", "Launch"])(
+    "refuses the free wording %j around a quoted navigation button",
+    (claim) => {
+      const facts = verifyFacts(
+        [nameFact, { ...goalFact(claim), evidence: "Launch app \u2192" }],
+        page
+      );
+      const goal = facts.find((fact) => fact.field === "conversionGoal")!;
+      expect(goal).toMatchObject({ status: "unknown", claim: "" });
+      expect(goal.evidence).toBeUndefined();
+      expect(pickClarifyingQuestions(facts).map((q) => q.id)).toContain("conversionGoal");
+    }
+  );
+
+  it("keeps a goal whose own words are on the page, and quotes those words", () => {
+    const facts = verifyFacts(
+      [
+        nameFact,
+        { ...goalFact("Join the waitlist \u2192"), evidence: "Launch app \u2192" },
+      ],
+      page
+    );
+    expect(facts.find((fact) => fact.field === "conversionGoal")).toMatchObject({
+      status: "observed",
+      claim: "Join the waitlist",
+      evidence: "Join the waitlist \u2192",
+      sourceUrl: page.url,
+    });
+  });
+
+  it("lets a real goal replace a refused navigation label listed before it", () => {
+    const facts = verifyFacts(
+      [nameFact, goalFact("Launch app \u2192"), goalFact("Join the waitlist \u2192")],
+      page
+    );
+    const goals = facts.filter((fact) => fact.field === "conversionGoal");
+    expect(goals).toHaveLength(1);
+    expect(goals[0]).toMatchObject({
+      id: "conversionGoal",
+      status: "observed",
+      claim: "Join the waitlist",
+    });
+    expect(facts.map((fact) => fact.id)).toEqual([
+      "name",
+      "conversionGoal",
+      "stage",
+      "assets",
+    ]);
+    expect(pickClarifyingQuestions(facts).map((q) => q.id)).not.toContain("conversionGoal");
+  });
+
+  it("keeps the first real goal when a navigation label follows it", () => {
+    const facts = verifyFacts(
+      [nameFact, goalFact("Join the waitlist \u2192"), goalFact("Launch app \u2192")],
+      page
+    );
+    expect(facts.find((fact) => fact.field === "conversionGoal")).toMatchObject({
+      id: "conversionGoal",
+      status: "observed",
+      claim: "Join the waitlist",
+    });
+    expect(pickClarifyingQuestions(facts).map((q) => q.id)).not.toContain("conversionGoal");
+  });
+
   it("does not touch decoration or wording in any other field", () => {
     const facts = verifyFacts([{ ...goalFact("Launch app →"), field: "tagline" }], page);
     expect(facts[0]).toMatchObject({ status: "observed", claim: "Launch app →" });
@@ -166,9 +311,9 @@ describe("conversion goal enforcement in the fact ledger", () => {
 });
 
 describe("analyzeScrapedPage", () => {
-  const analyze = (goal: string) => {
+  const analyze = (...goals: string[]) => {
     generateJsonMeta.mockResolvedValue({
-      data: { name: "PostBeacon", facts: [nameFact, goalFact(goal)] },
+      data: { name: "PostBeacon", facts: [nameFact, ...goals.map(goalFact)] },
       meta: { provider: "openai", model: "test-model" },
     });
     return analyzeScrapedPage(page, "openai");
@@ -181,6 +326,12 @@ describe("analyzeScrapedPage", () => {
     expect("conversionGoal" in outcome.profile).toBe(false);
     expect(outcome.questions.map((q) => q.id)).toContain("conversionGoal");
     expect(outcome.meta.promptVersion).toBe("a6");
+  });
+
+  it("takes the real goal listed after a navigation label and does not ask", async () => {
+    const outcome = await analyze("Launch app \u2192", "Join the waitlist \u2192");
+    expect(outcome.profile.conversionGoal).toBe("Join the waitlist");
+    expect(outcome.questions.map((q) => q.id)).not.toContain("conversionGoal");
   });
 
   it("carries a real conversion into the profile without its arrow", async () => {
