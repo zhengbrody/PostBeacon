@@ -400,23 +400,21 @@ function transition(s: FlowState, a: FlowAction): FlowState {
       // Hydration is not a new confirmation. Preserve unchanged goal provenance:
       // research context versions include verification time, so restamping it
       // would invalidate an otherwise unchanged receipt on every refresh.
-      const savedGoal = savedFacts.find(
-        (fact) =>
-          fact.id === "conversionGoal" &&
-          fact.field === "conversionGoal" &&
-          fact.status === "user-confirmed" &&
-          fact.sourceType === "user" &&
-          fact.claim === workspace.successContract?.primaryGoal
+      // A goal the page only suggested stays as it was saved, too: a reload is
+      // not the founder confirming it, and replacing it made every weekly-task
+      // proposal stale the moment the project was reopened.
+      const goal = workspace.successContract?.primaryGoal;
+      const isGoalFact = (fact: Fact) =>
+        fact.id === "conversionGoal" || fact.field === "conversionGoal";
+      const keptFacts = savedFacts.filter(
+        (fact) => !isGoalFact(fact) || fact.claim === goal
       );
-      const loadedFacts = workspace.successContract
-        ? [
-            ...savedFacts.filter(
-              (fact) => fact.id !== "conversionGoal" && fact.field !== "conversionGoal"
-            ),
-            savedGoal ??
-              answerFact("conversionGoal", workspace.successContract.primaryGoal),
-          ]
-        : savedFacts;
+      const loadedFacts =
+        goal === undefined
+          ? savedFacts
+          : keptFacts.some(isGoalFact)
+            ? keptFacts
+            : [...keptFacts, answerFact("conversionGoal", goal)];
       return {
         step: "input", // normalize derives the real step via the clamp below
         url: p.url || "",

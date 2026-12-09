@@ -179,6 +179,42 @@ describe("flowReducer invariants", () => {
     expect(legacy.analysisReceipt).toBeNull();
   });
 
+  it("reopening a project keeps a page-suggested goal as it was saved", () => {
+    const suggested = {
+      id: "f3",
+      field: "conversionGoal" as const,
+      claim: "Launch app",
+      evidence: "Launch app",
+      sourceType: "page" as const,
+      status: "observed" as const,
+      confidence: 0.8,
+      lastVerifiedAt: "2026-12-08T00:00:00.000Z",
+    };
+    const saved = {
+      profile: { ...profile, conversionGoal: "Launch app" },
+      facts: [suggested],
+    };
+    const s = flowReducer(initialFlowState, {
+      type: "PROJECT_LOADED",
+      project: saved,
+      demo: false,
+    });
+    // Not promoted to founder-confirmed, not restamped: a reload confirms nothing
+    // and must not make a waiting weekly-task proposal stale.
+    expect(s.facts).toEqual([suggested]);
+
+    const stale = flowReducer(initialFlowState, {
+      type: "PROJECT_LOADED",
+      project: { ...saved, facts: [{ ...suggested, claim: "Join waitlist" }] },
+      demo: false,
+    });
+    expect(stale.facts).toHaveLength(1);
+    expect(stale.facts[0]).toMatchObject({
+      claim: "Launch app",
+      status: "user-confirmed",
+    });
+  });
+
   it("a rebuilt strategy invalidates the old result and reseeds the selection", () => {
     const s = seq(analyzed, built, generated, built);
     expect(s.result).toBeNull();

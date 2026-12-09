@@ -42,8 +42,38 @@ on the build machine is signed out.
 - **Deploying the founder's own product.** PostBeacon markets a product that is already
   running.
 
-## Not verified on production
+## Verified on production (2026-12-08)
 
-No real model request, saved project or mobile check was made on production for the
-weekly task, the agent run or the contact list. Local and automated results are in
-`M27.1-weekly-task.md` and `M27.2-outreach.md`.
+One signed-in pass on postbeacon.app (revision `ab16cc7`, desktop Chrome, the owner's
+account, a new test project for postbeacon.app itself). Three real gpt-4o requests.
+
+| Step | Result |
+| --- | --- |
+| Analyze | 200; 8 verified, 1 inferred, 2 unknown; project saved to the account |
+| Weekly task proposal | `/api/weekly-task` 200; one task with facts, scope, acceptance scenarios, non-goals and unknowns; "It did not read your repository" shown |
+| Contact draft | `/api/outreach` 200; one short message, no promise, no placeholder; "Record as sent" stays locked until the founder ticks the box |
+| Reload | The proposal, the person and the draft all came back from the account |
+
+Found in that pass:
+
+- **Fixed (not yet deployed when this was written):** reopening the project marked the
+  waiting proposal "Your product facts or goal changed" and locked Confirm, although
+  nothing had changed. Loading replaced a goal the page had only suggested with a
+  founder-confirmed fact stamped at load time. A reload now leaves that fact as saved.
+- The primary goal was the page's own button label, "Launch app →", shown as the
+  selected growth goal and sent on as the success signal. Open.
+- The first load of `/app` showed only a spinner for more than 15 seconds; a second
+  load took about 6. Seen once, cause not found. Open.
+- After a reload the app opens on an empty Analyze step; the founder has to click the
+  saved project to get back to it. Open.
+- On a 1400 x 950 window the Product URL field sits below the nine-step plan, off screen.
+  Open.
+- The contact draft opens with "I see your Reddit post was removed", which claims the
+  founder saw something they were only told. Open.
+
+## Still not verified on production
+
+- Mobile width while signed in (the desktop browser used could not be narrowed to 375 px).
+- The agent run (Rank my channels / Run through to drafts), confirming a weekly task
+  through to verified, and recording a contact message as sent.
+- Two-account isolation, export and deletion on a dedicated test account.
