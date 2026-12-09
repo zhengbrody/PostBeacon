@@ -11,7 +11,7 @@ import type {
 } from "./types";
 
 /** Bump when the analyze prompt changes (recorded on every output). */
-export const ANALYZE_PROMPT_VERSION = "a5";
+export const ANALYZE_PROMPT_VERSION = "a6";
 
 export interface AnalysisOutcome {
   profile: ProductProfile;
@@ -80,7 +80,7 @@ Return a JSON object with exactly these keys:
 Fact entries to produce, in this order:
 - "name", "tagline", "valueProp", "audience", "category" — the same conclusions as the top-level fields, each honestly tagged observed (with quote) or inferred.
 - "stage" — where the product is in its life (pre-launch / just launched / growing). Pages rarely state this: if it doesn't, status "unknown" with an EMPTY claim.
-- "conversionGoal" — the conversion the site is clearly built to drive (e.g. "join waitlist", "start free trial"). Only 'observed' if a CTA on the page states it; otherwise unknown with empty claim.
+- "conversionGoal" — the conversion the site is clearly built to drive (e.g. "join waitlist", "start free trial"). Only 'observed' if a CTA on the page states it; otherwise unknown with empty claim. A button that only opens or explains the product ("Launch app", "Get started", "Learn more", "Sign in") states no conversion: unknown. Write the claim in plain words, without arrows or other button decoration.
 - "assets" — existing audience/assets (e.g. "10,000 developers use it" on the page). Only if the page states something; otherwise unknown with empty claim.
 - Up to 3 extra notable claims worth remembering (pricing, hard numbers, integrations, platform support) — each tagged honestly.`,
   });

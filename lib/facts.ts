@@ -1,4 +1,5 @@
 import { clipString } from "./coerce";
+import { isNavigationOnlyGoal, stripGoalOrnaments } from "./conversionGoal";
 import type { ClarifyingQuestion, Fact, FactStatus, ProductProfile } from "./types";
 
 /**
@@ -98,6 +99,13 @@ export function auditFactsAcrossPages(
   const list = Array.isArray(rawFacts) ? rawFacts : [];
   const seen = new Set<string>();
   const out: Fact[] = [];
+  const productName = str(
+    (
+      list.find((raw) => (raw as { field?: unknown } | null)?.field === "name") as
+        { claim?: unknown } | undefined
+    )?.claim,
+    200
+  );
 
   for (const raw of list) {
     if (out.length >= MAX_FACTS) break;
@@ -145,6 +153,14 @@ export function auditFactsAcrossPages(
       // (never its call to make), or any unrecognized status.
       status = "inferred";
       confidence = Math.min(confidence, 0.6);
+    }
+
+    // A verified call-to-action is still only a button label. Drop its
+    // ornament (a trailing arrow), and refuse one that merely opens the
+    // product ("Launch app"): that is navigation, not a goal the founder chose.
+    if (field === "conversionGoal" && status === "observed") {
+      claim = stripGoalOrnaments(claim);
+      if (isNavigationOnlyGoal(claim, productName)) status = "unknown";
     }
 
     // A model cannot know founder state, the outcome that matters now, or
