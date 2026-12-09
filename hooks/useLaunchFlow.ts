@@ -7,6 +7,7 @@ import { useOutreach } from "./useOutreach";
 import { useGrowthAgent } from "./useGrowthAgent";
 import { createAsyncScope, StaleRequestError } from "@/lib/asyncScope";
 import { clearDraft, loadDraft } from "@/lib/storage";
+import { clearOpenProject } from "@/lib/openProject";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { PLATFORMS } from "@/lib/platforms";
 import type { ContextField } from "@/lib/facts";
@@ -666,6 +667,7 @@ export function useLaunchFlow(accountId?: string | null) {
   // itself next visit or got silently overwritten by the next run.
   const clearLocalDraft = () => {
     clearDraft();
+    clearOpenProject();
     setPendingDraft(null);
   };
 
@@ -789,6 +791,9 @@ export function useLaunchFlow(accountId?: string | null) {
     openPreparedDemo: () => dispatch({ type: "FOCUSED_RESULT_OPENED" }),
     reset: () => {
       cancelPending();
+      // Starting over is a decision to leave the open project, so a reload must
+      // not bring it back. Leaving the example decides nothing about real work.
+      if (!state.demo) clearOpenProject();
       dispatch({ type: "RESET" });
     },
     loadProject,
