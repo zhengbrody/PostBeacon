@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { downloadFile } from "@/lib/export";
 import { clearDraft } from "@/lib/storage";
+import { clearOpenProject, decideReopen, readOpenProject } from "@/lib/openProject";
 import { supabaseConfigured } from "@/lib/supabase/client";
 import { projectIdentity } from "@/lib/projectIdentity";
 import { createAsyncScope } from "@/lib/asyncScope";
@@ -46,6 +47,7 @@ interface SavedProject extends Omit<ProjectSnapshot, "selected" | "facts"> {
 export function ProjectBar({
   snapshot,
   onLoad,
+  reopenGuard,
   lastSaved,
   saveError,
   saving,
@@ -53,6 +55,8 @@ export function ProjectBar({
 }: {
   snapshot: ProjectSnapshot;
   onLoad: (p: SavedProject) => void;
+  /** Why this page load must not reopen the remembered project by itself. */
+  reopenGuard: { demo: boolean; handoffPending: boolean; flowStarted: boolean };
   lastSaved: string;
   saveError: string;
   saving: boolean;
@@ -68,6 +72,11 @@ export function ProjectBar({
   const [deletePhrase, setDeletePhrase] = useState("");
   const requests = useRef(createAsyncScope());
   const listRequests = useRef(createAsyncScope());
+  // The fetch resolves later than the render that started it, so the reopen
+  // decision reads the latest guard and load path, and is made only once.
+  const reopen = useRef({ guard: reopenGuard, onLoad, settled: false });
+  reopen.current.guard = reopenGuard;
+  reopen.current.onLoad = onLoad;
   const currentOwner = useRef(userId);
   if (currentOwner.current !== userId) {
     requests.current.invalidate();
@@ -108,13 +117,34 @@ export function ProjectBar({
         .order("updated_at", { ascending: false });
       if (ticket.current()) {
         if (error) setDataMsg("Saved projects could not be refreshed. Try again.");
-        else setProjects((data as SavedProject[]) || []);
+        else {
+          const listed = (data as SavedProject[]) || [];
+          setProjects(listed);
+          reopenRemembered(listed);
+        }
       }
     } catch {
       if (ticket.current()) setDataMsg("Saved projects could not be refreshed. Try again.");
     } finally {
       ticket.release();
     }
+  }
+
+  // A reload returns to the project that was open: the first list this account
+  // receives decides, through the same load path as clicking the project chip.
+  function reopenRemembered(listed: SavedProject[]) {
+    if (reopen.current.settled) return;
+    reopen.current.settled = true;
+    const decision = decideReopen({
+      remembered: readOpenProject(),
+      userId,
+      listedProjectIds: listed.map((project) => project.id),
+      ...reopen.current.guard,
+    });
+    if (decision.kind === "forget") clearOpenProject();
+    if (decision.kind !== "open") return;
+    const project = listed.find((item) => item.id === decision.projectId);
+    if (project) reopen.current.onLoad(project);
   }
 
   // Deleting a project cascades its campaigns → experiments → outcomes →
@@ -133,6 +163,7 @@ export function ProjectBar({
         setDataMsg("Project deletion failed. Your project list was not changed.");
         return;
       }
+      if (readOpenProject()?.projectId === id) clearOpenProject();
       setConfirmProject(null);
       void refresh();
     } catch {
@@ -177,6 +208,7 @@ export function ProjectBar({
       await api.deleteAccount(userId, ticket.signal);
       ticket.check();
       clearDraft(); // leave nothing on this device either
+      clearOpenProject();
       await supabase?.auth.signOut();
       if (ticket.current()) window.location.assign("/app");
     } catch (e) {
