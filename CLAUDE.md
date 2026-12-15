@@ -1134,9 +1134,9 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
-  through to verified, a contact recorded as sent. Contact drafts: measure the second
-  2026-12-14 follow-up (link restored in code, tacked-on result hinted); the count can
-  still be the chosen fact and the question is not yet about the person's own words.
+  through to verified, a contact recorded as sent. Contact drafts (measured 2026-12-14):
+  the count can still be the chosen fact, an opening can add feelings the person did not
+  state, and the question is not always about the person's own words.
 - Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
   Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
 - Next truth-gate pass (`docs/M27.3-draft-quality.md`): gate Copilot reply prose and
