@@ -468,7 +468,9 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   (hit once on production); the settled identity is now state. (6) Contact drafts give
   what the person said as something they said; a non-blocking hint flags "I see your
   post". 1521 offline tests (was 1353), every gate green, no SQL, env or dependency
-  change, no model request — so prompt a6 and the contact wording are unmeasured. See
+  change. Measured on production 2026-12-12 with two real requests: the same page now
+  gives goal Unknown and asks the founder; the same contact need now opens with what the
+  person said, though the product sentence and the question are still weak. See
   `docs/M27.4-first-run-fixes.md`.
 - **2026-12-08**: **First signed-in production pass over M27, and the reload bug it
   found.** Three real gpt-4o requests on postbeacon.app (`ab16cc7`): Analyze, one

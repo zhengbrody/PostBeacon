@@ -71,6 +71,13 @@ Found in that pass:
 - The contact draft opens with "I see your Reddit post was removed", which claims the
   founder saw something they were only told. Prompt changed in M27.4; effect unmeasured.
 
+## Re-checked on production (2026-12-12)
+
+After M27.4 (`9962674`), two more real gpt-4o requests: the same page now gives Primary
+goal: Unknown and asks the founder, and the same contact need now gives a draft that
+opens with what the person said. A reload reopens the open project with no write. What
+the contact draft still gets wrong is in `M27.4-first-run-fixes.md`.
+
 ## Still not verified on production
 
 - Mobile width while signed in (the desktop browser used could not be narrowed to 375 px).

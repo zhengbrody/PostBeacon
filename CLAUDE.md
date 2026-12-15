@@ -437,7 +437,9 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   (hit once on production); the settled identity is now state. (6) Contact drafts give
   what the person said as something they said; a non-blocking hint flags "I see your
   post". 1521 offline tests (was 1353), every gate green, no SQL, env or dependency
-  change, no model request — so prompt a6 and the contact wording are unmeasured. See
+  change. Measured on production 2026-12-12 with two real requests: the same page now
+  gives goal Unknown and asks the founder; the same contact need now opens with what the
+  person said, though the product sentence and the question are still weak. See
   `docs/M27.4-first-run-fixes.md`.
 - **2026-12-08**: **First signed-in production pass over M27, and the reload bug it
   found.** Three real gpt-4o requests on postbeacon.app (`ab16cc7`): Analyze, one
@@ -1132,8 +1134,8 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
-  through to verified, a contact recorded as sent, and the M27.4 reload and spinner
-  fixes in a real signed-in browser. Measure analyze prompt a6 and the contact prompt.
+  through to verified, a contact recorded as sent. Contact prompt: make the one product
+  sentence say what it does for that person and keep a person-specific question last.
 - Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
   Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
 - Next truth-gate pass (`docs/M27.3-draft-quality.md`): gate Copilot reply prose and
