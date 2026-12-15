@@ -8,6 +8,7 @@ import {
   exampleOutreachMessage,
   normalizeOutreach,
   outreachMessageHints,
+  withProductLink,
   outreachMessageIssues,
   outreachModelInput,
   outreachSuggestions,
@@ -679,6 +680,80 @@ describe("outreach: promises and repeated endings in a contact message", () => {
       outreachMessageHints(contact("me", measured, { messageSource: "founder" }), [], FACTS)
     ).toEqual([]);
     expect(outreachMessageIssues(measured, FACTS, profile)).toEqual([]);
+  });
+
+  it("hints at a result tacked onto what the product does, as both measured drafts did", () => {
+    // Production, 2026-12-14.
+    const first =
+      "You tried posting on Reddit and your post was removed. I built PostBeacon, which evaluates 19+ platforms across 8 categories to streamline your posting decisions. What outcome tells you which channel to try next?";
+    const second =
+      "You spend hours rewriting the same post for different platforms. I created PostBeacon, where you review drafts manually before publishing, ensuring the right content for each platform. How do you know if your post effectively reaches its audience?";
+    expect(hints(first)).toEqual([
+      '"to streamline your posting decisions" adds a result no verified fact states. End the sentence at what the product does.',
+    ]);
+    expect(hints(second)[0]).toContain('", ensuring the right content for each platform"');
+    expect(
+      hints("I built PostBeacon so you can stop guessing which channel works.")[0]
+    ).toContain("adds a result no verified fact states");
+    // A verified fact that uses the verb supports it.
+    expect(
+      hints(first, [...FACTS, fact("f9", "PostBeacon streamlines posting decisions")])
+    ).toEqual([]);
+    // What the product does, their own words, a question and an honest disclaimer pass.
+    for (const fine of [
+      "I built PostBeacon, which ranks channels and drafts one post for the first.",
+      "You said you rewrite posts to improve your reach on LinkedIn.",
+      "Would a ranked list help you, ensuring the first post goes somewhere useful?",
+      "I can't promise it works, making sure of that is your call.",
+    ])
+      expect(hints(fine)).toEqual([]);
+    expect(outreachMessageIssues(first, FACTS, profile)).toEqual([]);
+  });
+
+  it("puts a missing product link after the product's name, or before the closing question", () => {
+    const url = "https://postbeacon.app";
+    expect(
+      withProductLink(
+        "You said X. I built PostBeacon, which ranks channels. Which did you try?",
+        url,
+        "PostBeacon"
+      )
+    ).toBe(
+      "You said X. I built PostBeacon (https://postbeacon.app), which ranks channels. Which did you try?"
+    );
+    // No product name in the message: its own sentence, and the question stays last.
+    expect(
+      withProductLink(
+        "You said X. I built a tool for this. Which did you try?",
+        url,
+        "PostBeacon"
+      )
+    ).toBe(
+      "You said X. I built a tool for this. https://postbeacon.app Which did you try?"
+    );
+    expect(withProductLink("You said X. I built a tool.", url, "")).toBe(
+      "You said X. I built a tool. https://postbeacon.app"
+    );
+    // "PostBeaconX" is another word, not the product's name.
+    expect(withProductLink("I like PostBeaconX. Why?", url, "PostBeacon")).toBe(
+      "I like PostBeaconX. https://postbeacon.app Why?"
+    );
+    // Left as it came: a link is there, no link was given, the link is not plain http(s), no room.
+    const linked = "I built PostBeacon. More at https://postbeacon.app/app. Why?";
+    expect(withProductLink(linked, url, "PostBeacon")).toBe(linked);
+    for (const bad of [
+      undefined,
+      "",
+      "javascript:alert(1)",
+      "mailto:a@b.co",
+      "https://a.co/x (y)",
+      "not a url",
+    ])
+      expect(withProductLink("I built PostBeacon. Why?", bad, "PostBeacon")).toBe(
+        "I built PostBeacon. Why?"
+      );
+    const full = `I built PostBeacon. ${"a".repeat(OUTREACH_LIMITS.message - 30)}`;
+    expect(withProductLink(full, url, "PostBeacon")).toBe(full);
   });
 
   it("keeps the coded demo message clear of both checks", () => {

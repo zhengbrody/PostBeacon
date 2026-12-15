@@ -1,7 +1,7 @@
 import { generateJsonOnce } from "./llm";
 import { PublicError } from "./errors";
 import { trialProductFacts } from "./opportunityResearch";
-import { asOutreachDrafts, OUTREACH_LIMITS } from "./outreach";
+import { asOutreachDrafts, OUTREACH_LIMITS, withProductLink } from "./outreach";
 import type { Fact, ProductProfile, ProviderRunMeta, SuccessContract } from "./types";
 
 export interface OutreachDraftResponse {
@@ -18,9 +18,9 @@ const SYSTEM = `Draft short personal messages that a product's founder will send
 - Open with one concrete detail THEY stated, in plain words, told back as something they said. The sender knows only their words. Word that opening freshly for each person: no two messages in the batch may open with the same words. Never claim that the sender saw, noticed, read, watched, found or came across their post or their situation. Never "founders like you" or any other generic group.
 - Then say honestly that the sender built the product, and give AT MOST ONE sentence about what it does, using ONLY verifiedFacts; cite ids in factIds. Pick one fact, never a list of features: the fact that states something the product DOES for its user, and of those the one nearest to what this person described. A count of platforms, categories or features says nothing about what it does; use one only when no other fact is left. Never make a fact stronger than its words: if a fact says something is marked verified or not verified, do not call it verified.
 - Nothing has been launched or tested: never report results, users, numbers, testimonials or urgency. No hype, no discounts, no "quick call".
-- Never claim or imply that the product fixes, prevents, solves or helps with THIS person's problem unless one verifiedFact states exactly that. Give the product no purpose aimed at their problem and promise no outcome. State what it does in the words of the facts and let them judge whether it applies.
+- Never claim or imply that the product fixes, prevents, solves or helps with THIS person's problem unless one verifiedFact states exactly that. Give the product no purpose aimed at their problem and promise no outcome. State what it does in the words of the facts, end that sentence there, and let them judge whether it applies: no added clause about what that ensures, streamlines, simplifies or improves.
 - The LAST sentence is ONE question written fresh for this person, and nothing comes after it. It repeats a specific thing from their need (what they tried, built or lost), asks for the goal's signal and can be answered in one line. A question that would fit any other person is wrong, and no two messages in the batch may end with the same question.
-- Include productUrl once if it is given, with the product sentence and before the question. Under 80 words. Always "I", never "we" or "our". Short plain sentences that each make sense alone. No emoji, no hashtags.
+- If productUrl is given, it appears exactly once, in parentheses right after the product's name. Under 80 words. Always "I", never "we" or "our". Short plain sentences that each make sense alone. No emoji, no hashtags.
 - If a need has nothing to do with the product, leave that person out.
 JSON only: {"messages":[{"id":"c1","message":"","factIds":[]}]}`;
 
@@ -66,7 +66,12 @@ export async function draftOutreachMessages(args: {
     }),
   });
   const asked = new Set(people.map((p) => p.alias));
-  const drafts = asOutreachDrafts(result.data).filter((d) => asked.has(d.alias));
+  const drafts = asOutreachDrafts(result.data)
+    .filter((d) => asked.has(d.alias))
+    .map((d) => ({
+      ...d,
+      message: withProductLink(d.message, args.productUrl, args.profile.name),
+    }));
   if (!drafts.length)
     throw new PublicError(
       "No usable message came back. Your list is unchanged. Try again, or write the message yourself.",
