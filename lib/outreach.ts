@@ -1,6 +1,7 @@
 import { asRecord, asRecordList, asString, clipString } from "./coerce";
 import { auditDraftSafety } from "./contentSafety";
 import { trialProductFacts } from "./opportunityResearch";
+import { isSafeExternalHref } from "./urlPolicy";
 import type {
   Fact,
   OpportunityResearch,
@@ -105,6 +106,17 @@ const IMPLIED_HELP: PromisePattern = {
     "i"
   ),
   stated: sameWord,
+};
+/**
+ * "..., ensuring the right content for each platform", "to streamline your
+ * posting decisions": a result or purpose tacked onto what the product does.
+ * Both came back in real drafts. Supported when a verified fact uses the verb.
+ */
+const TACKED_PURPOSE: PromisePattern = {
+  pattern:
+    /,\s*(?:(ensur|guarantee)(?:s|es|ing)|mak(?:es|ing)\s+sure)\s+(?:that\s+)?(?:[\w'-]+\s+){0,5}[\w'-]+|\b(?:to|and)\s+(streamlin|simplif|improv|optimi[sz]|boost|maximi[sz]|sharpen|transform|supercharg)(?:e|es|y|ies|ing)?\s+(?:your|the)\s+(?:[\w'-]+\s+){0,2}[\w'-]+|\bso\s+(?:that\s+)?you\s+(?:can|will|never|always)\s+(?:[\w'-]+\s+){0,4}[\w'-]+/i,
+  // "so you can ..." and "making sure ..." carry no verb a fact could share.
+  stated: (match, claims) => Boolean(match[1] ?? match[2]) && sameWord(match, claims),
 };
 /**
  * "It will fix that", "<Product> will prevent this": the product assures an
@@ -287,7 +299,8 @@ export function repeatedClosings(messages: string[]): number[] {
 /**
  * Worth a second look, but the founder's call, so these never block Copy or
  * "Record as sent": a claim to have seen what the person only described, an
- * implied promise about this person's problem, and an agent draft that buries
+ * implied promise about this person's problem, a result tacked onto what the
+ * product does, and an agent draft that buries
  * its question or ends like the other messages on the list. A person taken from a research source
  * has a public link the founder opened, so "I saw your post" is true there.
  */
@@ -313,6 +326,16 @@ export function outreachMessageHints(
   if (implied)
     hints.push(
       `"${implied}" can read as a promise about their exact problem, and no verified fact says the product does that. Say what it does in the words of a verified fact.`
+    );
+  const purpose = unsupportedPromise(
+    contact.message,
+    facts,
+    [TACKED_PURPOSE],
+    [DISCLAIMED, THEIR_WORDS, QUESTION]
+  );
+  if (purpose)
+    hints.push(
+      `"${purpose}" adds a result no verified fact states. End the sentence at what the product does.`
     );
   if (contact.messageSource === "agent") {
     if (contact.message.includes("?") && !/\?["')\]\s]*$/u.test(contact.message))
@@ -599,6 +622,37 @@ export function outreachModelInput(
       revision: c.revision,
       need: c.need,
     }));
+}
+
+/**
+ * A draft that left the product link out gets it back, in code: in parentheses
+ * after the product's name, or as its own sentence before the closing question.
+ * The message is returned as it came when it has a link already, when the link
+ * is not a plain http(s) address, or when there is no room for it.
+ */
+export function withProductLink(
+  message: string,
+  productUrl: string | undefined,
+  productName: string
+): string {
+  const url = productUrl?.trim() ?? "";
+  if (!url || url.length > 200 || /[\s()]/.test(url) || !isSafeExternalHref(url))
+    return message;
+  if (/https?:\/\//i.test(message)) return message;
+  const name = productName.trim();
+  const at = name ? message.toLowerCase().indexOf(name.toLowerCase()) : -1;
+  const end = at + name.length;
+  const whole =
+    at >= 0 &&
+    !/[\p{L}\p{N}]/u.test(message[at - 1] ?? "") &&
+    !/[\p{L}\p{N}]/u.test(message[end] ?? "");
+  const closing = /(?<=[.!?])\s+(?=[^.!?]*\?["')\]\s]*$)/u.exec(message);
+  const linked = whole
+    ? `${message.slice(0, end)} (${url})${message.slice(end)}`
+    : closing
+      ? `${message.slice(0, closing.index)} ${url}${message.slice(closing.index)}`
+      : `${message} ${url}`;
+  return linked.length > OUTREACH_LIMITS.message ? message : linked;
 }
 
 export function asOutreachDrafts(

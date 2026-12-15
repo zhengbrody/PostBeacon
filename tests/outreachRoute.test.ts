@@ -125,7 +125,35 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     expect(system).toContain("The LAST sentence is ONE question");
     expect(system).toContain("nothing comes after it");
     expect(system).toContain("It repeats a specific thing from their need");
-    expect(system).toContain("with the product sentence and before the question");
+    // Production, 2026-12-14: "before the question" lost the link, and both product
+    // sentences grew a clause about what the product ensures or streamlines.
+    expect(system).toContain(
+      "it appears exactly once, in parentheses right after the product's name"
+    );
+    expect(system).toContain("end that sentence there");
+    expect(system).toContain(
+      "no added clause about what that ensures, streamlines, simplifies or improves"
+    );
+  });
+
+  it("puts the product link back when the model leaves it out", async () => {
+    seams.llm.mockResolvedValueOnce({
+      data: {
+        messages: [
+          {
+            id: "c1",
+            message: `You said you cannot tell which channel to try first. I built ${DEMO_PROJECT.profile.name}. Which channel did you try last?`,
+            factIds: [],
+          },
+        ],
+      },
+      meta: { provider: "openai", model: "gpt-4o" },
+    });
+    const res = await POST(request(body({ productUrl: "https://example.com" })));
+    const data = await res.json();
+    expect(data.drafts[0].message).toBe(
+      `You said you cannot tell which channel to try first. I built ${DEMO_PROJECT.profile.name} (https://example.com). Which channel did you try last?`
+    );
   });
 
   it("never sends the goal's target number or window to the model", async () => {
