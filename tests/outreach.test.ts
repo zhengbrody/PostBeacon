@@ -344,7 +344,10 @@ describe("outreach: promises and repeated endings in a contact message", () => {
     const [hint, ...rest] = hints(REAL_DRAFT);
     expect(hint).toContain('"to help with this"');
     expect(hint).toContain("no verified fact");
-    expect(rest).toEqual([]);
+    // That draft also put its link after the question.
+    expect(rest).toEqual([
+      "The question is not the last thing they read. Move it to the end so that a reply takes one line.",
+    ]);
   });
 
   it("hints at other purposes aimed at the person's problem", () => {
@@ -657,6 +660,25 @@ describe("outreach: promises and repeated endings in a contact message", () => {
     ).toEqual([]);
     // A repeated ending never blocks Copy or "Record as sent".
     expect(outreachMessageIssues(message, FACTS, profile)).toEqual([]);
+  });
+
+  it("hints when an agent draft puts anything after its question, as the measured draft did", () => {
+    // Production, 2026-12-12: the link came after the question.
+    const measured =
+      "You mentioned trying Reddit and seeing your post removed. I built PostBeacon, which evaluates 19+ platforms across 8 categories. When you post on a platform, what's the most important thing you hope to achieve? You can find out more at https://postbeacon.app.";
+    expect(hints(measured)).toEqual([
+      "The question is not the last thing they read. Move it to the end so that a reply takes one line.",
+    ]);
+    const reordered =
+      "You mentioned trying Reddit and seeing your post removed. I built PostBeacon (https://postbeacon.app). Which rule did the moderators cite?";
+    expect(hints(reordered)).toEqual([]);
+    expect(hints(`${reordered.slice(0, -1)}?"`)).toEqual([]);
+    // No question at all, or the founder's own words: nothing to move.
+    expect(hints("You said Reddit removed your post. I built PostBeacon.")).toEqual([]);
+    expect(
+      outreachMessageHints(contact("me", measured, { messageSource: "founder" }), [], FACTS)
+    ).toEqual([]);
+    expect(outreachMessageIssues(measured, FACTS, profile)).toEqual([]);
   });
 
   it("keeps the coded demo message clear of both checks", () => {

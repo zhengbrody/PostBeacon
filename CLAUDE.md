@@ -334,7 +334,7 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
                         Buffer publishing, voice lint and Copilot prompt contract; 106 files /
-                        1521 offline tests as of 2026-12-08; eval.live (gated)
+                        1523 offline tests as of 2026-12-14; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -1134,8 +1134,8 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
-  through to verified, a contact recorded as sent. Contact prompt: make the one product
-  sentence say what it does for that person and keep a person-specific question last.
+  through to verified, a contact recorded as sent. Measure the 2026-12-14 contact prompt
+  (product sentence from a fact about what it does, person-specific question last).
 - Owner switches that are built, deployed and waiting: Buffer OAuth app + credentials,
   Resend sender for event email, Polar billing. See `docs/BETA-status.md`.
 - Next truth-gate pass (`docs/M27.3-draft-quality.md`): gate Copilot reply prose and
