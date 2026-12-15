@@ -112,6 +112,22 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     expect(system).toContain("can be answered in one line");
   });
 
+  it("asks for a sentence about what the product does and a person-specific question last", async () => {
+    await POST(request(body()));
+    const system: string = seams.llm.mock.calls[0][0].system;
+    // Production, 2026-12-12: the product sentence was a count and the link followed a generic question.
+    expect(system).toContain(
+      "the fact that states something the product DOES for its user"
+    );
+    expect(system).toContain(
+      "A count of platforms, categories or features says nothing about what it does"
+    );
+    expect(system).toContain("The LAST sentence is ONE question");
+    expect(system).toContain("nothing comes after it");
+    expect(system).toContain("It repeats a specific thing from their need");
+    expect(system).toContain("with the product sentence and before the question");
+  });
+
   it("never sends the goal's target number or window to the model", async () => {
     await POST(
       request(

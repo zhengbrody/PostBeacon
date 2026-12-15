@@ -287,8 +287,8 @@ export function repeatedClosings(messages: string[]): number[] {
 /**
  * Worth a second look, but the founder's call, so these never block Copy or
  * "Record as sent": a claim to have seen what the person only described, an
- * implied promise about this person's problem, and an agent draft that ends
- * like the other messages on the list. A person taken from a research source
+ * implied promise about this person's problem, and an agent draft that buries
+ * its question or ends like the other messages on the list. A person taken from a research source
  * has a public link the founder opened, so "I saw your post" is true there.
  */
 export function outreachMessageHints(
@@ -315,6 +315,10 @@ export function outreachMessageHints(
       `"${implied}" can read as a promise about their exact problem, and no verified fact says the product does that. Say what it does in the words of a verified fact.`
     );
   if (contact.messageSource === "agent") {
+    if (contact.message.includes("?") && !/\?["')\]\s]*$/u.test(contact.message))
+      hints.push(
+        "The question is not the last thing they read. Move it to the end so that a reply takes one line."
+      );
     const others = list.filter((c) => c.id !== contact.id && c.message && !c.example);
     const repeats = repeatedClosings([
       contact.message,

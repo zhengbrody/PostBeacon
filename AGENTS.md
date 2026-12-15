@@ -325,7 +325,7 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
                         Buffer publishing, voice lint and Copilot prompt contract; 106 files /
-                        1521 offline tests as of 2026-12-08; eval.live (gated)
+                        1523 offline tests as of 2026-12-14; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
