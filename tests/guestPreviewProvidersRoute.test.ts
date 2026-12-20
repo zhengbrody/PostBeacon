@@ -35,4 +35,11 @@ describe("GET /api/providers guest preview capability", () => {
     expect(body.guestPreview.deepseek.policyUrl).toMatch(/^https:\/\//);
     expect(body.guestPreview.deepseek.notice).toMatch(/confidential/i);
   });
+
+  it("reports the retention period the Privacy page already publishes, or null", async () => {
+    vi.stubEnv("RETENTION_DAYS", "30");
+    expect((await (await GET()).json()).retentionDays).toBe(30);
+    vi.stubEnv("RETENTION_DAYS", "");
+    expect((await (await GET()).json()).retentionDays).toBeNull();
+  });
 });

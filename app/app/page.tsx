@@ -154,6 +154,7 @@ export default function AppPage() {
             key={userId ?? "signed-out"}
             snapshot={f.snapshot}
             onLoad={f.loadProject}
+            retentionDays={f.retentionDays}
             reopenSettled={reopenSettled}
             reopenGuard={{
               demo: f.demo,

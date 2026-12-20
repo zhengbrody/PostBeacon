@@ -228,6 +228,7 @@ export const api = {
       providers: Provider[];
       guestPreviewEnabled?: boolean;
       guestPreview?: GuestPreviewProviderCapability;
+      retentionDays?: number | null;
     }>,
   /** Signed-out, strictly quota-limited preview. Deliberately does not attach
    * an account bearer token or persist the returned data. */

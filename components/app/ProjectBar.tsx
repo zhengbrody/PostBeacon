@@ -7,7 +7,7 @@ import { downloadFile } from "@/lib/export";
 import { clearDraft } from "@/lib/storage";
 import { clearOpenProject, decideReopen, readOpenProject } from "@/lib/openProject";
 import { supabaseConfigured } from "@/lib/supabase/client";
-import { projectIdentity } from "@/lib/projectIdentity";
+import { projectIdentity, retentionDaysLeft, retentionNotice } from "@/lib/projectIdentity";
 import { createAsyncScope } from "@/lib/asyncScope";
 import { Button } from "@/components/ui/Button";
 import { AccountName, SignIn, useSupabaseUser } from "./SignIn";
@@ -53,6 +53,7 @@ export function ProjectBar({
   saveError,
   saving,
   onSaveNow,
+  retentionDays,
 }: {
   snapshot: ProjectSnapshot;
   onLoad: (p: SavedProject) => void;
@@ -64,6 +65,8 @@ export function ProjectBar({
   saveError: string;
   saving: boolean;
   onSaveNow: () => Promise<boolean>;
+  /** The operator's retention period in days; null when nothing is swept. */
+  retentionDays?: number | null;
 }) {
   const { userId, userEmail, displayName, supabase, updateDisplayName } = useSupabaseUser();
   const [projects, setProjects] = useState<SavedProject[]>([]);
@@ -228,6 +231,8 @@ export function ProjectBar({
     return <SignIn redirectTo="/app" />;
   }
 
+  const retention = retentionNotice(retentionDays);
+
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-2 text-xs">
@@ -324,6 +329,7 @@ export function ProjectBar({
         <div className="flex max-w-3xl flex-wrap justify-end gap-1.5">
           {projects.map((p) => {
             const identity = projectIdentity(p.name, p.url, p.updated_at);
+            const daysLeft = retentionDaysLeft(p.updated_at, retentionDays);
             return (
               <span
                 key={p.id}
@@ -341,6 +347,13 @@ export function ProjectBar({
                   <span className="block max-w-40 truncate text-[10px] text-neutral-600">
                     {identity.detail}
                   </span>
+                  {daysLeft !== null && (
+                    <span className="block max-w-40 text-[10px] text-amber-300">
+                      {daysLeft === 0
+                        ? "May be deleted today"
+                        : `Deleted in ${daysLeft} day${daysLeft === 1 ? "" : "s"} unless edited`}
+                    </span>
+                  )}
                 </button>
                 {confirmProject === p.id ? (
                   <>
@@ -371,6 +384,9 @@ export function ProjectBar({
             );
           })}
         </div>
+      )}
+      {projects.length > 0 && retention && (
+        <p className="max-w-md text-right text-[11px] text-neutral-500">{retention}</p>
       )}
     </div>
   );
