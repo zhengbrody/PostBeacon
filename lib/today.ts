@@ -4,6 +4,7 @@ import { growthMode, type GrowthMode } from "./growth";
 import { completedScheduledVerdict, effectiveExperimentVerdict } from "./experimentHistory";
 import {
   hasObservedReach,
+  reasonForModel,
   isFinalContractCheckpoint,
   outcomeSignal,
   signalLabel,
@@ -518,8 +519,8 @@ export function nextActionsAfter(
 /** Direction handed to the copilot rewrite when generating the follow-up variant. */
 export function variantDirection(exp: Experiment, verdict: ExperimentVerdict): string {
   if (verdict.assessment)
-    return `Observed assessment: ${verdict.assessment}. ${verdict.reason} Prepare a follow-up for "${exp.angle}" using verified facts only. Do not turn target attainment or a miss into a causal explanation, a conversion claim, or a channel-wide win/loss.`;
-  return `Historical read: ${verdict.call} (${verdict.reason}). The original success rule may be unavailable. Prepare an exploratory alternative for "${exp.angle}"; do not claim this read proves conversion, failure or causality.`;
+    return `Observed assessment: ${verdict.assessment}. ${reasonForModel(verdict.reason)} Prepare a follow-up for "${exp.angle}" using verified facts only. Do not turn target attainment or a miss into a causal explanation, a conversion claim, or a channel-wide win/loss.`;
+  return `Historical read: ${verdict.call} (${reasonForModel(verdict.reason)}). The original success rule may be unavailable. Prepare an exploratory alternative for "${exp.angle}"; do not claim this read proves conversion, failure or causality.`;
 }
 
 // ---------------------------------------------------------------------------

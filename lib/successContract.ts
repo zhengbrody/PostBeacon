@@ -175,6 +175,17 @@ export function hasObservedReach(outcome: Outcome, judged: OutcomeMetric): boole
   );
 }
 
+/**
+ * A verdict's reason as a model may read it. A reason that states money (a
+ * revenue target or a recorded amount) is replaced whole: self-reported money
+ * is the founder's business record and stays out of every prompt.
+ */
+export function reasonForModel(reason: string): string {
+  return /\$\s?\d|\brevenue\b/i.test(reason)
+    ? "The judged signal is money; the amounts are withheld."
+    : reason;
+}
+
 export function isFinalContractCheckpoint(
   checkpoint: Outcome["checkpoint"],
   window: SuccessWindow
