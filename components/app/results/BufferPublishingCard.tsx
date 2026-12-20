@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useBufferPublishing } from "@/hooks/useBufferPublishing";
+import type { ToolStatus } from "@/lib/toolStatus";
 import { bufferDraftIssues, bufferScheduleAllowed } from "@/lib/bufferPublishing";
 import { productTrialEntry, researchContextKey } from "@/lib/opportunityResearch";
 import type { BufferConnection } from "@/lib/bufferConnections";
@@ -66,6 +67,7 @@ export function BufferPublishingCard({
   plans,
   bannedClaims,
   productUrl,
+  onStatus,
 }: {
   ownerId: string | null | undefined;
   projectId: string;
@@ -77,8 +79,22 @@ export function BufferPublishingCard({
   plans: PlannedExperiment[];
   bannedClaims: string[];
   productUrl: string;
+  /** Reports one line for the collapsed row; an enabled deployment opens it. */
+  onStatus?: (status: ToolStatus) => void;
 }) {
   const remote = useBufferPublishing(ownerId, projectId, demo);
+  const statusText = demo
+    ? "Fictional example"
+    : remote.checking
+      ? "Checking…"
+      : remote.enabled
+        ? "Available · you approve every post"
+        : "Not available in this beta";
+  // Where scheduling is switched on, approvals and receipts must stay visible.
+  const statusAttention = !demo && !remote.checking && remote.enabled;
+  useEffect(() => {
+    onStatus?.({ text: statusText, attention: statusAttention });
+  }, [onStatus, statusText, statusAttention]);
   const formId = useId();
   const scope = `${ownerId ?? ""}:${projectId}:${demo}`;
   const context = researchContextKey(profile, facts, contract, productUrl, bannedClaims);

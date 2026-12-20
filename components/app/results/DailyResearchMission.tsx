@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { useAgentMission } from "@/hooks/useAgentMission";
+import type { ToolStatus } from "@/lib/toolStatus";
 import {
   agentMissionSettingsSchema,
   type AgentMission,
@@ -46,6 +47,7 @@ export function DailyResearchMission({
   bannedClaims,
   initialBrief,
   onRunsChanged,
+  onStatus,
 }: {
   ownerId: string | null | undefined;
   projectId: string;
@@ -57,6 +59,8 @@ export function DailyResearchMission({
   bannedClaims: string[];
   initialBrief?: TrialResearchInput;
   onRunsChanged?: () => void;
+  /** Reports one line for the collapsed row; a standing authorization opens it. */
+  onStatus?: (status: ToolStatus) => void;
 }) {
   const remote = useAgentMission(ownerId, projectId, demo);
   const scope = `${ownerId ?? ""}:${projectId}:${demo}`;
@@ -83,6 +87,26 @@ export function DailyResearchMission({
   const mission = demo ? editor.example : remote.mission;
   const stale = Boolean(mission && mission.contextKey !== contextKey);
   const expired = Boolean(mission && Date.parse(mission.expiresAt) <= Date.now());
+  const statusText = demo
+    ? "Fictional example"
+    : remote.checking
+      ? "Checking…"
+      : remote.error
+        ? "Needs attention"
+        : !mission
+          ? remote.enabled
+            ? "Not authorized"
+            : "Not available"
+          : !mission.enabled
+            ? "Paused"
+            : stale || expired
+              ? "Authorization needs your review"
+              : "Authorized · checks once a day";
+  // Anything standing or broken opens the row: it must stay visible.
+  const statusAttention = !demo && Boolean(remote.error || mission?.enabled);
+  useEffect(() => {
+    onStatus?.({ text: statusText, attention: statusAttention });
+  }, [onStatus, statusText, statusAttention]);
   const lines = (value: string) =>
     value
       .split("\n")
