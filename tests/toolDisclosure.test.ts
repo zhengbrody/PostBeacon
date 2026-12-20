@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ToolDisclosure } from "@/components/app/results/ToolDisclosure";
@@ -18,15 +18,19 @@ afterEach(() => {
   host.remove();
 });
 
+// createElement takes children as arguments; the row requires them as a prop.
+const Row = ToolDisclosure as (
+  props: Omit<Parameters<typeof ToolDisclosure>[0], "children"> & { children?: ReactNode }
+) => ReactNode;
+
 const render = (status: ToolStatus, openSignal = 0) =>
   act(() =>
     root.render(
-      createElement(ToolDisclosure, {
-        title: "People to contact",
-        status,
-        openSignal,
-        children: createElement("input", { "aria-label": "inside" }),
-      })
+      createElement(
+        Row,
+        { title: "People to contact", status, openSignal },
+        createElement("input", { "aria-label": "inside" })
+      )
     )
   );
 const button = () => host.querySelector("button") as HTMLButtonElement;
