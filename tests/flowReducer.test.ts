@@ -117,6 +117,55 @@ describe("flowReducer invariants", () => {
     expect(s.step).toBe("profile");
   });
 
+  it("a rebuilt strategy or a re-analysis archives published experiments instead of destroying them", () => {
+    const experiment = (id: string, postIdx: number) => ({
+      type: "EXPERIMENT_CREATED" as const,
+      experiment: {
+        id,
+        platformId: postIdx === 0 ? P0 : P1,
+        platformName: P0,
+        community: "venue",
+        angle: "angle",
+        variant: "hook",
+        hypothesis: "hypothesis",
+        publishedAt: "2026-08-04T00:00:00.000Z",
+        status: "live" as const,
+        postIdx: 0,
+        outcomes: [],
+      },
+    });
+    const published = seq(analyzed, built, generated, experiment("e1", 0));
+    expect(published.workspace.experiments.map((e) => e.id)).toEqual(["e1"]);
+
+    const rebuilt = flowReducer(published, built);
+    expect(rebuilt.workspace.experiments).toEqual([]);
+    expect(rebuilt.workspace.archivedExperiments?.map((e) => e.id)).toEqual(["e1"]);
+
+    // The archive accumulates across plans and is not judged or deduplicated
+    // against: the same draft slot can be published again in the new plan.
+    const second = [generated, experiment("e2", 0)].reduce(flowReducer, rebuilt);
+    expect(second.workspace.experiments.map((e) => e.id)).toEqual(["e2"]);
+    const reanalyzed = flowReducer(second, analyzed);
+    expect(reanalyzed.workspace.experiments).toEqual([]);
+    expect(reanalyzed.workspace.archivedExperiments?.map((e) => e.id)).toEqual([
+      "e1",
+      "e2",
+    ]);
+    // Angle verdicts still belong to the old plan and are not carried.
+    expect(reanalyzed.memory.angles).toEqual([]);
+  });
+
+  it("the fictional example never leaves an archive in a real project", () => {
+    const demo = flowReducer(initialFlowState, {
+      type: "PROJECT_LOADED",
+      project: DEMO_PROJECT,
+      demo: true,
+    });
+    const real = flowReducer(demo, analyzed);
+    expect(real.workspace.experiments).toEqual([]);
+    expect(real.workspace.archivedExperiments).toBeUndefined();
+  });
+
   it("keeps one authoritative Success Contract and snapshots it at publish", () => {
     const first = {
       primaryGoal: "User feedback / conversations",

@@ -165,6 +165,21 @@ describe("plan export carries the learning loop (anonymous users' only way out)"
     expect(md).toContain("*Success contract:* Signups / installs ≥ 2 by 72h");
   });
 
+  it("archived experiments of an earlier plan stay in the export", () => {
+    const md = toMarkdown({
+      ...snap,
+      workspace: {
+        experiments: [],
+        taskLog: [],
+        archivedExperiments: workspace.experiments,
+      },
+    });
+    expect(md).not.toContain("## Experiment log");
+    expect(md).toContain("## Archived experiments (earlier plans)");
+    expect(md).toContain("Reddit · r/selfhosted — 2026-07-10 (analyzed)");
+    expect(md).toContain("asked about pricing");
+  });
+
   it("markdown omits the section when nothing was published", () => {
     expect(toMarkdown({ ...snap, workspace: undefined })).not.toContain(
       "## Experiment log"
