@@ -701,6 +701,8 @@ export function ResultsView({
                       ).length,
                       readyRuns: growthAgent.runs.filter((run) => run.status === "ready")
                         .length,
+                      failedRuns: growthAgent.runs.filter((run) => run.status === "failed")
+                        .length,
                     },
                     readyPlans: (workspace.plannedExperiments ?? []).filter(
                       (plan) => plan.status === "planned" || plan.status === "ready"

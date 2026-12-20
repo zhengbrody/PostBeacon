@@ -12,7 +12,14 @@ const contact = (id: string, status: OutreachContact["status"]): OutreachContact
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
 });
-const quiet = { checking: false, busy: false, error: "", activeRuns: 0, readyRuns: 0 };
+const quiet = {
+  checking: false,
+  busy: false,
+  error: "",
+  activeRuns: 0,
+  readyRuns: 0,
+  failedRuns: 0,
+};
 
 describe("tool row status", () => {
   it("a weekly task that waits for the founder opens its row", () => {
@@ -53,6 +60,10 @@ describe("tool row status", () => {
     expect(status({ ...quiet, readyRuns: 1 }).text).toBe("Ready for your review");
     expect(status(quiet, {} as OpportunityResearch).attention).toBe(true);
     expect(status({ ...quiet, error: "x" }).text).toBe("Needs attention");
+    expect(status({ ...quiet, failedRuns: 1 })).toEqual({
+      text: "Last task stopped",
+      attention: true,
+    });
     expect(status(quiet, undefined, 2)).toEqual({
       text: "2 queued for Today",
       attention: true,

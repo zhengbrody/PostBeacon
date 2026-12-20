@@ -56,12 +56,15 @@ export function trialKitStatus(input: {
     error: string;
     activeRuns: number;
     readyRuns: number;
+    failedRuns: number;
   };
   readyPlans: number;
 }): ToolStatus {
   if (input.agent.error) return waiting("Needs attention");
   if (input.agent.busy || input.agent.activeRuns > 0) return waiting("Working");
   if (input.research || input.agent.readyRuns > 0) return waiting("Ready for your review");
+  // A stopped task is never shown as "not started": the founder must see it.
+  if (input.agent.failedRuns > 0) return waiting("Last task stopped");
   if (input.readyPlans > 0) return waiting(`${input.readyPlans} queued for Today`);
   if (input.agent.checking) return idle("Checking…");
   return idle("Not started");
