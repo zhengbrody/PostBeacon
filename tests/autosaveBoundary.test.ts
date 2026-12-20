@@ -41,6 +41,11 @@ const flow = (name = "Original", id = "project-A"): Flow => ({
 function client(getUser: ReturnType<typeof vi.fn>, upsert: ReturnType<typeof vi.fn>) {
   return { auth: { getUser }, from: () => ({ upsert }) } as unknown as SupabaseClient;
 }
+/** The page before any project is opened: nothing to save. */
+const unopened: Flow = {
+  ...flow("", ""),
+  snapshot: { ...flow().snapshot, url: "", profile: null },
+};
 const useRenderedAutosave = (props: { flow: Flow; auth: Auth }) =>
   useAutosave(props.flow, props.auth);
 
@@ -171,6 +176,80 @@ describe("real autosave Hook under delayed requests", () => {
       await wait();
       expect(names()).toEqual(["Edited", "Loaded"]);
     } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("flush writes an edit still waiting in the debounce, once, and nothing otherwise", async () => {
+    vi.useFakeTimers();
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const names = () => upsert.mock.calls.map(([row]) => row.profile.name);
+    const flush = () => hook.current.flush();
+    const hook = await mountHook(useRenderedAutosave, { flow: unopened, auth });
+    try {
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      // Opened, not edited: leaving writes nothing.
+      let saved = false;
+      await act(async () => void (saved = await flush()));
+      expect(saved).toBe(true);
+      expect(upsert).not.toHaveBeenCalled();
+
+      // Edited 0 ms ago: leaving writes it now, and the debounce does not repeat it.
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      await act(async () => void (saved = await flush()));
+      expect(saved).toBe(true);
+      expect(names()).toEqual(["Edited"]);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+      expect(names()).toEqual(["Edited"]);
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("flush reports a failed save so the caller can stay on the project", async () => {
+    vi.useFakeTimers();
+    const upsert = vi.fn().mockResolvedValue({ error: { code: "500", message: "down" } });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const hook = await mountHook(useRenderedAutosave, { flow: unopened, auth });
+    try {
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      let saved = true;
+      await act(async () => void (saved = await hook.current.flush()));
+      expect(saved).toBe(false);
+      expect(hook.current.saveError).not.toBe("");
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("hiding the page saves a waiting edit and never rewrites an unchanged project", async () => {
+    vi.useFakeTimers();
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const hide = () =>
+      act(async () => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => "hidden",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    const hook = await mountHook(useRenderedAutosave, { flow: unopened, auth });
+    try {
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await hide();
+      expect(upsert).not.toHaveBeenCalled();
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      await hide();
+      expect(upsert.mock.calls.map(([row]) => row.profile.name)).toEqual(["Edited"]);
+    } finally {
+      Reflect.deleteProperty(document, "visibilityState");
       await hook.unmount();
       vi.useRealTimers();
     }

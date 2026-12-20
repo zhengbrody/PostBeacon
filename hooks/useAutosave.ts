@@ -55,6 +55,11 @@ function timeNow() {
  * Opening is not editing: after a saved project is loaded, the debounce stays
  * idle until the content differs from what the load produced, so a reload never
  * rewrites the row (or its `updated_at`). "Save now" always writes.
+ *
+ * Leaving is not losing: `flush()` writes an edit still waiting in the debounce
+ * (and waits for a save already under way), so callers await it before they
+ * switch project, reset or sign out. It writes nothing when nothing is waiting.
+ * The same flush runs, best effort, when the page is hidden or closed.
  */
 export function useAutosave(
   f: AutosaveFlow,
@@ -95,7 +100,8 @@ export function useAutosave(
   ref.current = { ...f, userId, supabase, authLoading };
   useEffect(() => () => scope.current.invalidate(), []);
 
-  const persist = useCallback(async (): Promise<boolean> => {
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const write = useCallback(async (): Promise<boolean> => {
     const {
       snapshot: snap,
       launchDate,
@@ -234,6 +240,36 @@ export function useAutosave(
     );
   }, []);
 
+  const persist = useCallback((): Promise<boolean> => {
+    const save = write().finally(() => {
+      if (inFlight.current === save) inFlight.current = null;
+    });
+    inFlight.current = save;
+    return save;
+  }, [write]);
+
+  const flush = useCallback((): Promise<boolean> => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+      return persist();
+    }
+    return inFlight.current ?? Promise.resolve(true);
+  }, [persist]);
+
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") void flush();
+    };
+    const onPageHide = () => void flush();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [flush]);
+
   useEffect(() => {
     setLastSaved("");
     setSaveError("");
@@ -251,12 +287,16 @@ export function useAutosave(
       asLoaded.current = null;
     }
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void persist(), 1500);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void persist();
+    }, 1500);
     return () => {
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.snapshot, f.launchDate, userId, authLoading, f.demo]);
 
-  return { lastSaved, saveError, saving, saveNow: persist };
+  return { lastSaved, saveError, saving, saveNow: persist, flush };
 }
