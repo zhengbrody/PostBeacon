@@ -80,9 +80,18 @@ describe("Success Contract", () => {
     expect(early.call).toBe("no-signal");
     expect(early.advice).toMatch(/72h/i);
 
-    const final = verdictFor(outcome({ checkpoint: "72h", signups: 0 }), context);
+    const final = verdictFor(
+      outcome({ checkpoint: "72h", signups: 0, clicks: 40 }),
+      context
+    );
     expect(final.call).toBe("weak");
     expect(final.reason).toMatch(/target missed/i);
+
+    // Zero with no recorded sign of reach is unknown, not a miss.
+    const unseen = verdictFor(outcome({ checkpoint: "72h", signups: 0 }), context);
+    expect(unseen.assessment).toBe("insufficient");
+    expect(unseen.reason).not.toMatch(/target missed/i);
+    expect(unseen.advice).toMatch(/people you can reach directly/);
   });
 
   it("treats an unmeasured primary signal as insufficient evidence", () => {

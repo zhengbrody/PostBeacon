@@ -243,8 +243,11 @@ function buildContext(req: CopilotRequest): string {
             : "") +
           (latest
             ? ` · last ${latest.checkpoint}: ${
+                // Self-reported money is the founder's business record: it stays
+                // out of every model prompt.
                 OUTCOME_METRICS.filter(
-                  (metric) => outcomeSignal(latest, metric) !== undefined
+                  (metric) =>
+                    metric !== "revenue" && outcomeSignal(latest, metric) !== undefined
                 )
                   .map((metric) => `${metric}=${outcomeSignal(latest, metric)}`)
                   .join(", ") || "no measured values"

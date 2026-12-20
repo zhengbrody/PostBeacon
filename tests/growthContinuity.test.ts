@@ -110,9 +110,42 @@ describe("calibrated observations and memory", () => {
     ).toBeUndefined();
     const context = { platformName: "X", angle: "demo", successContract: contract };
     expect(verdictFor(observation(), context).assessment).toBe("insufficient");
-    expect(verdictFor(observation({ replies: 0 }), context).assessment).toBe(
+    // Seen and unanswered is a miss; zero with no sign of reach is not.
+    expect(
+      verdictFor(observation({ replies: 0, impressions: 400 }), context).assessment
+    ).toBe("target-missed");
+    const unseen = verdictFor(observation({ replies: 0 }), context);
+    expect(unseen).toMatchObject({ call: "no-signal", assessment: "insufficient" });
+    expect(unseen.reason).toContain("nothing recorded shows that anyone saw the post");
+    expect(
+      verdictFor(observation({ replies: 0, impressions: 0 }), context).assessment
+    ).toBe("insufficient");
+    expect(
+      verdictFor(
+        observation({ replies: 0, impressions: 400, unavailableMetrics: ["impressions"] }),
+        context
+      ).assessment
+    ).toBe("insufficient");
+    // Money is not reach.
+    expect(verdictFor(observation({ replies: 0, revenue: 50 }), context).assessment).toBe(
+      "insufficient"
+    );
+    // A reply below the target proves someone saw it.
+    expect(verdictFor(observation({ replies: 1 }), context).assessment).toBe(
       "target-missed"
     );
+  });
+  it("zero replies with unknown reach never becomes a losing angle", () => {
+    const record = (values: Partial<Outcome>) =>
+      flowReducer(seed(), {
+        type: "OUTCOME_RECORDED",
+        experimentId: "execution-1",
+        outcome: observation(values),
+      });
+    expect(record({ replies: 0 }).memory.angles).toEqual([]);
+    expect(record({ replies: 0, upvotes: 12 }).memory.angles[0]).toMatchObject({
+      verdict: "losing",
+    });
   });
   it("an early positive checkpoint does not enter final angle memory", () => {
     const state = flowReducer(seed(), {
@@ -211,7 +244,8 @@ describe("calibrated observations and memory", () => {
     second.outcomes[0] = {
       ...second.outcomes[0],
       replies: 0,
-      verdict: verdictFor(observation({ replies: 0 }), {
+      impressions: 400,
+      verdict: verdictFor(observation({ replies: 0, impressions: 400 }), {
         platformName: "X",
         angle: "demo",
         successContract: contract,

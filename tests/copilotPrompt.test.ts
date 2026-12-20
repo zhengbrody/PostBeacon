@@ -109,6 +109,26 @@ describe("copilotPrompt — what has actually happened", () => {
     );
   });
 
+  it("never sends self-reported revenue to a model", () => {
+    const paid = experiment("paid", [
+      {
+        id: "o9",
+        checkpoint: "72h",
+        recordedAt: "2026-11-23T10:00:00.000Z",
+        replies: 4,
+        revenue: 7313,
+      },
+    ]);
+    for (const action of ["ask", "rewrite", "review-feedback"] as CopilotAction[]) {
+      const { system, user } = copilotPrompt(request(action, { experiments: [paid] }));
+      expect(`${system}\n${user}`).not.toContain("7313");
+      expect(user).not.toContain("revenue=");
+    }
+    expect(copilotPrompt(request("ask", { experiments: [paid] })).user).toContain(
+      "replies=4"
+    );
+  });
+
   it("keeps publishable text tied to the fact ledger, not to recorded outcomes", () => {
     const { user } = copilotPrompt(request("rewrite", { experiments: [measured] }));
     expect(user).toContain(
