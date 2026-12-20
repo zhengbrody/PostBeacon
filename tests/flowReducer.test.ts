@@ -137,6 +137,23 @@ describe("flowReducer invariants", () => {
     const published = seq(analyzed, built, generated, experiment("e1", 0));
     expect(published.workspace.experiments.map((e) => e.id)).toEqual(["e1"]);
 
+    const taught = {
+      ...published,
+      memory: {
+        ...published.memory,
+        angles: [
+          {
+            angle: "angle",
+            platformId: P0,
+            verdict: "losing" as const,
+            experimentId: "e1",
+            at: "2026-08-07T00:00:00.000Z",
+          },
+        ],
+      },
+    };
+    expect(flowReducer(taught, built).memory.angles).toEqual([]);
+
     const rebuilt = flowReducer(published, built);
     expect(rebuilt.workspace.experiments).toEqual([]);
     expect(rebuilt.workspace.archivedExperiments?.map((e) => e.id)).toEqual(["e1"]);

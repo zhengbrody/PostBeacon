@@ -5,7 +5,8 @@ import {
   historyAtRisk,
   historyGuardCopy,
 } from "@/lib/historyGuard";
-import type { Experiment, WorkspaceState } from "@/lib/types";
+import { boundedCopilotRequest } from "@/lib/api";
+import type { CopilotRequest, Experiment, WorkspaceState } from "@/lib/types";
 
 const experiment = (id: string, outcomes = 0): Experiment => ({
   id,
@@ -30,6 +31,16 @@ const workspace = (
 ): WorkspaceState => ({ experiments, taskLog: [], archivedExperiments });
 
 describe("history guard", () => {
+  it("never sends archived experiments with a Copilot request", () => {
+    const bounded = boundedCopilotRequest({
+      action: "ask",
+      workspace: workspace([experiment("live")], [experiment("old", 2)]),
+    } as CopilotRequest);
+    expect(bounded.workspace?.experiments.map((e) => e.id)).toEqual(["live"]);
+    expect(bounded.workspace?.archivedExperiments).toBeUndefined();
+    expect(JSON.stringify(bounded)).not.toContain("old");
+  });
+
   it("asks nothing when nothing was published", () => {
     expect(historyAtRisk(workspace([]))).toBeNull();
     expect(historyAtRisk(workspace([], [experiment("old")]))).toBeNull();

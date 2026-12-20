@@ -317,6 +317,9 @@ export function normalize(s: FlowState): FlowState {
         opportunityResearch: undefined,
       },
     };
+    // What those experiments taught goes with them: no archived result may
+    // keep steering the new plan.
+    next = { ...next, memory: refreshLearningMemory(next.memory, next.workspace) };
   }
   if (next.result && Object.keys(next.posted).length) {
     const valid = new Set(

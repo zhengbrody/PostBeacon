@@ -132,6 +132,8 @@ export function boundedCopilotRequest(body: CopilotRequest): CopilotRequest {
             outcomes: experiment.outcomes.slice(-6),
           })),
           taskLog: [],
+          // Earlier plans are the founder's record, not context for this one.
+          archivedExperiments: undefined,
           auditLog: [],
           opportunityResearch: undefined,
           // The weekly task is sent only by its own explicit planning request.
