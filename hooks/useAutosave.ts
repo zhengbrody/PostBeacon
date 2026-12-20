@@ -240,21 +240,32 @@ export function useAutosave(
     );
   }, []);
 
+  // True from the first unsaved change until a save of the latest content
+  // succeeds: a failed save leaves it set, so leaving keeps being refused.
+  const dirty = useRef(false);
   const persist = useCallback((): Promise<boolean> => {
-    const save = write().finally(() => {
-      if (inFlight.current === save) inFlight.current = null;
-    });
+    const save = write()
+      .then((saved) => {
+        // A newer change may be waiting in the debounce: that one stays dirty.
+        if (inFlight.current === save) dirty.current = !saved || timer.current !== null;
+        return saved;
+      })
+      .finally(() => {
+        if (inFlight.current === save) inFlight.current = null;
+      });
     inFlight.current = save;
     return save;
   }, [write]);
 
-  const flush = useCallback((): Promise<boolean> => {
+  const flush = useCallback(async (): Promise<boolean> => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
       return persist();
     }
-    return inFlight.current ?? Promise.resolve(true);
+    if (inFlight.current && (await inFlight.current)) return true;
+    // Nothing waiting, or the last attempt failed: retry what is still unsaved.
+    return dirty.current ? persist() : true;
   }, [persist]);
 
   useEffect(() => {
@@ -274,6 +285,8 @@ export function useAutosave(
     setLastSaved("");
     setSaveError("");
     setSaving(false);
+    // Another project, account or the example: nothing of the old one is owed.
+    dirty.current = false;
   }, [userId, f.projectId, f.demo]);
 
   // Re-run whenever the content, the launch date, or the auth state changes.
@@ -287,6 +300,7 @@ export function useAutosave(
       asLoaded.current = null;
     }
     if (timer.current) clearTimeout(timer.current);
+    dirty.current = true;
     timer.current = setTimeout(() => {
       timer.current = null;
       void persist();

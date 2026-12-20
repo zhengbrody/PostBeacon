@@ -221,6 +221,18 @@ describe("real autosave Hook under delayed requests", () => {
       await act(async () => void (saved = await hook.current.flush()));
       expect(saved).toBe(false);
       expect(hook.current.saveError).not.toBe("");
+      // The edit is still unsaved: a second attempt to leave is refused too,
+      // and it retries the save instead of waving the founder through.
+      await act(async () => void (saved = await hook.current.flush()));
+      expect(saved).toBe(false);
+      expect(upsert).toHaveBeenCalledTimes(2);
+      // Once storage is back, leaving saves the edit and is allowed.
+      upsert.mockResolvedValue({ error: null });
+      await act(async () => void (saved = await hook.current.flush()));
+      expect(saved).toBe(true);
+      expect(upsert).toHaveBeenCalledTimes(3);
+      await act(async () => void (saved = await hook.current.flush()));
+      expect(upsert).toHaveBeenCalledTimes(3);
     } finally {
       await hook.unmount();
       vi.useRealTimers();
