@@ -1,4 +1,5 @@
 import type {
+  Experiment,
   Fact,
   AnalysisReceipt,
   ProductProfile,
@@ -97,7 +98,16 @@ export function toMarkdown(snap: ExportSnapshot): string {
     out.push("");
   }
 
-  if (workspace?.experiments.length) appendExperiments(out, workspace);
+  if (workspace?.experiments.length) {
+    appendExperiments(out, "Experiment log", workspace.experiments);
+  }
+  if (workspace?.archivedExperiments?.length) {
+    appendExperiments(
+      out,
+      "Archived experiments (earlier plans)",
+      workspace.archivedExperiments
+    );
+  }
   if (workspace?.plannedExperiments?.length) {
     out.push("## Planned experiment queue", "");
     for (const plan of workspace.plannedExperiments) {
@@ -246,9 +256,9 @@ function appendStrategy(out: string[], s: MarketingStrategy) {
 }
 
 /** The M15 learning loop: what was published, what came back, what it taught. */
-function appendExperiments(out: string[], workspace: WorkspaceState) {
-  out.push("## Experiment log", "");
-  for (const e of workspace.experiments) {
+function appendExperiments(out: string[], heading: string, experiments: Experiment[]) {
+  out.push(`## ${heading}`, "");
+  for (const e of experiments) {
     const when = e.publishedAt.slice(0, 10);
     out.push(
       `### ${e.platformName}${e.community ? ` · ${e.community}` : ""} — ${when} (${e.status})`

@@ -18,6 +18,7 @@ import { verdictFor } from "@/lib/today";
 import { migrateWorkspaceHistory } from "@/lib/experimentHistory";
 import { draftExecutionKey } from "@/lib/experimentIdentity";
 import { auditDraftSafety } from "@/lib/contentSafety";
+import { archiveExperiments } from "@/lib/historyGuard";
 import { normalizeAnalysisReceipt } from "@/lib/sourceCoverage";
 import { defaultSuccessContract, normalizeSuccessContract } from "@/lib/successContract";
 import { rankRecommendations, recommendedPlatformId } from "@/lib/strategyDecision";
@@ -301,18 +302,24 @@ export function normalize(s: FlowState): FlowState {
       next.workspace.taskLog.length ||
       next.workspace.plannedExperiments?.length)
   ) {
-    // No generated plan ⇒ no workspace history (fresh analyze / rebuilt
+    // No generated plan ⇒ no active workspace history (fresh analyze / rebuilt
     // strategy start a fresh campaign; per-channel edits never clear this).
+    // Published experiments are archived in the project, never destroyed.
+    const archivedExperiments = next.demo ? undefined : archiveExperiments(next.workspace);
     next = {
       ...next,
       workspace: {
         ...next.workspace,
+        ...(archivedExperiments ? { archivedExperiments } : {}),
         experiments: [],
         taskLog: [],
         plannedExperiments: [],
         opportunityResearch: undefined,
       },
     };
+    // What those experiments taught goes with them: no archived result may
+    // keep steering the new plan.
+    next = { ...next, memory: refreshLearningMemory(next.memory, next.workspace) };
   }
   if (next.result && Object.keys(next.posted).length) {
     const valid = new Set(
@@ -478,6 +485,13 @@ function transition(s: FlowState, a: FlowAction): FlowState {
             ? { weeklyTask: s.workspace.weeklyTask }
             : {}),
           ...(!s.demo ? { weeklyTaskHistory: s.workspace.weeklyTaskHistory } : {}),
+          // Published experiments ride along so normalize() archives them.
+          ...(!s.demo
+            ? {
+                experiments: s.workspace.experiments,
+                archivedExperiments: s.workspace.archivedExperiments,
+              }
+            : {}),
           // People already contacted stay on record across a re-analysis;
           // unsent drafts answered the old facts and are dropped.
           ...(!s.demo && s.workspace.outreach?.some((c) => c.sentAt)
