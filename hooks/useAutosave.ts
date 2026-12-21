@@ -55,6 +55,11 @@ function timeNow() {
  * Opening is not editing: after a saved project is loaded, the debounce stays
  * idle until the content differs from what the load produced, so a reload never
  * rewrites the row (or its `updated_at`). "Save now" always writes.
+ *
+ * Leaving is not losing: `flush()` writes an edit still waiting in the debounce
+ * (and waits for a save already under way), so callers await it before they
+ * switch project, reset or sign out. It writes nothing when nothing is waiting.
+ * The same flush runs, best effort, when the page is hidden or closed.
  */
 export function useAutosave(
   f: AutosaveFlow,
@@ -95,7 +100,8 @@ export function useAutosave(
   ref.current = { ...f, userId, supabase, authLoading };
   useEffect(() => () => scope.current.invalidate(), []);
 
-  const persist = useCallback(async (): Promise<boolean> => {
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const write = useCallback(async (): Promise<boolean> => {
     const {
       snapshot: snap,
       launchDate,
@@ -234,10 +240,53 @@ export function useAutosave(
     );
   }, []);
 
+  // True from the first unsaved change until a save of the latest content
+  // succeeds: a failed save leaves it set, so leaving keeps being refused.
+  const dirty = useRef(false);
+  const persist = useCallback((): Promise<boolean> => {
+    const save = write()
+      .then((saved) => {
+        // A newer change may be waiting in the debounce: that one stays dirty.
+        if (inFlight.current === save) dirty.current = !saved || timer.current !== null;
+        return saved;
+      })
+      .finally(() => {
+        if (inFlight.current === save) inFlight.current = null;
+      });
+    inFlight.current = save;
+    return save;
+  }, [write]);
+
+  const flush = useCallback(async (): Promise<boolean> => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+      return persist();
+    }
+    if (inFlight.current && (await inFlight.current)) return true;
+    // Nothing waiting, or the last attempt failed: retry what is still unsaved.
+    return dirty.current ? persist() : true;
+  }, [persist]);
+
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") void flush();
+    };
+    const onPageHide = () => void flush();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [flush]);
+
   useEffect(() => {
     setLastSaved("");
     setSaveError("");
     setSaving(false);
+    // Another project, account or the example: nothing of the old one is owed.
+    dirty.current = false;
   }, [userId, f.projectId, f.demo]);
 
   // Re-run whenever the content, the launch date, or the auth state changes.
@@ -251,12 +300,17 @@ export function useAutosave(
       asLoaded.current = null;
     }
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void persist(), 1500);
+    dirty.current = true;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void persist();
+    }, 1500);
     return () => {
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.snapshot, f.launchDate, userId, authLoading, f.demo]);
 
-  return { lastSaved, saveError, saving, saveNow: persist };
+  return { lastSaved, saveError, saving, saveNow: persist, flush };
 }
