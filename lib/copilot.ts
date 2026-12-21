@@ -3,6 +3,7 @@ import { ANTI_AI_RULES } from "./voice";
 import { factsForPrompt } from "./facts";
 import { effectiveExperimentVerdict, hasHistoricalFinalVerdict } from "./experimentHistory";
 import {
+  reasonForModel,
   successContractSummary,
   signalLabel,
   OUTCOME_METRICS,
@@ -239,12 +240,15 @@ function buildContext(req: CopilotRequest): string {
       out.push(
         `[exp:${e.id}] ${e.platformName}${e.community ? " · " + e.community : ""} — angle: ${clip(e.angle, 90)} · status ${e.status}` +
           (verdict
-            ? ` · ${hasHistoricalFinalVerdict(e) ? "historical final verdict (checkpoint unavailable)" : "verdict"} ${verdict.assessment || verdict.call} (${clip(verdict.reason, 110)})`
+            ? ` · ${hasHistoricalFinalVerdict(e) ? "historical final verdict (checkpoint unavailable)" : "verdict"} ${verdict.assessment || verdict.call} (${clip(reasonForModel(verdict.reason), 110)})`
             : "") +
           (latest
             ? ` · last ${latest.checkpoint}: ${
+                // Self-reported money is the founder's business record: it stays
+                // out of every model prompt.
                 OUTCOME_METRICS.filter(
-                  (metric) => outcomeSignal(latest, metric) !== undefined
+                  (metric) =>
+                    metric !== "revenue" && outcomeSignal(latest, metric) !== undefined
                 )
                   .map((metric) => `${metric}=${outcomeSignal(latest, metric)}`)
                   .join(", ") || "no measured values"

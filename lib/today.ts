@@ -2,7 +2,13 @@ import { PLATFORMS } from "./platforms";
 import { clipString } from "./coerce";
 import { growthMode, type GrowthMode } from "./growth";
 import { completedScheduledVerdict, effectiveExperimentVerdict } from "./experimentHistory";
-import { isFinalContractCheckpoint, outcomeSignal, signalLabel } from "./successContract";
+import {
+  hasObservedReach,
+  reasonForModel,
+  isFinalContractCheckpoint,
+  outcomeSignal,
+  signalLabel,
+} from "./successContract";
 import { deriveAngleEvidence, measuredOutcome } from "./learningEvidence";
 import {
   draftExecutionKey,
@@ -376,6 +382,17 @@ export function verdictFor(
         decidedAt: outcome.recordedAt,
       };
     }
+    if (value === 0 && !hasObservedReach(outcome, contract.primarySignal)) {
+      // Zero with unknown reach is not a miss: nothing shows anyone saw it, so
+      // it must not be remembered as a losing angle.
+      return {
+        call: "no-signal",
+        assessment: "insufficient",
+        reason: `Zero ${label.toLowerCase()} at ${contract.evaluationWindow}, and nothing recorded shows that anyone saw the post. That says nothing about the angle or about demand.`,
+        advice: `Record what you can see on ${ctx.platformName} (views, upvotes, clicks or visits). If the reach cannot be known, send the same message to people you can reach directly before changing the angle.`,
+        decidedAt: outcome.recordedAt,
+      };
+    }
     return {
       call: "weak",
       assessment: "target-missed",
@@ -502,8 +519,8 @@ export function nextActionsAfter(
 /** Direction handed to the copilot rewrite when generating the follow-up variant. */
 export function variantDirection(exp: Experiment, verdict: ExperimentVerdict): string {
   if (verdict.assessment)
-    return `Observed assessment: ${verdict.assessment}. ${verdict.reason} Prepare a follow-up for "${exp.angle}" using verified facts only. Do not turn target attainment or a miss into a causal explanation, a conversion claim, or a channel-wide win/loss.`;
-  return `Historical read: ${verdict.call} (${verdict.reason}). The original success rule may be unavailable. Prepare an exploratory alternative for "${exp.angle}"; do not claim this read proves conversion, failure or causality.`;
+    return `Observed assessment: ${verdict.assessment}. ${reasonForModel(verdict.reason)} Prepare a follow-up for "${exp.angle}" using verified facts only. Do not turn target attainment or a miss into a causal explanation, a conversion claim, or a channel-wide win/loss.`;
+  return `Historical read: ${verdict.call} (${reasonForModel(verdict.reason)}). The original success rule may be unavailable. Prepare an exploratory alternative for "${exp.angle}"; do not claim this read proves conversion, failure or causality.`;
 }
 
 // ---------------------------------------------------------------------------
