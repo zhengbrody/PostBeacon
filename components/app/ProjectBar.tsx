@@ -53,6 +53,7 @@ export function ProjectBar({
   saveError,
   saving,
   onSaveNow,
+  onBeforeSignOut,
   retentionDays,
 }: {
   snapshot: ProjectSnapshot;
@@ -65,6 +66,8 @@ export function ProjectBar({
   saveError: string;
   saving: boolean;
   onSaveNow: () => Promise<boolean>;
+  /** Writes an edit still waiting to be saved; false means it failed. */
+  onBeforeSignOut: () => Promise<boolean>;
   /** The operator's retention period in days; null when nothing is swept. */
   retentionDays?: number | null;
 }) {
@@ -248,7 +251,11 @@ export function ProjectBar({
           Save now
         </Button>
         <button
-          onClick={() => supabase?.auth.signOut()}
+          onClick={() =>
+            void onBeforeSignOut().then((saved) => {
+              if (saved) void supabase?.auth.signOut();
+            })
+          }
           className="text-neutral-500 hover:text-neutral-300"
         >
           Sign out

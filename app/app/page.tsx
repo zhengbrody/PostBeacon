@@ -51,11 +51,18 @@ export default function AppPage() {
     !authLoading && shouldResetForAccountBoundary(settledUserId, userId);
   const f = useLaunchFlow(authLoading ? undefined : userId);
   const { resetAccountBoundary } = f;
-  const { lastSaved, saveError, saving, saveNow } = useAutosave(f, {
+  const { lastSaved, saveError, saving, saveNow, flush } = useAutosave(f, {
     userId,
     supabase,
     loading: authLoading || boundaryPending,
   });
+  // An edit still waiting in the autosave debounce is written before the
+  // founder leaves this project. If that save fails they stay where they are,
+  // next to the save error, instead of losing the edit.
+  const afterSaving = (go: () => void) => () =>
+    void flush().then((saved) => {
+      if (saved) go();
+    });
   const [previewHandoff, setPreviewHandoff] = useState<PreviewHandoff | null>(null);
   const [handoffAccepted, setHandoffAccepted] = useState(false);
   const [handoffReadyToSave, setHandoffReadyToSave] = useState(false);
@@ -155,7 +162,8 @@ export default function AppPage() {
           <ProjectBar
             key={userId ?? "signed-out"}
             snapshot={f.snapshot}
-            onLoad={f.loadProject}
+            onLoad={(project) => afterSaving(() => f.loadProject(project))()}
+            onBeforeSignOut={flush}
             retentionDays={f.retentionDays}
             reopenSettled={reopenSettled}
             reopenGuard={{
@@ -187,12 +195,12 @@ export default function AppPage() {
         <AppFlow
           key={userId ?? "local"}
           ownerId={userId}
-          f={f}
+          f={{ ...f, reset: afterSaving(f.reset), loadDemo: afterSaving(f.loadDemo) }}
           onSaveProject={saveNow}
           canReceiveEmail={Boolean(userEmail)}
           previewHandoff={previewHandoff}
           handoffAccepted={handoffAccepted}
-          onAcceptHandoff={() => {
+          onAcceptHandoff={afterSaving(() => {
             if (!previewHandoff) return;
             f.reset();
             f.setUrl(previewHandoff.url);
@@ -201,7 +209,7 @@ export default function AppPage() {
               mode: "signed-in",
               source: "guest-handoff",
             });
-          }}
+          })}
           onHandoffAnalyzed={() => setHandoffReadyToSave(true)}
           onClearHandoff={clearHandoffState}
         />
