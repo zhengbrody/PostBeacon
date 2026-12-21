@@ -53,6 +53,7 @@ export function ProjectBar({
   saveError,
   saving,
   onSaveNow,
+  onBeforeSignOut,
 }: {
   snapshot: ProjectSnapshot;
   onLoad: (p: SavedProject) => void;
@@ -64,6 +65,8 @@ export function ProjectBar({
   saveError: string;
   saving: boolean;
   onSaveNow: () => Promise<boolean>;
+  /** Writes an edit still waiting to be saved; false means it failed. */
+  onBeforeSignOut: () => Promise<boolean>;
 }) {
   const { userId, userEmail, displayName, supabase, updateDisplayName } = useSupabaseUser();
   const [projects, setProjects] = useState<SavedProject[]>([]);
@@ -243,7 +246,11 @@ export function ProjectBar({
           Save now
         </Button>
         <button
-          onClick={() => supabase?.auth.signOut()}
+          onClick={() =>
+            void onBeforeSignOut().then((saved) => {
+              if (saved) void supabase?.auth.signOut();
+            })
+          }
           className="text-neutral-500 hover:text-neutral-300"
         >
           Sign out
