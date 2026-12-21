@@ -21,6 +21,8 @@ import { StrategyView } from "@/components/app/StrategyView";
 import { ResultsView } from "@/components/app/ResultsView";
 import { ProjectBar } from "@/components/app/ProjectBar";
 import { Paywall } from "@/components/app/Paywall";
+import { HistoryGuardDialog } from "@/components/app/HistoryGuardDialog";
+import { historyAtRisk, type HistoryGuardAction } from "@/lib/historyGuard";
 import { UsageBadge } from "@/components/app/UsageBadge";
 import { FeedbackCTA } from "@/components/app/FeedbackCTA";
 import { CopilotPanel, type CopilotOpenRequest } from "@/components/app/CopilotPanel";
@@ -264,8 +266,19 @@ function AppFlow({
     demo: f.demo,
     now: new Date(),
   });
+  // Replacing a plan that has published experiments is asked first, once, here:
+  // every rebuild and re-analysis entry point on this page goes through it.
+  const [historyGuard, setHistoryGuard] = useState<{
+    action: HistoryGuardAction;
+    proceed: () => void;
+  } | null>(null);
+  const historyRisk = f.demo ? null : historyAtRisk(f.workspace);
+  const guardHistory = (action: HistoryGuardAction, proceed: () => void) => {
+    if (historyRisk) setHistoryGuard({ action, proceed });
+    else proceed();
+  };
   const runAgentStep = (action: AgentAction) => {
-    if (action === "strategy") void f.buildStrategy();
+    if (action === "strategy") guardHistory("strategy", () => void f.buildStrategy());
     else if (f.demo) f.openPreparedDemo();
     else void f.generate();
   };
@@ -389,11 +402,13 @@ function AppFlow({
           setProvider={f.setProvider}
           availProviders={f.availProviders}
           loading={f.loading}
-          onAnalyze={() => {
-            void f.analyze().then((succeeded) => {
-              if (succeeded && handoffAccepted) onHandoffAnalyzed();
-            });
-          }}
+          onAnalyze={() =>
+            guardHistory("analysis", () => {
+              void f.analyze().then((succeeded) => {
+                if (succeeded && handoffAccepted) onHandoffAnalyzed();
+              });
+            })
+          }
           onDemo={f.loadDemo}
         />
       )}
@@ -451,7 +466,9 @@ function AppFlow({
                 receipt={f.analysisReceipt}
                 loading={f.loading}
                 example={f.demo}
-                onReanalyze={(sources) => void f.reanalyzeWithSources(sources)}
+                onReanalyze={(sources) =>
+                  guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
+                }
               />
             )}
             <FactLedger
@@ -469,7 +486,7 @@ function AppFlow({
             setProfile={f.setProfile}
             loading={f.loading}
             onBack={f.reset}
-            onNext={f.buildStrategy}
+            onNext={() => guardHistory("strategy", () => void f.buildStrategy())}
           />
         </div>
       )}
@@ -579,6 +596,17 @@ function AppFlow({
       )}
 
       {f.paywall && <Paywall reason={f.paywall} onClose={() => f.setPaywall(null)} />}
+      {historyGuard && historyRisk && (
+        <HistoryGuardDialog
+          action={historyGuard.action}
+          risk={historyRisk}
+          onKeep={() => setHistoryGuard(null)}
+          onProceed={() => {
+            setHistoryGuard(null);
+            historyGuard.proceed();
+          }}
+        />
+      )}
     </>
   );
 }

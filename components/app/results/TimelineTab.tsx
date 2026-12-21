@@ -13,12 +13,40 @@ export function TimelineTab({
   activeExperiment?: Experiment;
 }) {
   const events = timelineEvents(workspace);
+  const archived = workspace.archivedExperiments ?? [];
+  const archive = archived.length > 0 && (
+    <Card className="p-6">
+      <h2 className="text-lg font-semibold">Earlier plans</h2>
+      <p className="mt-1 text-xs text-neutral-400">
+        Published before this plan was rebuilt. Kept as they were recorded and included in
+        your export; they do not guide the next step.
+      </p>
+      <ul className="mt-3 space-y-2 text-sm text-neutral-200">
+        {archived.map((e) => (
+          <li key={e.id}>
+            {e.platformName}
+            {e.community ? ` · ${e.community}` : ""} · published{" "}
+            {new Date(e.publishedAt).toLocaleDateString([], {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            })}{" "}
+            · {e.outcomes.length === 1 ? "1 result" : `${e.outcomes.length} results`}{" "}
+            recorded
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
   if (events.length === 0) {
     return (
-      <Card className="p-6 text-sm text-neutral-500">
-        Nothing yet — publish your first planned post from Today and the timeline starts
-        itself.
-      </Card>
+      <section className="space-y-4">
+        <Card className="p-6 text-sm text-neutral-500">
+          Nothing yet — publish your first planned post from Today and the timeline starts
+          itself.
+        </Card>
+        {archive}
+      </section>
     );
   }
   const lifecycle = activeExperiment
@@ -68,6 +96,7 @@ export function TimelineTab({
           ))}
         </ol>
       </Card>
+      {archive}
     </section>
   );
 }
