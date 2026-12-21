@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copilotPrompt } from "@/lib/copilot";
+import { variantDirection, verdictFor } from "@/lib/today";
+import { reasonForModel } from "@/lib/successContract";
 import { contractForStrategyPrompt, SCORING_PROMPT_VERSION } from "@/lib/scoring";
 import { DEMO_PROJECT } from "@/lib/demo";
 import type {
@@ -107,6 +109,59 @@ describe("copilotPrompt — what has actually happened", () => {
     expect(copilotPrompt(request("ask", { experiments: [noted] })).user).toContain(
       "- Experiments with a recorded outcome: [exp:noted]\n"
     );
+  });
+
+  it("never sends self-reported revenue to a model", () => {
+    const paid = experiment("paid", [
+      {
+        id: "o9",
+        checkpoint: "72h",
+        recordedAt: "2026-11-23T10:00:00.000Z",
+        replies: 4,
+        revenue: 7313,
+      },
+    ]);
+    for (const action of ["ask", "rewrite", "review-feedback"] as CopilotAction[]) {
+      const { system, user } = copilotPrompt(request(action, { experiments: [paid] }));
+      expect(`${system}\n${user}`).not.toContain("7313");
+      expect(user).not.toContain("revenue=");
+    }
+    expect(copilotPrompt(request("ask", { experiments: [paid] })).user).toContain(
+      "replies=4"
+    );
+  });
+
+  it("a verdict that states money reaches no prompt, including the follow-up request", () => {
+    const moneyContract: SuccessContract = {
+      primaryGoal: "Paying customers / revenue",
+      primarySignal: "revenue",
+      minimumResult: 1,
+      evaluationWindow: "72h",
+    };
+    const outcome = {
+      id: "o10",
+      checkpoint: "72h" as const,
+      recordedAt: "2026-11-23T10:00:00.000Z",
+      revenue: 7313,
+    };
+    const verdict = verdictFor(outcome, {
+      platformName: "Hacker News",
+      angle: "a",
+      successContract: moneyContract,
+    });
+    expect(verdict.reason).toContain("7313");
+    const paid: Experiment = {
+      ...experiment("paid-rule", [{ ...outcome, verdict }]),
+      successContract: moneyContract,
+      verdict,
+    };
+    for (const action of ["ask", "rewrite"] as CopilotAction[]) {
+      const { system, user } = copilotPrompt(request(action, { experiments: [paid] }));
+      expect(`${system}\n${user}`).not.toContain("7313");
+    }
+    expect(variantDirection(paid, verdict)).not.toContain("7313");
+    // A verdict about replies is passed on unchanged.
+    expect(reasonForModel("Target missed: 0 replies")).toBe("Target missed: 0 replies");
   });
 
   it("keeps publishable text tied to the fact ledger, not to recorded outcomes", () => {

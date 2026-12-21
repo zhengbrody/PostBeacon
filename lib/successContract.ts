@@ -163,6 +163,29 @@ export function outcomeSignal(outcome: Outcome, signal: OutcomeMetric): number |
     : undefined;
 }
 
+/**
+ * Whether anything recorded shows that people saw or acted on the post, apart
+ * from the judged signal. A zero with no such sign is not evidence about the
+ * angle: nobody is known to have seen it. Revenue says nothing about reach.
+ */
+export function hasObservedReach(outcome: Outcome, judged: OutcomeMetric): boolean {
+  return OUTCOME_METRICS.some(
+    (metric) =>
+      metric !== judged && metric !== "revenue" && (outcomeSignal(outcome, metric) ?? 0) > 0
+  );
+}
+
+/**
+ * A verdict's reason as a model may read it. A reason that states money (a
+ * revenue target or a recorded amount) is replaced whole: self-reported money
+ * is the founder's business record and stays out of every prompt.
+ */
+export function reasonForModel(reason: string): string {
+  return /\$\s?\d|\brevenue\b/i.test(reason)
+    ? "The judged signal is money; the amounts are withheld."
+    : reason;
+}
+
 export function isFinalContractCheckpoint(
   checkpoint: Outcome["checkpoint"],
   window: SuccessWindow
