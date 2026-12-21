@@ -476,6 +476,8 @@ export interface WorkspaceState {
     updatedAt: string;
   };
   experiments: Experiment[];
+  /** Experiments of earlier plans in this project: read-only, never judged again (≤50). */
+  archivedExperiments?: Experiment[];
   plannedExperiments?: PlannedExperiment[];
   opportunityResearch?: OpportunityResearch;
   taskLog: TaskRecord[];
