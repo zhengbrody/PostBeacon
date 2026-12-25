@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { extractPage } from "./pageExtract";
 import { renderUrl, renderConfigured } from "./render";
 import { BlockedUrlError, PublicError } from "./errors";
 import { assertPublicHttpUrl } from "./urlPolicy";
@@ -30,29 +30,13 @@ function extract(
   rendered: boolean,
   responseTruncated = false
 ): ScrapedPage {
-  const $ = cheerio.load(html);
-  $("script, style, noscript, svg").remove();
-
-  const title =
-    $('meta[property="og:title"]').attr("content") || $("title").first().text() || "";
-  const description =
-    $('meta[name="description"]').attr("content") ||
-    $('meta[property="og:description"]').attr("content") ||
-    "";
-
-  const headings: string[] = [];
-  $("h1, h2, h3").each((_, el) => {
-    const t = $(el).text().trim().replace(/\s+/g, " ");
-    if (t && headings.length < 30) headings.push(t);
-  });
-
-  const fullText = $("body").text().replace(/\s+/g, " ").trim();
+  const { title, description, headings, fullText } = extractPage(html);
   const text = fullText.slice(0, 6000);
 
   return {
     url,
-    title: title.trim(),
-    description: description.trim(),
+    title,
+    description,
     headings,
     text,
     rendered,
