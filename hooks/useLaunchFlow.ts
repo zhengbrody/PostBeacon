@@ -74,6 +74,7 @@ export function useLaunchFlow(accountId?: string | null) {
   }
   const [provider, setProvider] = useState<Provider>("claude");
   const [availProviders, setAvailProviders] = useState<Provider[]>([]);
+  const [retentionDays, setRetentionDays] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState("");
   const [error, setError] = useState("");
@@ -100,6 +101,7 @@ export function useLaunchFlow(accountId?: string | null) {
     api
       .providers()
       .then((d) => {
+        setRetentionDays(typeof d.retentionDays === "number" ? d.retentionDays : null);
         if (d.providers?.length) {
           setAvailProviders(d.providers);
           setProvider(d.providers[0]);
@@ -740,6 +742,7 @@ export function useLaunchFlow(accountId?: string | null) {
     provider,
     setProvider,
     availProviders,
+    retentionDays,
     loading,
     loadingMsg,
     error,

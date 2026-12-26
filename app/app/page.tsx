@@ -164,6 +164,7 @@ export default function AppPage() {
             snapshot={f.snapshot}
             onLoad={(project) => afterSaving(() => f.loadProject(project))()}
             onBeforeSignOut={flush}
+            retentionDays={f.retentionDays}
             reopenSettled={reopenSettled}
             reopenGuard={{
               demo: f.demo,
