@@ -21,7 +21,7 @@ new SQL and any test post require separate approval.
 
 ## Stack
 Next.js 15 (App Router) · React 19 · Tailwind v4 · TypeScript (strict) · zod ·
-Claude/OpenAI/DeepSeek (switchable) · Supabase (optional accounts) · cheerio + Firecrawl
+Claude/OpenAI/DeepSeek (switchable) · Supabase (optional accounts) · parse5 + Firecrawl
 (scraping) · vitest + ESLint (CLI, flat config) + Prettier + GitHub Actions CI. Deploys to Vercel.
 
 ## Data flow
@@ -202,6 +202,8 @@ lib/
   billing.ts            Polar webhook verify (signature+timestamp) / event evaluation / idempotency
   fetch.ts              fetchWithTimeout — OPERATOR-configured endpoints only (never user URLs)
   scrape.ts             Landing-page fetch + extract (static → render fallback), via safeFetch
+  pageExtract.ts        parse5-only title/description/heading/text extraction (no selectors,
+                        iterative walk); replaced cheerio after GHSA-wp8c-jm64-5g84
   render.ts             Headless render seam for SPA pages (Firecrawl; SCRAPE_API_KEY)
   search.ts             Live web search seam (Tavily; SEARCH_API_KEY) for grounding
   discovery.ts          Niche-channel discovery: search→ground→URL-validate, LLM fallback
