@@ -22,7 +22,7 @@ claims a result the founder did not enter.
 
 ## Stack
 Next.js 15 (App Router) · React 19 · Tailwind v4 · TypeScript (strict) · Node 24 · zod 4 ·
-Claude/OpenAI/DeepSeek (switchable) · Supabase (optional accounts) · cheerio + Firecrawl
+Claude/OpenAI/DeepSeek (switchable) · Supabase (optional accounts) · parse5 + Firecrawl
 (scraping) · OpenAI SDK 7 · vitest 4 + ESLint + Prettier + GitHub Actions CI (dependency
 audit · typecheck · lint · format · offline tests · build). Deploys to Vercel.
 
@@ -211,6 +211,8 @@ lib/
   billing.ts            Polar webhook verify (signature+timestamp) / event evaluation / idempotency
   fetch.ts              fetchWithTimeout — OPERATOR-configured endpoints only (never user URLs)
   scrape.ts             Landing-page fetch + extract (static → render fallback), via safeFetch
+  pageExtract.ts        parse5-only title/description/heading/text extraction (no selectors,
+                        iterative walk); replaced cheerio after GHSA-wp8c-jm64-5g84
   render.ts             Headless render seam for SPA pages (Firecrawl; SCRAPE_API_KEY)
   search.ts             Live web search seam (Tavily; SEARCH_API_KEY) for grounding
   discovery.ts          Niche-channel discovery: search→ground→URL-validate, LLM fallback
