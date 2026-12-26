@@ -26,68 +26,93 @@ function childrenOf(node: Node): Node[] {
   return "content" in node ? [...node.content.childNodes, ...own] : own;
 }
 
-/**
- * Elements under `root` in document order, without the skipped subtrees.
- * Iterative, so a deeply nested page cannot exhaust the call stack.
- */
-function* walk(root: Node): Generator<Node> {
-  const stack: Node[] = [root];
-  while (stack.length) {
-    const node = stack.pop() as Node;
-    if (isElement(node) && SKIPPED.has(node.tagName)) continue;
-    yield node;
-    const children = childrenOf(node);
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-  }
-}
-
-function textOf(root: Node): string {
-  let out = "";
-  for (const node of walk(root))
-    if (node.nodeName === "#text" && "value" in node) out += node.value;
-  return out;
+interface Span {
+  start: number;
+  end: number;
 }
 
 function attr(element: Element, name: string): string | undefined {
   return element.attrs.find((a) => a.name === name)?.value;
 }
 
-/** Pull the signal a model needs out of a page's HTML: one pass, no selectors. */
+/**
+ * Pull the signal a model needs out of a page's HTML. One iterative pass and
+ * no selectors: every node is visited once and every heading is a span of the
+ * same text buffer, so neither depth nor nested headings can make it slow.
+ */
 export function extractPage(html: string): PageExtract {
-  const document = parse(html);
+  const chunks: string[] = [];
+  let length = 0; // characters of text seen so far
+  let ink = 0; // text nodes seen so far that hold more than whitespace
   const meta = new Map<string, string | undefined>();
-  const headings: string[] = [];
-  let title: string | undefined;
-  let body: Element | undefined;
+  const headings: (Span & { order: number })[] = [];
+  let entered = 0;
+  let title: Span | undefined;
+  let titleSeen = false;
+  let body: Span | undefined;
+  let bodySeen = false;
 
-  for (const node of walk(document)) {
-    if (!isElement(node)) continue;
-    const tag = node.tagName;
-    if (tag === "meta") {
-      // The first element carrying each key decides, as a selector would.
-      for (const key of [
-        `property:${attr(node, "property")}`,
-        `name:${attr(node, "name")}`,
-      ])
-        if (!meta.has(key)) meta.set(key, attr(node, "content"));
-    } else if (tag === "title") {
-      title ??= textOf(node);
-    } else if (tag === "body") {
-      body ??= node;
-    } else if (HEADINGS.has(tag) && headings.length < MAX_HEADINGS) {
-      const text = textOf(node).trim().replace(/\s+/g, " ");
-      if (text) headings.push(text);
+  // A frame with `close` runs after the node's whole subtree has been read.
+  const stack: { node: Node; close?: () => void }[] = [{ node: parse(html) }];
+  while (stack.length) {
+    const { node, close } = stack.pop()!;
+    if (close) {
+      close();
+      continue;
     }
+    if (node.nodeName === "#text" && "value" in node) {
+      chunks.push(node.value);
+      length += node.value.length;
+      if (/\S/.test(node.value)) ink++;
+      continue;
+    }
+    if (isElement(node)) {
+      const tag = node.tagName;
+      if (SKIPPED.has(tag)) continue;
+      const start = length;
+      if (tag === "meta") {
+        // The first element carrying each key decides, as a selector would.
+        for (const key of [
+          `property:${attr(node, "property")}`,
+          `name:${attr(node, "name")}`,
+        ])
+          if (!meta.has(key)) meta.set(key, attr(node, "content"));
+      } else if (tag === "title" && !titleSeen) {
+        titleSeen = true;
+        stack.push({ node, close: () => (title = { start, end: length }) });
+      } else if (tag === "body" && !bodySeen) {
+        bodySeen = true;
+        stack.push({ node, close: () => (body = { start, end: length }) });
+      } else if (HEADINGS.has(tag)) {
+        const order = entered++;
+        const inkBefore = ink;
+        stack.push({
+          node,
+          // A heading with nothing but whitespace is never kept, so never cut.
+          close: () => {
+            if (ink > inkBefore) headings.push({ start, end: length, order });
+          },
+        });
+      }
+    }
+    const children = childrenOf(node);
+    for (let i = children.length - 1; i >= 0; i--) stack.push({ node: children[i] });
   }
 
+  const text = chunks.join("");
+  const cut = (span: Span | undefined) => (span ? text.slice(span.start, span.end) : "");
   return {
-    title: (meta.get("property:og:title") || title || "").trim(),
+    title: (meta.get("property:og:title") || cut(title) || "").trim(),
     description: (
       meta.get("name:description") ||
       meta.get("property:og:description") ||
       ""
     ).trim(),
-    headings,
-    fullText: body ? textOf(body).replace(/\s+/g, " ").trim() : "",
+    // Nested headings close inside out; a reader meets them in opening order.
+    headings: headings
+      .sort((a, b) => a.order - b.order)
+      .slice(0, MAX_HEADINGS)
+      .map((span) => cut(span).trim().replace(/\s+/g, " ")),
+    fullText: cut(body).replace(/\s+/g, " ").trim(),
   };
 }

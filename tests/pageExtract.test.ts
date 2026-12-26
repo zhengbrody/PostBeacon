@@ -90,4 +90,21 @@ describe("page extraction", () => {
     const deep = "<div>".repeat(3000) + "deep<h1>found</h1>" + "</div>".repeat(3000);
     expect(extractPage(deep)).toMatchObject({ headings: ["found"], fullText: "deepfound" });
   });
+
+  it("reads nested headings in opening order and in linear time", () => {
+    expect(extractPage("<h1><div>a<h2>b</h2><h3> </h3></div>c</h1>").headings).toEqual([
+      "ab c",
+      "b",
+    ]);
+    // 20,000 nested whitespace-only headings took about six seconds when each
+    // heading re-read its own subtree.
+    const started = performance.now();
+    const page = extractPage("<h1><div>".repeat(20000) + " ");
+    expect(page.headings).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2000);
+    // With text, the thirty outermost headings each carry it.
+    expect(extractPage("<h1><div>".repeat(5000) + "x").headings).toEqual(
+      Array(30).fill("x")
+    );
+  });
 });
