@@ -195,6 +195,10 @@ lib/
   experimentIdentity.ts M24.1 draft/execution/checkpoint task identity helpers
   trackedUrl.ts         M24.1 absolute HTTP(S)-only live-post navigation/persistence seam
   projectIdentity.ts    Same-name saved-project labels (product + hostname + updated date)
+                        and the M28.0 retention notice / days-left rule
+  historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
+                        the archive (newest 50) that keeps published experiments
+  toolStatus.ts         M28.0 one-line status for Today's "More tools" rows
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
@@ -228,7 +232,8 @@ hooks/
                         invariants (no result without its strategy, selection ⊆ channels,
                         posted marks ⊆ existing posts, step never deeper than the data)
   useLaunchFlow.ts      Thin hook over the reducer: async API actions + ephemeral UI state
-  useAutosave.ts        Debounced persist: localStorage (anon) / Supabase upsert (signed-in)
+  useAutosave.ts        Debounced persist: localStorage (anon) / Supabase upsert (signed-in);
+                        flush() saves a waiting edit before leaving (M28.0)
   useGrowthAgent.ts     Account/project-scoped remote job reads/commands, bounded polling,
                         explicit review into the reducer; no localStorage job ledger
   useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
@@ -253,14 +258,16 @@ components/
                         preview + explicit login handoff), DemoGuide,
                         AgentPlanCard (M27: the whole agent plan, its next step and
                         its stopping points), WeeklyTaskCard (M27.1),
-                        OutreachCard (M27.2 — Diagnose and Today), Paywall,
+                        OutreachCard (M27.2 — Diagnose and Today),
+                        HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
                         UsageBadge, FeedbackCTA
   app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench,
                         DraftDecisionSupport, ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
-                        BufferPublishingCard (default-OFF approved scheduling)
+                        BufferPublishingCard (default-OFF approved scheduling),
+                        ToolDisclosure (M28.0 status row that opens a tool card)
                         — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
@@ -319,6 +326,8 @@ docs/M27.3-draft-quality.md  Promise/result/voice guards, the independent review
                         findings and fixes, real-request evidence, what stays open
 docs/M27.4-first-run-fixes.md  Fixes from the first signed-in production pass: goal
                         labels, reload-reopen, open-is-not-save, spinner, review record
+docs/M28.0-protect-and-focus.md  History archive, honest zero read, save before
+                        leaving, Today order, retention notice, the parse5 extractor
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
                         only the owner can turn on, what is NOT verified on production
 docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
@@ -335,8 +344,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 106 files /
-                        1526 offline tests as of 2026-12-14; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 111 files /
+                        1561 offline tests as of 2026-12-25; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -424,6 +433,25 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-25**: **M28.0 — protect what the founder recorded; Today leads with one
+  move.** Five product PRs (#18–#22), each reviewed by an independent agent and merged
+  one at a time, plus two dependency PRs. (1) Re-analysing or rebuilding the strategy
+  asks first and archives published experiments (`workspace.archivedExperiments`, newest
+  50, shown under "Earlier plans" and in the export, never sent to Copilot) instead of
+  deleting them (`lib/historyGuard.ts`). (2) Zero response with unknown reach reads "not
+  enough to judge" and is not a losing angle; founder-typed revenue and money-naming
+  verdict reasons stay out of Copilot prompts (`reasonForModel`). (3) Opening another
+  project, starting a new one or signing out waits for the pending save
+  (`useAutosave.flush`), and a failed save is retried. (4) Today opens with the next
+  move; the weekly task, contacts, trial kit and agent task are status rows under "More
+  tools" (`lib/toolStatus.ts`). (5) The project bar states the retention rule when one is
+  configured. Dependencies: vite 8.4.4 (#23), and cheerio replaced by a parse5 8.1.1
+  extractor (`lib/pageExtract.ts`, #24) because no fixed cheerio exists — 450,000
+  generated pages matched the old output on the same parser. 1561 offline tests (was
+  1526), every gate green, no SQL or env change, no model request. NOT verified: any of
+  it signed in on production, any real page through the new extractor. Known parser
+  difference: an unclosed element inside an SVG title empties the extract (about 0.1% of
+  fuzzed pages). See `docs/M28.0-protect-and-focus.md`.
 - **2026-12-08**: **M27.4 — first-run fixes: what the production pass found, fixed.**
   Three build agents in separate worktrees, an independent review agent with executed
   probes on the real page, two fix agents, a second review (SHIP). (1) A navigation button
@@ -1135,6 +1163,8 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
+- Verify M28.0 signed in on production (history dialog and archive, save before
+  leaving, Today, retention line), and run real pages through the new extractor.
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
   through to verified, a contact recorded as sent. Contact drafts: measure the second
   2026-12-14 follow-up (link restored in code, tacked-on result hinted); the count can
