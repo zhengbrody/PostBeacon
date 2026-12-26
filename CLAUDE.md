@@ -1163,8 +1163,10 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 
 ## Roadmap
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
-- Verify M28.0 signed in on production (history dialog and archive, save before
-  leaving, Today, retention line), and run real pages through the new extractor.
+- M28.0 was checked signed in on production on 2026-12-26 (retention line, save before
+  leaving, Today order, history dialog and archive). Still open there: the final-window
+  "not enough to judge" read, real pages through the new extractor, mobile width, and
+  a save that stalls with no timeout or feedback.
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
   through to verified, a contact recorded as sent. Contact drafts (measured 2026-12-14):
   the count can still be the chosen fact, an opening can add feelings the person did not
