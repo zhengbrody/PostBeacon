@@ -84,9 +84,11 @@ the contact draft still gets wrong is in `M27.4-first-run-fixes.md`.
 - The agent run (Rank my channels / Run through to drafts), confirming a weekly task
   through to verified, and recording a contact message as sent.
 - Two-account isolation, export and deletion on a dedicated test account.
-- Everything in M28.0 (2026-12-25): the history dialog and archive, save before leaving,
-  the new Today order and the retention line were checked on a local build only, and no
-  real page has gone through the parse5 extractor. See `M28.0-protect-and-focus.md`.
+- M28.0, after the signed-in pass of 2026-12-26 (retention line, save before leaving,
+  Today order, history dialog and archive all confirmed): the final-window "not enough
+  to judge" read, the re-analysis path of the history dialog, the export of archived
+  experiments, and any real page through the parse5 extractor. See
+  `M28.0-protect-and-focus.md`.
 
 The fixes for the five findings above are in `M27.4-first-run-fixes.md`, with what that
 milestone itself leaves unmeasured.
