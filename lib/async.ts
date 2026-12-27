@@ -40,8 +40,11 @@ export function withTimeout<T>(
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
-      onTimeout?.();
-      reject(new TimeoutError());
+      try {
+        onTimeout?.();
+      } finally {
+        reject(new TimeoutError());
+      }
     }, ms);
     Promise.resolve(work).then(
       (value) => {

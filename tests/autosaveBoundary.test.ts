@@ -335,6 +335,10 @@ describe("real autosave Hook under delayed requests", () => {
       expect(saved).toBe(true);
       expect(hook.current.saveError).toBe("");
       expect(hook.current.saving).toBe(false);
+      // The abandoned mirror is told to stop, so it cannot write over the
+      // rows of a later save's mirror.
+      const stillCurrent = storage.mirror.mock.calls[0][4] as () => boolean;
+      expect(stillCurrent()).toBe(false);
     } finally {
       await hook.unmount();
       vi.useRealTimers();

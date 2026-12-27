@@ -164,8 +164,8 @@ export function useAutosave(
               setSaveError("Your session changed. Sign in again before saving.");
               return false;
             }
-            // Aborted on timeout, so a stalled request cannot land after a
-            // newer save and put older content back.
+            // Aborted on timeout so a request that never left cannot land after
+            // a newer save. One the server already received may still commit.
             const request = new AbortController();
             const { error } = await withTimeout(
               supabase
@@ -212,7 +212,9 @@ export function useAutosave(
             // feature-detected; meta.workspace above remains the hydration
             // source — see docs/M15-workspace.md §11).
             // The project row is saved; a mirror that stalls is not worth
-            // holding the founder for.
+            // holding the founder for. Once abandoned it stops writing, so it
+            // cannot overwrite the rows of a newer save's mirror.
+            let mirrorAbandoned = false;
             await withTimeout(
               syncWorkspaceTables(
                 supabase,
@@ -223,11 +225,12 @@ export function useAutosave(
                   profile: snap.profile,
                   launchDate,
                 },
-                ticket.current
+                () => !mirrorAbandoned && ticket.current()
               ),
               SAVE_STEP_TIMEOUT_MS
             ).catch((error: unknown) => {
               if (!(error instanceof TimeoutError)) throw error;
+              mirrorAbandoned = true;
             });
           } else {
             const saved = saveDraft({

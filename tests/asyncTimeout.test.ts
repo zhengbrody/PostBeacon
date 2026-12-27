@@ -24,4 +24,12 @@ describe("withTimeout", () => {
     expect(await caught).toBeInstanceOf(TimeoutError);
     expect(onTimeout).toHaveBeenCalledTimes(1);
   });
+  it("still rejects when the abort hook itself throws", async () => {
+    const result = withTimeout(new Promise(() => {}), 10, () => {
+      throw new Error("abort failed");
+    });
+    const caught = result.catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10).catch(() => {});
+    expect(await caught).toBeInstanceOf(TimeoutError);
+  });
 });
