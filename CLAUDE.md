@@ -202,7 +202,8 @@ lib/
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
-  async.ts              mapLimit — bounded-concurrency runner (route + evals share it, M14)
+  async.ts              mapLimit — bounded-concurrency runner (route + evals share it, M14);
+                        withTimeout — give up work that stalls (project saves)
   asyncScope.ts         Ephemeral stale-request/abort boundary and owner/project keyed
                         ordered client writes; not a persistent Agent job system
   errors.ts             PublicError/BlockedUrlError + ApiErrorBody/ApiErrorCode — THE error
@@ -221,7 +222,8 @@ lib/
   search.ts             Live web search seam (Tavily; SEARCH_API_KEY) for grounding
   discovery.ts          Niche-channel discovery: search→ground→URL-validate, LLM fallback
   api.ts                Browser→server typed client (used by the hook)
-  projectSaveError.ts   Bounded Supabase/PostgREST project-save error copy
+  projectSaveError.ts   Bounded Supabase/PostgREST project-save error copy, the save
+                        step timeout and the one-line save status label
   storage.ts            Versioned localStorage draft (DRAFT_SCHEMA_VERSION + migrateDraft;
                         v12 adds explicit product-led mode, fact IDs and reviewed-context snapshots;
                         projects.meta carries the authoritative workspace)
@@ -233,7 +235,8 @@ hooks/
                         posted marks ⊆ existing posts, step never deeper than the data)
   useLaunchFlow.ts      Thin hook over the reducer: async API actions + ephemeral UI state
   useAutosave.ts        Debounced persist: localStorage (anon) / Supabase upsert (signed-in);
-                        flush() saves a waiting edit before leaving (M28.0)
+                        flush() saves a waiting edit before leaving (M28.0); a save step
+                        that stalls is given up after 20 s
   useGrowthAgent.ts     Account/project-scoped remote job reads/commands, bounded polling,
                         explicit review into the reducer; no localStorage job ledger
   useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
@@ -344,8 +347,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 111 files /
-                        1561 offline tests as of 2026-12-25; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 112 files /
+                        1569 offline tests as of 2026-12-26; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -433,6 +436,17 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-26**: **M28.0 checked signed in on production; a stalled save is given
+  up.** One pass on postbeacon.app with four approved real gpt-4o requests confirmed the
+  retention line, save before leaving, the Today order, the history dialog and the
+  archive ("Earlier plans" survives a reload); nothing was posted anywhere. The pass saw
+  one save sit on "Saving…" with no feedback, so PR #27 gives up each save step after
+  20 seconds (`withTimeout` in `lib/async.ts`), aborts the upsert, keeps the edit unsaved
+  for a retry, and shows "Saving before you leave…" while a switch waits. Independent
+  review, two findings fixed before merge. 1569 offline tests (was 1561). Still not
+  verified on production: the final-window "not enough to judge" read, the timeout
+  messages, real pages through the parse5 extractor, mobile width. See
+  `docs/M28.0-protect-and-focus.md`.
 - **2026-12-25**: **M28.0 — protect what the founder recorded; Today leads with one
   move.** Five product PRs (#18–#22), each reviewed by an independent agent and merged
   one at a time, plus two dependency PRs. (1) Re-analysing or rebuilding the strategy
@@ -1166,7 +1180,7 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 - M28.0 was checked signed in on production on 2026-12-26 (retention line, save before
   leaving, Today order, history dialog and archive). Still open there: the final-window
   "not enough to judge" read, real pages through the new extractor, mobile width, and
-  a save that stalls with no timeout or feedback.
+  the save-timeout messages added afterwards (#27).
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
   through to verified, a contact recorded as sent. Contact drafts (measured 2026-12-14):
   the count can still be the chosen fact, an opening can add feelings the person did not
