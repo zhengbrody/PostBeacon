@@ -20,3 +20,38 @@ export async function mapLimit<T, R>(
   await Promise.all(workers);
   return out;
 }
+
+/** Thrown by withTimeout when the work did not settle in time. */
+export class TimeoutError extends Error {
+  constructor() {
+    super("Timed out.");
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * Settle with `work`, or reject with TimeoutError after `ms`. The work itself
+ * is not stopped: pass `onTimeout` to abort it (a request's AbortController).
+ */
+export function withTimeout<T>(
+  work: PromiseLike<T>,
+  ms: number,
+  onTimeout?: () => void
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new TimeoutError());
+    }, ms);
+    Promise.resolve(work).then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}

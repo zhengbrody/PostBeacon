@@ -9,6 +9,7 @@ import { clearOpenProject, decideReopen, readOpenProject } from "@/lib/openProje
 import { supabaseConfigured } from "@/lib/supabase/client";
 import { projectIdentity, retentionDaysLeft, retentionNotice } from "@/lib/projectIdentity";
 import { createAsyncScope } from "@/lib/asyncScope";
+import { saveStatusLabel } from "@/lib/projectSaveError";
 import { Button } from "@/components/ui/Button";
 import { AccountName, SignIn, useSupabaseUser } from "./SignIn";
 import type {
@@ -52,6 +53,7 @@ export function ProjectBar({
   lastSaved,
   saveError,
   saving,
+  leaving,
   onSaveNow,
   onBeforeSignOut,
   retentionDays,
@@ -65,6 +67,8 @@ export function ProjectBar({
   lastSaved: string;
   saveError: string;
   saving: boolean;
+  /** A save is being waited on before switching project or signing out. */
+  leaving: boolean;
   onSaveNow: () => Promise<boolean>;
   /** Writes an edit still waiting to be saved; false means it failed. */
   onBeforeSignOut: () => Promise<boolean>;
@@ -240,8 +244,8 @@ export function ProjectBar({
     <div className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-2 text-xs">
         <AccountName email={userEmail} name={displayName} onSave={updateDisplayName} />
-        <span className="text-neutral-500">
-          {saving ? "Saving…" : lastSaved ? `Saved ✓ ${lastSaved}` : ""}
+        <span className="text-neutral-500" role="status">
+          {saveStatusLabel({ saving, leaving, lastSaved })}
         </span>
         <Button
           size="sm"

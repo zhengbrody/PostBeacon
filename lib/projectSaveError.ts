@@ -18,3 +18,19 @@ export function projectSaveErrorMessage(error: DatabaseErrorLike): string {
   }
   return `Project save failed${code ? ` (${code})` : ""}. Try Save now again.`;
 }
+
+/** How long one step of a project save may take before it is given up. */
+export const SAVE_STEP_TIMEOUT_MS = 20_000;
+
+export const SAVE_TIMEOUT_MESSAGE =
+  "Saving took too long and was stopped. Check your connection and try Save now again.";
+
+/** The one-line save status beside the account name. */
+export function saveStatusLabel(state: {
+  saving: boolean;
+  leaving: boolean;
+  lastSaved: string;
+}): string {
+  if (state.saving) return state.leaving ? "Saving before you leave…" : "Saving…";
+  return state.lastSaved ? `Saved ✓ ${state.lastSaved}` : "";
+}
