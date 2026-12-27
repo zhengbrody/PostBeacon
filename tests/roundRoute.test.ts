@@ -103,9 +103,21 @@ describe("round route: spend, identity and privacy boundary", () => {
     expect(system).toContain("using ONLY verifiedFacts");
     expect(system).toContain("never report results, users, customers, numbers");
     expect(system).toContain("never say who used it or how it went");
-    expect(system).toContain("publicPost MUST be the empty string");
     expect(system).toContain('"brand" never uses "I", "me" or "my"');
     expect(system).not.toMatch(/for example|e\.g\./i);
+  });
+
+  it("tells the model about 'not public yet' only when the change is not public", async () => {
+    // The first real request repeated the sentence for a public change.
+    await POST(request(body()));
+    const open: string = seams.llm.mock.calls[0][0].system;
+    expect(open).toContain("Never say or imply that it is not public");
+    expect(open).not.toContain("publicPost MUST be the empty string");
+    await POST(request(body({ round: { ...round, availability: "self-checked" } })));
+    const early: string = seams.llm.mock.calls[1][0].system;
+    expect(early).toContain("publicPost MUST be the empty string");
+    expect(early).toContain("say plainly that it is not public yet");
+    expect(early).not.toContain("People can reach this change now");
   });
 
   it("keeps no public post and no link for a change that is not public", async () => {
