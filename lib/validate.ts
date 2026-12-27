@@ -201,6 +201,23 @@ export const outreachBodySchema = z.object({
   bannedClaims: z.array(s(200)).max(20).default([]),
 });
 
+/** M28.1 — one request writes one invitation from the founder's five answers.
+ *  The body names no third party: people stay in the contact list. */
+export const roundBodySchema = z.object({
+  provider: z.literal("openai"),
+  profile: profileSchema,
+  facts: z.array(factSchema).max(60),
+  productUrl: s(2048).optional(),
+  round: z.object({
+    change: s(400).min(8),
+    availability: z.enum(["code-complete", "self-checked", "public", "customer-used"]),
+    audience: s(160).min(3),
+    tryAction: s(160).min(3),
+    question: s(200).min(3),
+  }),
+  bannedClaims: z.array(s(200)).max(20).default([]),
+});
+
 /** Output provenance stamp (M13). */
 const generationMetaSchema = z.object({
   provider: providerSchema,
