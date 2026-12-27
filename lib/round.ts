@@ -496,3 +496,42 @@ export function applyRoundCommand(
       return replace({ status: "archived", archivedAt: command.at });
   }
 }
+
+/* ------------------------------ derived views ------------------------------ */
+
+/** Verified weekly tasks a new round may announce, newest first. */
+export function announceableTasks(
+  workspace: Pick<WorkspaceState, "weeklyTask" | "weeklyTaskHistory">
+): { id: string; title: string }[] {
+  const current = workspace.weeklyTask;
+  const tasks =
+    current?.status === "verified" && current.proposal?.title
+      ? [{ id: current.id, title: current.proposal.title }]
+      : [];
+  for (const record of [...(workspace.weeklyTaskHistory ?? [])].reverse())
+    if (record.outcome === "verified" && !tasks.some((task) => task.id === record.id))
+      tasks.push({ id: record.id, title: record.title });
+  return tasks.slice(0, 5);
+}
+
+/** Where the public handoff stands, in the founder's own reported steps. */
+export function roundHandoffLabel(round: Round): string {
+  if (round.handoff?.postedAt) return "You recorded it as posted";
+  if (round.handoff?.openedAt) return "Platform opened, not recorded as posted";
+  if (round.handoff?.copiedAt) return "Copied, not recorded as posted";
+  return "Not copied yet";
+}
+
+/** Fictional wording for the example project. Written by code; no model is called. */
+export function exampleRoundInvitation(
+  round: RoundInputs
+): Pick<RoundInvitation, "publicPost" | "directMessage" | "followUp"> {
+  const question = /\?$/.test(round.question) ? round.question : `${round.question}?`;
+  return {
+    ...(roundIsPublic(round.availability)
+      ? { publicPost: `Fictional example. ${round.change} ${question}` }
+      : {}),
+    directMessage: `Fictional example. ${round.change} If you have a minute: ${round.tryAction}. ${question}`,
+    followUp: "Fictional example. No rush on this. It is there if you want a look.",
+  };
+}

@@ -1,5 +1,6 @@
 import { outreachSummary } from "./outreach";
-import type { OpportunityResearch, OutreachContact, WeeklyTask } from "./types";
+import { activeRound, roundHandoffLabel } from "./round";
+import type { OpportunityResearch, OutreachContact, Round, WeeklyTask } from "./types";
 
 /**
  * One line a founder reads on a collapsed tool row. `attention` means the tool
@@ -32,6 +33,17 @@ export function weeklyTaskStatus(task: WeeklyTask | undefined): ToolStatus {
     default:
       return idle("Not started");
   }
+}
+
+export function roundStatus(rounds: Round[] | undefined): ToolStatus {
+  const round = activeRound(rounds);
+  if (!round) return idle(rounds?.length ? "No open invitation" : "Not started");
+  if (round.status === "draft")
+    return waiting(
+      round.invitation ? "Waiting for your review" : "Wording not written yet"
+    );
+  if (!round.invitation?.publicPost) return idle("Confirmed, one-to-one only");
+  return { text: roundHandoffLabel(round), attention: !round.handoff?.postedAt };
 }
 
 export function outreachStatus(contacts: OutreachContact[] | undefined): ToolStatus {

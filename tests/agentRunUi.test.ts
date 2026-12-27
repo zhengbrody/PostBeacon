@@ -1,4 +1,4 @@
-import { idleOutreach, idleWeeklyTask } from "./helpers/weeklyTask";
+import { idleOutreach, idleRound, idleWeeklyTask } from "./helpers/weeklyTask";
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -65,6 +65,7 @@ describe("visible Agent entry and honest receipts", () => {
       onQueueOpportunity: vi.fn(),
       weeklyTask: idleWeeklyTask(),
       outreach: idleOutreach(),
+      round: idleRound(),
       growthAgent: controls(),
       onReviewAgent: vi.fn(),
       projectId: "project",

@@ -2,6 +2,7 @@
 
 import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
 import { OutreachCard } from "@/components/app/results/OutreachCard";
+import { RoundCard } from "@/components/app/results/RoundCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLaunchFlow, type Step } from "@/hooks/useLaunchFlow";
@@ -468,6 +469,7 @@ function AppFlow({
             productUrl={f.url}
             demo={f.demo}
           />
+          <RoundCard controller={f.round} />
           {f.successContract && <OutreachCard controller={f.outreach} />}
           <EvidenceReview facts={f.facts}>
             {f.analysisReceipt && (
@@ -553,6 +555,7 @@ function AppFlow({
           growthAgent={f.growthAgent}
           weeklyTask={f.weeklyTask}
           outreach={f.outreach}
+          round={f.round}
           onReviewAgent={f.reviewAgentResearch}
           projectId={f.projectId}
           onCompleteSetup={() => f.setStep("profile")}

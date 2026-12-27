@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { idleOutreach, idleWeeklyTask } from "./helpers/weeklyTask";
+import { idleOutreach, idleRound, idleWeeklyTask } from "./helpers/weeklyTask";
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -497,6 +497,7 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
       onQueueOpportunity: vi.fn(),
       weeklyTask: idleWeeklyTask(),
       outreach: idleOutreach(),
+      round: idleRound(),
       growthAgent: {
         runs: [],
         enabled: false,

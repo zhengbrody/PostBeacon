@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { api } from "@/lib/api";
 import { useWeeklyTask } from "./useWeeklyTask";
 import { useOutreach } from "./useOutreach";
+import { useRound } from "./useRound";
 import { useGrowthAgent } from "./useGrowthAgent";
 import { createAsyncScope, StaleRequestError } from "@/lib/asyncScope";
 import { clearDraft, loadDraft } from "@/lib/storage";
@@ -91,6 +92,7 @@ export function useLaunchFlow(accountId?: string | null) {
     accountId,
     availProviders.includes("openai")
   );
+  const round = useRound(state, dispatch, accountId, availProviders.includes("openai"));
   const [generations, setGenerations] = useState(0); // bumps once per successful generate (usage refetch trigger)
   const [pendingDraft, setPendingDraft] = useState<LoadedProject | null>(null); // saved draft offered for resume on mount
   // Bumps in the same render a saved project or draft is loaded, so autosave
@@ -818,6 +820,7 @@ export function useLaunchFlow(accountId?: string | null) {
     growthAgent,
     weeklyTask,
     outreach,
+    round,
     reviewAgentResearch,
     clearOpportunityResearch: () => dispatch({ type: "OPPORTUNITY_RESEARCH_CLEARED" }),
     queueOpportunity: (
