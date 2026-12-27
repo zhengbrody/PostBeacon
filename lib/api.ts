@@ -141,6 +141,8 @@ export function boundedCopilotRequest(body: CopilotRequest): CopilotRequest {
           weeklyTaskHistory: undefined,
           // People the founder contacts are never model context for Copilot.
           outreach: undefined,
+          // An invitation is sent only by its own explicit drafting request.
+          rounds: undefined,
         }
       : undefined,
   };

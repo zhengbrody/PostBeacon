@@ -1,4 +1,5 @@
 import { normalizeOutreach } from "./outreach";
+import { normalizeRounds } from "./round";
 import { normalizeWeeklyTask, normalizeWeeklyTaskHistory } from "./weeklyTask";
 import type {
   Experiment,
@@ -162,6 +163,9 @@ export function migrateWorkspaceHistory(workspace: WorkspaceState): WorkspaceSta
       : {}),
     ...(workspace.outreach !== undefined
       ? { outreach: normalizeOutreach(workspace.outreach) }
+      : {}),
+    ...(workspace.rounds !== undefined
+      ? { rounds: normalizeRounds(workspace.rounds) }
       : {}),
     ...(workspace.plannedExperiments
       ? { plannedExperiments: normalizePlannedExperiments(workspace.plannedExperiments) }

@@ -5,6 +5,7 @@ import {
   type WeeklyTaskContext,
 } from "@/lib/weeklyTask";
 import { applyOutreachCommand, type OutreachCommand } from "@/lib/outreach";
+import { applyRoundCommand, type RoundCommand, type RoundContext } from "@/lib/round";
 import { PLATFORMS } from "@/lib/platforms";
 import {
   answerFact,
@@ -223,6 +224,7 @@ export type FlowAction =
   | { type: "OPPORTUNITY_RESEARCH_CLEARED" }
   | { type: "WEEKLY_TASK_COMMAND"; projectId: string; command: WeeklyTaskCommand }
   | { type: "OUTREACH_COMMAND"; projectId: string; command: OutreachCommand }
+  | { type: "ROUND_COMMAND"; projectId: string; command: RoundCommand }
   | {
       type: "OPPORTUNITY_QUEUED";
       researchId: string;
@@ -353,6 +355,15 @@ export function weeklyTaskContext(s: FlowState): WeeklyTaskContext {
         )
       : "",
     demo: s.demo,
+  };
+}
+
+/** The product version a round command is judged against. */
+export function roundContext(s: FlowState): RoundContext {
+  return {
+    facts: s.facts,
+    profile: s.profile,
+    contextKey: weeklyTaskContext(s).contextKey,
   };
 }
 
@@ -1031,6 +1042,11 @@ function transition(s: FlowState, a: FlowAction): FlowState {
         facts: s.facts,
         profile: s.profile,
       });
+      return applied.ok ? { ...s, workspace: { ...s.workspace, ...applied.next } } : s;
+    }
+    case "ROUND_COMMAND": {
+      if (a.projectId !== s.projectId) return s;
+      const applied = applyRoundCommand(s.workspace, a.command, roundContext(s));
       return applied.ok ? { ...s, workspace: { ...s.workspace, ...applied.next } } : s;
     }
     case "OPPORTUNITY_QUEUED": {
