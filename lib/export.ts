@@ -1,3 +1,4 @@
+import { ROUND_AVAILABILITY_LABEL, ROUND_STATUS_LABEL } from "./round";
 import type {
   Experiment,
   Fact,
@@ -107,6 +108,20 @@ export function toMarkdown(snap: ExportSnapshot): string {
       "Archived experiments (earlier plans)",
       workspace.archivedExperiments
     );
+  }
+  if (workspace?.rounds?.length) {
+    out.push("## Invitations", "");
+    for (const round of workspace.rounds) {
+      const posted = round.handoff?.postedAt;
+      out.push(
+        `- **${round.change}** (${ROUND_STATUS_LABEL[round.status]}; ${ROUND_AVAILABILITY_LABEL[round.availability]})`,
+        `  - For: ${round.audience}. To try: ${round.tryAction}. Question: ${round.question}`,
+        `  - Public post: ${posted ? `you recorded it as posted ${posted}${round.handoff?.postUrl ? ` (${round.handoff.postUrl})` : ""}` : "not recorded as posted"}`
+      );
+      if (round.origin)
+        out.push(`  - Announces your verified task: ${round.origin.taskTitle}`);
+    }
+    out.push("");
   }
   if (workspace?.plannedExperiments?.length) {
     out.push("## Planned experiment queue", "");

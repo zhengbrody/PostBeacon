@@ -485,6 +485,61 @@ export interface WorkspaceState {
   weeklyTask?: WeeklyTask; // M27.1 — the one current weekly task
   weeklyTaskHistory?: WeeklyTaskRecord[]; // finished tasks (≤20)
   outreach?: OutreachContact[]; // people the founder decided to contact (≤20)
+  rounds?: Round[]; // M28.1 — one update, one invitation (≤10, at most one not archived)
+}
+
+/* ---------- M28.1 round: one update becomes one invitation ---------- */
+
+/** How far the change really is. Only a public change may be offered to try. */
+export type RoundAvailability =
+  "code-complete" | "self-checked" | "public" | "customer-used";
+
+/** draft → confirmed → archived. Code owns every transition. */
+export type RoundStatus = "draft" | "confirmed" | "archived";
+
+export interface RoundInvitation {
+  /** One public post. Present only when the change is public. */
+  publicPost?: string;
+  /** A message for someone the founder already knows. */
+  directMessage: string;
+  /** What to send after someone tried it. */
+  followUp?: string;
+  source: "agent" | "founder";
+  factIds: string[]; // verified ledger facts the agent used; resolved by code
+}
+
+/**
+ * One shipped change, one group of people, one thing to try and one question.
+ * PostBeacon posts and sends nothing: every time below is the founder's report.
+ * A round names no third party; the people it is sent to stay in `outreach`.
+ */
+export interface Round {
+  id: string;
+  /** Bumps on every accepted change; a command carrying an older value is refused. */
+  revision: number;
+  status: RoundStatus;
+  change: string; // what shipped, in the founder's words
+  availability: RoundAvailability;
+  audience: string; // who should try it
+  tryAction: string; // the one thing they can do
+  question: string; // the one thing the founder wants to hear back
+  invitation?: RoundInvitation;
+  /** The facts behind the invitation as they read at confirmation. */
+  frozenFacts?: { id: string; claim: string }[];
+  /** The verified weekly task this round announces, with a copy of its title. */
+  origin?: { kind: "weekly-task"; taskId: string; taskTitle: string };
+  /** The founder's own report of the public handoff. Only `postedAt` means posted. */
+  handoff?: {
+    copiedAt?: string;
+    openedAt?: string;
+    postedAt?: string;
+    postUrl?: string;
+    postedText?: string; // the post exactly as it was when recorded
+  };
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt?: string;
+  archivedAt?: string;
 }
 
 /* ---------- Outreach: people the founder contacts personally ---------- */
