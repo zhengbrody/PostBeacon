@@ -502,7 +502,7 @@ export interface RoundInvitation {
   publicPost?: string;
   /** A message for someone the founder already knows. */
   directMessage: string;
-  /** What to send after someone tried it. */
+  /** A second message for someone who has not answered. */
   followUp?: string;
   source: "agent" | "founder";
   factIds: string[]; // verified ledger facts the agent used; resolved by code

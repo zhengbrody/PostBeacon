@@ -39,6 +39,8 @@ import type {
 } from "./types";
 import type { WeeklyTaskProposalResponse } from "./weeklyTaskServer";
 import type { OutreachDraftResponse } from "./outreachServer";
+import type { RoundInputs } from "./round";
+import type { RoundDraftResponse } from "./roundServer";
 
 export interface UsageInfo {
   enabled: boolean;
@@ -342,6 +344,19 @@ export const api = {
     expectedUserId: string,
     signal?: AbortSignal
   ) => post<OutreachDraftResponse>("/api/outreach", body, signal, expectedUserId),
+  /** One explicit request that writes one invitation for the open round. */
+  round: (
+    body: {
+      provider: "openai";
+      profile: ProductProfile;
+      facts: Fact[];
+      productUrl?: string;
+      round: RoundInputs;
+      bannedClaims?: string[];
+    },
+    expectedUserId: string,
+    signal?: AbortSignal
+  ) => post<RoundDraftResponse>("/api/round", body, signal, expectedUserId),
   usage: async (): Promise<UsageInfo> => {
     const res = await fetch("/api/usage", { headers: { ...(await authHeader()) } });
     return res.json();
