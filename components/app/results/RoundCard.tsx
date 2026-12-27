@@ -31,7 +31,7 @@ const PIECES: { field: RoundInvitationField; label: string; hint: string; rows: 
     {
       field: "publicPost",
       label: "Public post (X)",
-      hint: `One post, up to ${ROUND_LIMITS.publicPost} characters. Leave empty to skip it.`,
+      hint: `One post, up to ${ROUND_LIMITS.publicPost} characters, read in the voice your project posts in. Leave empty to skip it.`,
       rows: 4,
     },
     {
@@ -196,17 +196,21 @@ function PieceEditor({
   round,
   piece,
   issues,
-  controller,
-  onDirty,
+  locked,
+  text,
+  onText,
+  onSave,
 }: {
   round: Round;
   piece: (typeof PIECES)[number];
   issues: string[];
-  controller: RoundController;
-  onDirty: (field: RoundInvitationField, dirty: boolean) => void;
+  /** A draft request is in flight: typing now would be overwritten. */
+  locked: boolean;
+  text: string;
+  onText: (text: string) => void;
+  onSave: () => void;
 }) {
   const saved = round.invitation?.[piece.field] ?? "";
-  const [text, setText] = useState(saved);
   const dirty = text.trim() !== saved;
   const id = `round-${piece.field}`;
   const over = piece.field === "publicPost" && text.trim().length > ROUND_LIMITS.publicPost;
@@ -224,11 +228,9 @@ function PieceEditor({
         rows={piece.rows}
         value={text}
         placeholder={piece.hint}
+        disabled={locked}
         aria-describedby={`${id}-note`}
-        onChange={(e) => {
-          setText(e.target.value);
-          onDirty(piece.field, e.target.value.trim() !== saved);
-        }}
+        onChange={(e) => onText(e.target.value)}
       />
       <p
         id={`${id}-note`}
@@ -247,20 +249,7 @@ function PieceEditor({
       )}
       {dirty && (
         <div className="mt-2">
-          <Button
-            size="sm"
-            onClick={() => {
-              const refusal = controller.send({
-                type: "edit-invitation",
-                field: piece.field,
-                text,
-                roundId: round.id,
-                revision: round.revision,
-                at: now(),
-              });
-              if (!refusal) onDirty(piece.field, false);
-            }}
-          >
+          <Button size="sm" onClick={onSave}>
             Save
           </Button>
         </div>
@@ -270,16 +259,24 @@ function PieceEditor({
 }
 
 function DraftRound({ round, controller }: { round: Round; controller: RoundController }) {
-  const [dirty, setDirty] = useState<Partial<Record<RoundInvitationField, boolean>>>({});
-  const [confirmed, setConfirmed] = useState(false);
-  const [discard, setDiscard] = useState(false);
+  // Unsaved typing per piece; absent means "showing what is saved".
+  const [edits, setEdits] = useState<Partial<Record<RoundInvitationField, string>>>({});
+  // Each yes is given for one exact version of the round and expires with it.
+  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
+  const [discardAt, setDiscardAt] = useState<number | null>(null);
+  const confirmed = confirmedAt === round.revision;
+  const discard = discardAt === round.revision;
   const bound = () => ({ roundId: round.id, revision: round.revision, at: now() });
+  const textOf = (field: RoundInvitationField) =>
+    edits[field] ?? round.invitation?.[field] ?? "";
   const issues = round.invitation
     ? roundIssues(round, controller.facts, controller.profile)
     : [];
-  const unsaved = Object.values(dirty).some(Boolean);
   const pieces = PIECES.filter(
     (piece) => piece.field !== "publicPost" || roundIsPublic(round.availability)
+  );
+  const unsaved = pieces.some(
+    ({ field }) => textOf(field).trim() !== (round.invitation?.[field] ?? "")
   );
   const agentAllowed = round.invitation?.source !== "founder";
 
@@ -294,21 +291,22 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
           initial={round}
           idPrefix="round-edit"
           submitLabel="Save answers"
-          onSubmit={(inputs) =>
-            controller.send({
+          onSubmit={(inputs) => {
+            const refusal = controller.send({
               type: "edit-inputs",
               ...inputs,
               discardInvitation: discard,
               ...bound(),
-            })
-          }
+            });
+            if (!refusal) setEdits({});
+          }}
         >
           {round.invitation && (
             <label className="flex items-center gap-2 text-xs text-neutral-300">
               <input
                 type="checkbox"
                 checked={discard}
-                onChange={(e) => setDiscard(e.target.checked)}
+                onChange={(e) => setDiscardAt(e.target.checked ? round.revision : null)}
               />
               Discard the wording already written
             </label>
@@ -321,7 +319,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
           <Button
             size="sm"
             variant={round.invitation ? "outline" : "primary"}
-            disabled={controller.drafting || !controller.canAskAgent}
+            disabled={controller.drafting || !controller.canAskAgent || unsaved}
             onClick={() => void controller.draft()}
           >
             {controller.drafting
@@ -334,7 +332,9 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
             {controller.demo
               ? "Fictional example: no model is called."
               : controller.canAskAgent
-                ? "Uses 1 model request. Your five answers and verified facts are sent to OpenAI; no contact is."
+                ? unsaved
+                  ? "Save your edits first: a new draft replaces the wording."
+                  : "Uses 1 model request. Your answers, product name, link, verified facts and banned claims are sent to OpenAI; no contact is."
                 : "Sign in to have the agent draft it, or write it yourself below."}
           </span>
         </div>
@@ -343,16 +343,22 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
       <div className="mt-4 space-y-4">
         {pieces.map((piece) => (
           <PieceEditor
-            // Remount only when this piece's saved text changes, so saving one
-            // piece never throws away what is being typed in another.
-            key={`${piece.field}:${round.invitation?.[piece.field] ?? ""}`}
+            key={piece.field}
             round={round}
             piece={piece}
-            controller={controller}
+            locked={controller.drafting}
             issues={issues.filter((i) => i.field === piece.field).map((i) => i.issue)}
-            onDirty={(field, value) => {
-              setDirty((prev) => ({ ...prev, [field]: value }));
-              setConfirmed(false);
+            text={textOf(piece.field)}
+            onText={(text) => setEdits((prev) => ({ ...prev, [piece.field]: text }))}
+            onSave={() => {
+              const refusal = controller.send({
+                type: "edit-invitation",
+                field: piece.field,
+                text: textOf(piece.field),
+                ...bound(),
+              });
+              // Saving one piece keeps what is being typed in another.
+              if (!refusal) setEdits((prev) => ({ ...prev, [piece.field]: undefined }));
             }}
           />
         ))}
@@ -365,7 +371,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
               type="checkbox"
               checked={confirmed}
               disabled={unsaved || issues.length > 0}
-              onChange={(e) => setConfirmed(e.target.checked)}
+              onChange={(e) => setConfirmedAt(e.target.checked ? round.revision : null)}
             />
             I read every word. I am the one sending it.
           </label>
@@ -616,15 +622,16 @@ export function RoundCard({ controller }: { controller: RoundController }) {
             initial={EMPTY}
             idPrefix="round-new"
             submitLabel="Start invitation"
-            onSubmit={(inputs) =>
-              controller.send({
+            onSubmit={(inputs) => {
+              const refusal = controller.send({
                 type: "start",
                 id: newId(),
                 at: now(),
                 ...inputs,
                 ...(taskId ? { originTaskId: taskId } : {}),
-              })
-            }
+              });
+              if (!refusal) setTaskId("");
+            }}
           >
             {tasks.length > 0 && (
               <>

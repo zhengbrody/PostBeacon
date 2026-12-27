@@ -1,5 +1,5 @@
 import { asRecord, asRecordList, asString, clipString } from "./coerce";
-import { auditDraftSafety, platformCharLimit } from "./contentSafety";
+import { auditDraftSafety, platformCharLimit, type DraftSafetyCode } from "./contentSafety";
 import { OUTREACH_LIMITS, outreachMessageIssues } from "./outreach";
 import { normalizeTrackedUrl } from "./trackedUrl";
 import type {
@@ -52,6 +52,8 @@ export const ROUND_STATUS_LABEL: Record<RoundStatus, string> = {
 
 const AVAILABILITIES = Object.keys(ROUND_AVAILABILITY_LABEL) as RoundAvailability[];
 const STATUSES = Object.keys(ROUND_STATUS_LABEL) as RoundStatus[];
+/** A post may be saved longer than it can be posted; it cannot be confirmed. */
+const POST_DRAFT_MAX = 2_000;
 const INVITATION_FIELDS = ["publicPost", "directMessage", "followUp"] as const;
 export type RoundInvitationField = (typeof INVITATION_FIELDS)[number];
 
@@ -72,7 +74,9 @@ function normalizeInvitation(
   const item = asRecord(raw);
   const directMessage = clipString(item.directMessage, ROUND_LIMITS.directMessage).trim();
   if (!directMessage) return undefined;
-  const publicPost = clipString(item.publicPost, ROUND_LIMITS.publicPost).trim();
+  // Kept whole up to what the machine accepts: an over-long post is the
+  // founder's to shorten, never cut on load.
+  const publicPost = clipString(item.publicPost, POST_DRAFT_MAX).trim();
   const followUp = clipString(item.followUp, ROUND_LIMITS.followUp).trim();
   return {
     ...(publicPost && roundIsPublic(availability) ? { publicPost } : {}),
@@ -124,7 +128,8 @@ export function normalizeRounds(raw: unknown): Round[] {
       status !== "draft" &&
       roundIsPublic(availability) &&
       validTime(handoffRaw.postedAt) &&
-      Boolean(postedText);
+      // The record is the post as confirmed; any other text was not made here.
+      postedText === invitation?.publicPost;
     const postUrl = normalizeTrackedUrl(asString(handoffRaw.postUrl));
     const handoff =
       wasConfirmed && status !== "draft"
@@ -146,7 +151,9 @@ export function normalizeRounds(raw: unknown): Round[] {
     rounds.push({
       id,
       revision:
-        typeof item.revision === "number" && item.revision >= 0
+        typeof item.revision === "number" &&
+        Number.isFinite(item.revision) &&
+        item.revision >= 0
           ? Math.floor(item.revision)
           : 0,
       status,
@@ -181,9 +188,10 @@ export function normalizeRounds(raw: unknown): Round[] {
   }
   // At most one round is open: an older open round a bad save left behind is dropped.
   const lastOpen = rounds.findLast((round) => round.status !== "archived");
-  return rounds
-    .filter((round) => round.status === "archived" || round === lastOpen)
-    .slice(-ROUND_LIMITS.rounds);
+  const archived = rounds
+    .filter((round) => round.status === "archived")
+    .slice(-(ROUND_LIMITS.rounds - (lastOpen ? 1 : 0)));
+  return rounds.filter((round) => round === lastOpen || archived.includes(round));
 }
 
 /* --------------------------------- checks --------------------------------- */
@@ -227,14 +235,25 @@ export function roundIssues(
         profile,
         ROUND_PUBLIC_PLATFORM
       ).issues)
-        found.push(issue.title);
-    else if (post.length > ROUND_LIMITS.publicPost)
-      found.push(`Keep it under ${ROUND_LIMITS.publicPost} characters.`);
+        if (issue.code !== "over-limit") found.push(issue.title);
+    // One post, not a thread: the limit holds whatever the paragraphs look like.
+    if (post.length > ROUND_LIMITS.publicPost)
+      found.push(
+        `Shorten the post to ${ROUND_LIMITS.publicPost} characters. It is ${post.length} now.`
+      );
     add("publicPost", found);
   }
-  add("directMessage", outreachMessageIssues(invitation.directMessage, facts, profile));
+  // "It is not public yet" is the round's own stated availability, not an
+  // invented product limitation.
+  const ignore: DraftSafetyCode[] = roundIsPublic(round.availability)
+    ? []
+    : ["unsupported-limitation"];
+  add(
+    "directMessage",
+    outreachMessageIssues(invitation.directMessage, facts, profile, ignore)
+  );
   if (invitation.followUp)
-    add("followUp", outreachMessageIssues(invitation.followUp, facts, profile));
+    add("followUp", outreachMessageIssues(invitation.followUp, facts, profile, ignore));
   return issues;
 }
 
@@ -337,7 +356,7 @@ export function applyRoundCommand(
       origin = { kind: "weekly-task", taskId: command.originTaskId, taskTitle };
     }
     const round: Round = {
-      id: command.id,
+      id: command.id.trim().slice(0, 80),
       revision: 0,
       status: "draft",
       ...inputs,
@@ -364,6 +383,8 @@ export function applyRoundCommand(
   const posted = Boolean(current.handoff?.postedAt);
   const draft = current.status === "draft";
   const NOT_DRAFT = "This invitation is confirmed. Reopen it to change it.";
+  const NO_PROFILE =
+    "Analyze your product first. The wording is checked against its facts.";
 
   switch (command.type) {
     case "edit-inputs": {
@@ -417,7 +438,8 @@ export function applyRoundCommand(
         return refuse("This change is not public yet, so it cannot be posted about.");
       if (command.field === "directMessage" && !text)
         return refuse("The one-to-one message cannot be empty.");
-      const limit = command.field === "publicPost" ? 2_000 : ROUND_LIMITS[command.field];
+      const limit =
+        command.field === "publicPost" ? POST_DRAFT_MAX : ROUND_LIMITS[command.field];
       if (text.length > limit) return refuse(`Keep it under ${limit} characters.`);
       const base: RoundInvitation = current.invitation ?? {
         directMessage: "",
@@ -435,6 +457,7 @@ export function applyRoundCommand(
       if (!current.invitation) return refuse("Write the invitation first.");
       if (!command.confirmed)
         return refuse("Confirm that you read every word. You are the one sending it.");
+      if (!context.profile) return refuse(NO_PROFILE);
       const issues = roundIssues(current, context.facts, context.profile);
       if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
       const claims = new Map(context.facts.map((fact) => [fact.id, fact.claim]));
@@ -473,6 +496,7 @@ export function applyRoundCommand(
         return refuse("There is no public post in this invitation.");
       if (!command.confirmed)
         return refuse("Confirm that you posted it yourself. PostBeacon posts nothing.");
+      if (!context.profile) return refuse(NO_PROFILE);
       const postUrl = normalizeTrackedUrl(command.url);
       if (command.url?.trim() && !postUrl)
         return refuse("Use a full link starting with https://, or leave it empty.");
@@ -517,7 +541,7 @@ export function announceableTasks(
 /** Where the public handoff stands, in the founder's own reported steps. */
 export function roundHandoffLabel(round: Round): string {
   if (round.handoff?.postedAt) return "You recorded it as posted";
-  if (round.handoff?.openedAt) return "Platform opened, not recorded as posted";
+  if (round.handoff?.openedAt) return "Open X clicked, not recorded as posted";
   if (round.handoff?.copiedAt) return "Copied, not recorded as posted";
   return "Not copied yet";
 }

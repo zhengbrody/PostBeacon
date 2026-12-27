@@ -73,6 +73,12 @@ export async function draftRoundInvitation(args: {
       },
       claimsNeverToUse: args.bannedClaims ?? [],
     }),
+  }).catch(() => {
+    // The shared provider error speaks of research and other providers.
+    throw new PublicError(
+      "Drafting did not complete within its one request. Your invitation is unchanged. Try again, or write it yourself.",
+      503
+    );
   });
   const data = asRecord(result.data);
   const clean = (value: unknown, max: number) => {

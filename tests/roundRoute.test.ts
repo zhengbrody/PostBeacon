@@ -169,7 +169,11 @@ describe("round route: spend, identity and privacy boundary", () => {
   it("does not echo provider detail when the request fails", async () => {
     seams.llm.mockRejectedValueOnce(new Error("sk-secret upstream detail"));
     const response = await POST(request(body()));
-    expect(response.status).toBe(500);
-    expect(JSON.stringify(await response.json())).not.toContain("sk-secret");
+    expect(response.status).toBe(503);
+    const json = JSON.stringify(await response.json());
+    expect(json).not.toContain("sk-secret");
+    // The shared provider error speaks of research and another provider.
+    expect(json).toContain("Your invitation is unchanged");
+    expect(json).not.toMatch(/research|another configured provider/i);
   });
 });

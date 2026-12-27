@@ -139,7 +139,7 @@ describe("round card", () => {
       "_blank",
       "noopener,noreferrer"
     );
-    expect(text()).toContain("Platform opened, not recorded as posted");
+    expect(text()).toContain("Open X clicked, not recorded as posted");
     expect(round()!.handoff!.postedAt).toBeUndefined();
 
     expect(button("Record as posted").disabled).toBe(true);
@@ -207,6 +207,54 @@ describe("round card", () => {
     expect(round()!.invitation).toMatchObject({ source: "agent", directMessage: DM });
     expect(text()).toContain("drafted by the agent, edit freely");
     expect(roundStatus(latest.workspace.rounds).text).toBe("Waiting for your review");
+  });
+
+  it("expires the read-every-word yes when the wording is replaced", async () => {
+    roundApi.mockResolvedValue({
+      invitation: { directMessage: DM, factIds: [] },
+      meta: { provider: "openai", model: "test" },
+    });
+    await mount(project(false), "owner");
+    await answer();
+    await click("Draft the invitation");
+    await tick("I read every word");
+    expect(button("Confirm invitation").disabled).toBe(false);
+    roundApi.mockResolvedValue({
+      invitation: { directMessage: `${DM} Really?`, factIds: [] },
+      meta: { provider: "openai", model: "test" },
+    });
+    await click("Draft again");
+    expect(round()!.invitation!.directMessage).toContain("Really?");
+    expect(button("Confirm invitation").disabled).toBe(true);
+  });
+
+  it("never replaces unsaved typing with a new draft", async () => {
+    roundApi.mockResolvedValue({
+      invitation: { directMessage: DM, factIds: [] },
+      meta: { provider: "openai", model: "test" },
+    });
+    await mount(project(false), "owner");
+    await answer();
+    await click("Draft the invitation");
+    await type("One-to-one message", "My own half-written words");
+    expect(button("Draft again").disabled).toBe(true);
+    expect(text()).toContain("a new draft replaces the wording");
+    expect(roundApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again before a second change of answers discards new wording", async () => {
+    await mount(project(false));
+    await answer();
+    await type("One-to-one message", DM);
+    await click("Save");
+    await tick("Discard the wording already written");
+    await click("Save answers");
+    expect(round()!.invitation).toBeUndefined();
+    await type("One-to-one message", DM);
+    await click("Save");
+    await click("Save answers");
+    expect(round()!.invitation).toMatchObject({ directMessage: DM });
+    expect(text()).toContain("discards the wording already written");
   });
 
   it("keeps the round unchanged and says so when drafting fails", async () => {
