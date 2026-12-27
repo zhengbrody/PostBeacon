@@ -508,6 +508,9 @@ function transition(s: FlowState, a: FlowAction): FlowState {
           ...(!s.demo && s.workspace.outreach?.some((c) => c.sentAt)
             ? { outreach: s.workspace.outreach.filter((c) => c.sentAt) }
             : {}),
+          // An invitation is the founder's own record of what they said and
+          // posted; a new reading of the page does not change it.
+          ...(!s.demo && s.workspace.rounds ? { rounds: s.workspace.rounds } : {}),
           ...(a.profile.conversionGoal?.trim()
             ? { successContract: defaultSuccessContract(a.profile.conversionGoal) }
             : {}),

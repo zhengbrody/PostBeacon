@@ -12,6 +12,8 @@ import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
 import type { WeeklyTaskController } from "@/hooks/useWeeklyTask";
 import { OutreachCard } from "@/components/app/results/OutreachCard";
 import type { OutreachController } from "@/hooks/useOutreach";
+import { RoundCard } from "@/components/app/results/RoundCard";
+import type { RoundController } from "@/hooks/useRound";
 import { PlanReport } from "@/components/app/results/PlanReport";
 import { TimelineTab } from "@/components/app/results/TimelineTab";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
@@ -27,6 +29,7 @@ import { ToolDisclosure } from "@/components/app/results/ToolDisclosure";
 import {
   CHECKING_STATUS,
   outreachStatus,
+  roundStatus,
   trialKitStatus,
   weeklyTaskStatus,
   type ToolStatus,
@@ -111,6 +114,7 @@ export function ResultsView({
   growthAgent,
   weeklyTask,
   outreach,
+  round,
   onReviewAgent,
   projectId,
   ownerId,
@@ -161,6 +165,7 @@ export function ResultsView({
   growthAgent: GrowthAgentControls;
   weeklyTask: WeeklyTaskController;
   outreach: OutreachController;
+  round: RoundController;
   onReviewAgent: (id: string) => void;
   projectId: string;
   ownerId?: string | null;
@@ -675,6 +680,14 @@ export function ResultsView({
                 productUrl={productUrl ?? ""}
                 demo={demo}
               />
+            </ToolDisclosure>
+          )}
+          {profile && (
+            <ToolDisclosure
+              title="Update to invitation"
+              status={roundStatus(workspace.rounds)}
+            >
+              <RoundCard controller={round} />
             </ToolDisclosure>
           )}
           {profile && workspace.successContract && (

@@ -1,3 +1,4 @@
+import type { RoundController } from "@/hooks/useRound";
 import { vi } from "vitest";
 import type { WeeklyTaskController } from "@/hooks/useWeeklyTask";
 import type { OutreachController } from "@/hooks/useOutreach";
@@ -39,5 +40,23 @@ export function idleOutreach(
     draft: vi.fn(async () => undefined),
     dismissMessage: vi.fn(),
     ...overrides,
+  };
+}
+
+/** A round controller with nothing started, for page-level render tests. */
+export function idleRound(): RoundController {
+  return {
+    round: undefined,
+    archived: [],
+    tasks: [],
+    facts: [],
+    profile: null,
+    demo: false,
+    drafting: false,
+    message: "",
+    canAskAgent: false,
+    send: () => null,
+    draft: async () => undefined,
+    dismissMessage: () => undefined,
   };
 }

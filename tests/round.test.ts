@@ -472,6 +472,109 @@ describe("round: persisted data", () => {
   });
 });
 
+describe("round: findings of the independent review", () => {
+  const written = (post: string, over: Partial<RoundInputs> = {}, dm = DM) => {
+    const space = start(over);
+    const a = ok(space, {
+      type: "edit-invitation",
+      field: "directMessage",
+      text: dm,
+      ...bound(space),
+    });
+    return post
+      ? ok(a, { type: "edit-invitation", field: "publicPost", text: post, ...bound(a) })
+      : a;
+  };
+
+  it("treats the post as one post: paragraphs do not make a long one confirmable", () => {
+    const paragraph = "The failed run view is live now for every nightly job you run.";
+    const thread = written(
+      [paragraph, paragraph, paragraph, paragraph, paragraph].join("\n\n")
+    );
+    expect(head(thread).invitation!.publicPost!.length).toBeGreaterThan(280);
+    expect(refusal(thread, { type: "confirm", confirmed: true, ...bound(thread) })).toMatch(
+      /Shorten the post to 280 characters/
+    );
+  });
+
+  it("keeps an over-long post whole across a reload, still unconfirmable", () => {
+    const long = `${"The failed run view is live now. ".repeat(12)}Take a look.`;
+    const space = written(long);
+    const reloaded = { rounds: normalizeRounds(JSON.parse(JSON.stringify(space.rounds))) };
+    expect(head(reloaded).invitation!.publicPost).toBe(long);
+    expect(
+      refusal(reloaded, { type: "confirm", confirmed: true, ...bound(reloaded) })
+    ).toMatch(/Shorten the post/);
+  });
+
+  it("lets a message say the change is not public yet, and only then", () => {
+    const text =
+      "The dashboard shows which job failed. It is not public yet. Was it easy to find?";
+    const early = written("", { availability: "self-checked" }, text);
+    expect(roundIssues(head(early), context.facts, context.profile)).toEqual([]);
+    const open = written("", {}, text);
+    expect(roundIssues(head(open), context.facts, context.profile)).not.toEqual([]);
+  });
+
+  it("refuses to confirm or record a post when there is no product to check against", () => {
+    const blind = { ...context, profile: null };
+    const space = written(POST);
+    expect(
+      refusal(space, { type: "confirm", confirmed: true, ...bound(space) }, blind)
+    ).toMatch(/Analyze your product first/);
+    const done = confirmed(space);
+    expect(
+      refusal(done, { type: "mark-posted", confirmed: true, ...bound(done) }, blind)
+    ).toMatch(/Analyze your product first/);
+  });
+
+  it("drops a posted record whose text is not the confirmed post", () => {
+    const space = confirmed();
+    const posted = ok(space, { type: "mark-posted", confirmed: true, ...bound(space) });
+    const raw = JSON.parse(JSON.stringify(posted.rounds));
+    raw[0].handoff.postedText = "Totally different text";
+    raw[0].revision = Infinity;
+    const [round] = normalizeRounds(raw);
+    expect(round.handoff?.postedAt).toBeUndefined();
+    expect(round.revision).toBe(0);
+  });
+
+  it("never drops the open round to make room for archived ones", () => {
+    const base = { ...inputs, createdAt: at, updatedAt: at };
+    const archived = Array.from({ length: 12 }, (_, i) => ({
+      ...base,
+      id: `a${i}`,
+      status: "archived",
+      confirmedAt: at,
+      archivedAt: at,
+      invitation: { directMessage: DM, source: "founder", factIds: [] },
+    }));
+    const rounds = normalizeRounds([{ ...base, id: "open" }, ...archived]);
+    expect(rounds).toHaveLength(ROUND_LIMITS.rounds);
+    expect(rounds[0].id).toBe("open");
+  });
+
+  it("keeps invitations across a re-analysis, but not the example's", () => {
+    const loaded = {
+      ...initialFlowState,
+      projectId: "p1",
+      profile: DEMO_PROJECT.profile,
+      facts: DEMO_PROJECT.facts,
+      workspace: { ...initialFlowState.workspace, rounds: confirmed().rounds },
+    };
+    const analyzed = {
+      type: "ANALYZED" as const,
+      profile: DEMO_PROJECT.profile,
+      facts: DEMO_PROJECT.facts,
+      questions: [],
+    };
+    expect(flowReducer(loaded, analyzed).workspace.rounds).toHaveLength(1);
+    expect(
+      flowReducer({ ...loaded, demo: true }, analyzed).workspace.rounds
+    ).toBeUndefined();
+  });
+});
+
 describe("round: boundaries around the machine", () => {
   it("never sends rounds to Copilot", () => {
     const body = {

@@ -1,5 +1,5 @@
 import { asRecord, asRecordList, asString, clipString } from "./coerce";
-import { auditDraftSafety } from "./contentSafety";
+import { auditDraftSafety, type DraftSafetyCode } from "./contentSafety";
 import { trialProductFacts } from "./opportunityResearch";
 import { isSafeExternalHref } from "./urlPolicy";
 import type {
@@ -186,7 +186,9 @@ function unsupportedPromise(
 export function outreachMessageIssues(
   message: string,
   facts: Fact[],
-  profile: ProductProfile | null
+  profile: ProductProfile | null,
+  /** Truth-check classes the caller has its own source of truth for. */
+  ignore: DraftSafetyCode[] = []
 ): string[] {
   const text = message.trim();
   if (!text) return ["Write the message first."];
@@ -202,7 +204,7 @@ export function outreachMessageIssues(
       ...profile,
       publisherVoice: "founder",
     }).issues)
-      issues.push(issue.title);
+      if (!ignore.includes(issue.code)) issues.push(issue.title);
   const promised = unsupportedPromise(
     text,
     facts,

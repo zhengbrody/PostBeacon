@@ -1,0 +1,700 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { publishDestination } from "@/lib/execution";
+import {
+  ROUND_AVAILABILITY_LABEL,
+  ROUND_LIMITS,
+  ROUND_PUBLIC_PLATFORM,
+  roundHandoffLabel,
+  roundIsPublic,
+  roundIssues,
+  type RoundInputs,
+  type RoundInvitationField,
+} from "@/lib/round";
+import type { RoundController } from "@/hooks/useRound";
+import type { Round, RoundAvailability } from "@/lib/types";
+
+const INPUT =
+  "w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500";
+const LABEL = "mb-1 block text-xs font-medium text-neutral-400";
+const AVAILABILITIES = Object.keys(ROUND_AVAILABILITY_LABEL) as RoundAvailability[];
+
+const newId = () =>
+  `rd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+const now = () => new Date().toISOString();
+
+const PIECES: { field: RoundInvitationField; label: string; hint: string; rows: number }[] =
+  [
+    {
+      field: "publicPost",
+      label: "Public post (X)",
+      hint: `One post, up to ${ROUND_LIMITS.publicPost} characters, read in the voice your project posts in. Leave empty to skip it.`,
+      rows: 4,
+    },
+    {
+      field: "directMessage",
+      label: "One-to-one message",
+      hint: "For someone you already know. You send it yourself.",
+      rows: 5,
+    },
+    {
+      field: "followUp",
+      label: "Follow-up (optional)",
+      hint: "For someone who has not answered after a few days.",
+      rows: 3,
+    },
+  ];
+
+const EMPTY: RoundInputs = {
+  change: "",
+  availability: "self-checked",
+  audience: "",
+  tryAction: "",
+  question: "",
+};
+
+/** The five answers. Used to start a round and to change an open draft. */
+function AnswersForm({
+  initial,
+  idPrefix,
+  submitLabel,
+  onSubmit,
+  children,
+}: {
+  initial: RoundInputs;
+  idPrefix: string;
+  submitLabel: string;
+  onSubmit: (inputs: RoundInputs) => void;
+  children?: React.ReactNode;
+}) {
+  const [inputs, setInputs] = useState(initial);
+  const set = (patch: Partial<RoundInputs>) => setInputs((prev) => ({ ...prev, ...patch }));
+  return (
+    <form
+      className="mt-3 grid gap-3 sm:grid-cols-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(inputs);
+      }}
+    >
+      <div className="sm:col-span-2">
+        <label htmlFor={`${idPrefix}-change`} className={LABEL}>
+          What changed
+        </label>
+        <textarea
+          id={`${idPrefix}-change`}
+          className={INPUT}
+          rows={2}
+          maxLength={ROUND_LIMITS.change}
+          value={inputs.change}
+          placeholder="One sentence, in your own words. Paste a line from your release notes."
+          onChange={(e) => set({ change: e.target.value })}
+        />
+      </div>
+      <fieldset className="sm:col-span-2">
+        <legend className={LABEL}>How far is it</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {AVAILABILITIES.map((value) => (
+            <label
+              key={value}
+              className="flex min-h-8 items-center gap-2 text-xs text-neutral-300"
+            >
+              <input
+                type="radio"
+                name={`${idPrefix}-availability`}
+                checked={inputs.availability === value}
+                onChange={() => set({ availability: value })}
+              />
+              {ROUND_AVAILABILITY_LABEL[value]}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-neutral-500">
+          {roundIsPublic(inputs.availability)
+            ? "People can reach it, so the invitation may include a public post."
+            : "Not public yet: the invitation is one-to-one only, with no public post."}
+        </p>
+      </fieldset>
+      <div>
+        <label htmlFor={`${idPrefix}-audience`} className={LABEL}>
+          Who should try it
+        </label>
+        <input
+          id={`${idPrefix}-audience`}
+          className={INPUT}
+          maxLength={ROUND_LIMITS.audience}
+          value={inputs.audience}
+          placeholder="A group, not a name"
+          onChange={(e) => set({ audience: e.target.value })}
+        />
+      </div>
+      <div>
+        <label htmlFor={`${idPrefix}-try`} className={LABEL}>
+          The one thing to try
+        </label>
+        <input
+          id={`${idPrefix}-try`}
+          className={INPUT}
+          maxLength={ROUND_LIMITS.tryAction}
+          value={inputs.tryAction}
+          placeholder="One action that takes a few minutes"
+          onChange={(e) => set({ tryAction: e.target.value })}
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <label htmlFor={`${idPrefix}-question`} className={LABEL}>
+          The one question you want answered
+        </label>
+        <input
+          id={`${idPrefix}-question`}
+          className={INPUT}
+          maxLength={ROUND_LIMITS.question}
+          value={inputs.question}
+          placeholder="Something they can answer in one line"
+          onChange={(e) => set({ question: e.target.value })}
+        />
+      </div>
+      {children && <div className="sm:col-span-2">{children}</div>}
+      <div className="sm:col-span-2">
+        <Button size="sm" type="submit">
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Answers({ round }: { round: Round }) {
+  return (
+    <dl className="mt-3 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[auto_1fr]">
+      {(
+        [
+          ["What changed", round.change],
+          ["How far it is", ROUND_AVAILABILITY_LABEL[round.availability]],
+          ["Who should try it", round.audience],
+          ["To try", round.tryAction],
+          ["Your question", round.question],
+          ...(round.origin
+            ? [["Announces", `${round.origin.taskTitle} (verified by you)`]]
+            : []),
+        ] as [string, string][]
+      ).map(([term, value]) => (
+        <div key={term} className="contents">
+          <dt className="text-neutral-500">{term}</dt>
+          <dd className="break-words text-neutral-200">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** One editable piece of the invitation while the round is a draft. */
+function PieceEditor({
+  round,
+  piece,
+  issues,
+  locked,
+  text,
+  onText,
+  onSave,
+}: {
+  round: Round;
+  piece: (typeof PIECES)[number];
+  issues: string[];
+  /** A draft request is in flight: typing now would be overwritten. */
+  locked: boolean;
+  text: string;
+  onText: (text: string) => void;
+  onSave: () => void;
+}) {
+  const saved = round.invitation?.[piece.field] ?? "";
+  const dirty = text.trim() !== saved;
+  const id = `round-${piece.field}`;
+  const over = piece.field === "publicPost" && text.trim().length > ROUND_LIMITS.publicPost;
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL}>
+        {piece.label}
+        {round.invitation?.source === "agent" &&
+          saved &&
+          " (drafted by the agent, edit freely)"}
+      </label>
+      <textarea
+        id={id}
+        className={INPUT}
+        rows={piece.rows}
+        value={text}
+        placeholder={piece.hint}
+        disabled={locked}
+        aria-describedby={`${id}-note`}
+        onChange={(e) => onText(e.target.value)}
+      />
+      <p
+        id={`${id}-note`}
+        className={`mt-1 text-xs ${over ? "text-amber-300" : "text-neutral-500"}`}
+      >
+        {piece.field === "publicPost"
+          ? `${text.trim().length} / ${ROUND_LIMITS.publicPost} characters`
+          : piece.hint}
+      </p>
+      {issues.length > 0 && !dirty && (
+        <ul className="mt-1 space-y-1 text-xs text-amber-300" role="alert">
+          {issues.map((issue) => (
+            <li key={issue}>Fix before confirming: {issue}</li>
+          ))}
+        </ul>
+      )}
+      {dirty && (
+        <div className="mt-2">
+          <Button size="sm" onClick={onSave}>
+            Save
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DraftRound({ round, controller }: { round: Round; controller: RoundController }) {
+  // Unsaved typing per piece; absent means "showing what is saved".
+  const [edits, setEdits] = useState<Partial<Record<RoundInvitationField, string>>>({});
+  // Each yes is given for one exact version of the round and expires with it.
+  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
+  const [discardAt, setDiscardAt] = useState<number | null>(null);
+  const confirmed = confirmedAt === round.revision;
+  const discard = discardAt === round.revision;
+  const bound = () => ({ roundId: round.id, revision: round.revision, at: now() });
+  const textOf = (field: RoundInvitationField) =>
+    edits[field] ?? round.invitation?.[field] ?? "";
+  const issues = round.invitation
+    ? roundIssues(round, controller.facts, controller.profile)
+    : [];
+  const pieces = PIECES.filter(
+    (piece) => piece.field !== "publicPost" || roundIsPublic(round.availability)
+  );
+  const unsaved = pieces.some(
+    ({ field }) => textOf(field).trim() !== (round.invitation?.[field] ?? "")
+  );
+  const agentAllowed = round.invitation?.source !== "founder";
+
+  return (
+    <>
+      <Answers round={round} />
+      <details className="mt-2">
+        <summary className="cursor-pointer text-xs font-medium text-accent-300">
+          Change these answers
+        </summary>
+        <AnswersForm
+          initial={round}
+          idPrefix="round-edit"
+          submitLabel="Save answers"
+          onSubmit={(inputs) => {
+            const refusal = controller.send({
+              type: "edit-inputs",
+              ...inputs,
+              discardInvitation: discard,
+              ...bound(),
+            });
+            if (!refusal) setEdits({});
+          }}
+        >
+          {round.invitation && (
+            <label className="flex items-center gap-2 text-xs text-neutral-300">
+              <input
+                type="checkbox"
+                checked={discard}
+                onChange={(e) => setDiscardAt(e.target.checked ? round.revision : null)}
+              />
+              Discard the wording already written
+            </label>
+          )}
+        </AnswersForm>
+      </details>
+
+      {agentAllowed && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            variant={round.invitation ? "outline" : "primary"}
+            disabled={controller.drafting || !controller.canAskAgent || unsaved}
+            onClick={() => void controller.draft()}
+          >
+            {controller.drafting
+              ? "Drafting…"
+              : round.invitation
+                ? "Draft again"
+                : "Draft the invitation"}
+          </Button>
+          <span className="min-w-0 flex-1 text-xs text-neutral-500">
+            {controller.demo
+              ? "Fictional example: no model is called."
+              : controller.canAskAgent
+                ? unsaved
+                  ? "Save your edits first: a new draft replaces the wording."
+                  : "Uses 1 model request. Your answers, product name, link, verified facts and banned claims are sent to OpenAI; no contact is."
+                : "Sign in to have the agent draft it, or write it yourself below."}
+          </span>
+        </div>
+      )}
+
+      <div className="mt-4 space-y-4">
+        {pieces.map((piece) => (
+          <PieceEditor
+            key={piece.field}
+            round={round}
+            piece={piece}
+            locked={controller.drafting}
+            issues={issues.filter((i) => i.field === piece.field).map((i) => i.issue)}
+            text={textOf(piece.field)}
+            onText={(text) => setEdits((prev) => ({ ...prev, [piece.field]: text }))}
+            onSave={() => {
+              const refusal = controller.send({
+                type: "edit-invitation",
+                field: piece.field,
+                text: textOf(piece.field),
+                ...bound(),
+              });
+              // Saving one piece keeps what is being typed in another.
+              if (!refusal) setEdits((prev) => ({ ...prev, [piece.field]: undefined }));
+            }}
+          />
+        ))}
+      </div>
+
+      {round.invitation && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-neutral-300">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              disabled={unsaved || issues.length > 0}
+              onChange={(e) => setConfirmedAt(e.target.checked ? round.revision : null)}
+            />
+            I read every word. I am the one sending it.
+          </label>
+          <Button
+            size="sm"
+            disabled={!confirmed || unsaved || issues.length > 0}
+            onClick={() => controller.send({ type: "confirm", confirmed, ...bound() })}
+          >
+            Confirm invitation
+          </Button>
+          {unsaved && (
+            <span className="text-xs text-neutral-500">Save your edits first.</span>
+          )}
+        </div>
+      )}
+      <div className="mt-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => controller.send({ type: "archive", ...bound() })}
+        >
+          Discard this draft
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function CopyBlock({
+  label,
+  text,
+  onCopied,
+}: {
+  label: string;
+  text: string;
+  onCopied?: () => void;
+}) {
+  const [copied, setCopied] = useState<"yes" | "blocked" | null>(null);
+  return (
+    <div>
+      <p className={LABEL}>{label}</p>
+      <p className="whitespace-pre-wrap break-words rounded-lg border border-line/60 bg-surface-2 px-3 py-2 text-sm leading-relaxed text-neutral-200">
+        {text}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(text);
+              setCopied("yes");
+              onCopied?.();
+            } catch {
+              setCopied("blocked");
+            }
+          }}
+        >
+          Copy
+        </Button>
+        {copied === "yes" && (
+          <span className="text-xs text-emerald-300" role="status">
+            Copied. Nothing was posted or sent.
+          </span>
+        )}
+        {copied === "blocked" && (
+          <span className="text-xs text-amber-300" role="status">
+            Copying was blocked. Select the text and copy it yourself.
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ConfirmedRound({
+  round,
+  controller,
+}: {
+  round: Round;
+  controller: RoundController;
+}) {
+  const [posted, setPosted] = useState(false);
+  const [url, setUrl] = useState("");
+  const [opened, setOpened] = useState(false);
+  const bound = () => ({ roundId: round.id, revision: round.revision, at: now() });
+  const invitation = round.invitation;
+  if (!invitation) return null;
+  const destination = publishDestination(ROUND_PUBLIC_PLATFORM);
+  const recorded = round.handoff?.postedAt;
+
+  return (
+    <>
+      <Answers round={round} />
+      <div className="mt-4 space-y-4">
+        {invitation.publicPost && (
+          <div className="rounded-lg border border-line/60 px-3 py-3">
+            <CopyBlock
+              label="Public post (X)"
+              text={round.handoff?.postedText ?? invitation.publicPost}
+              onCopied={() => controller.send({ type: "mark-copied", ...bound() })}
+            />
+            <p className="mt-3 text-xs text-neutral-400" role="status">
+              {roundHandoffLabel(round)}
+              {recorded && round.handoff?.postUrl && (
+                <>
+                  {" · "}
+                  <a
+                    href={round.handoff.postUrl}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="break-all font-medium text-accent-300 hover:text-accent-200"
+                  >
+                    Open your post
+                  </a>
+                </>
+              )}
+            </p>
+            {!recorded && (
+              <>
+                {destination && (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        // With noopener the handle is always null, so a blocked popup
+                        // cannot be told apart: the record is the click, nothing more.
+                        window.open(destination, "_blank", "noopener,noreferrer");
+                        setOpened(true);
+                        controller.send({ type: "mark-opened", ...bound() });
+                      }}
+                    >
+                      Open X
+                    </Button>
+                    {opened && (
+                      <span className="text-xs text-neutral-500" role="status">
+                        If a new tab opened, paste the post there yourself. Opening X posts
+                        nothing.
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                  <div>
+                    <label htmlFor="round-post-url" className={LABEL}>
+                      Link to your post (optional)
+                    </label>
+                    <input
+                      id="round-post-url"
+                      className={INPUT}
+                      inputMode="url"
+                      value={url}
+                      placeholder="https://"
+                      onChange={(e) => setUrl(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs text-neutral-300">
+                      <input
+                        type="checkbox"
+                        checked={posted}
+                        onChange={(e) => setPosted(e.target.checked)}
+                      />
+                      I posted it myself
+                    </label>
+                    <Button
+                      size="sm"
+                      disabled={!posted}
+                      onClick={() =>
+                        controller.send({
+                          type: "mark-posted",
+                          confirmed: posted,
+                          url,
+                          ...bound(),
+                        })
+                      }
+                    >
+                      Record as posted
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        <CopyBlock label="One-to-one message" text={invitation.directMessage} />
+        {invitation.followUp && <CopyBlock label="Follow-up" text={invitation.followUp} />}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-neutral-500">
+        To keep track of who you sent the message to, add them under People to contact.
+        Results are yours to record; PostBeacon does not know what happened after you copied
+        this.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!recorded && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => controller.send({ type: "reopen", ...bound() })}
+          >
+            Reopen to edit
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => controller.send({ type: "archive", ...bound() })}
+        >
+          Archive and start another
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * One update becomes one invitation. The founder answers five questions, the
+ * agent may draft the wording, and the founder posts and sends by hand.
+ * Nothing here posts, messages or looks anyone up.
+ */
+export function RoundCard({ controller }: { controller: RoundController }) {
+  const { round, archived, tasks } = controller;
+  const [taskId, setTaskId] = useState("");
+
+  return (
+    <Card className="no-print mb-6 p-4 sm:p-5" id="round">
+      <section aria-labelledby="round-title">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
+          Update to invitation
+        </p>
+        <h2 id="round-title" className="mt-0.5 text-sm font-semibold text-neutral-100">
+          {!round
+            ? "Tell a few people what you just shipped"
+            : round.status === "draft"
+              ? "Review the invitation before you use it"
+              : "Ready: post and send it yourself"}
+        </h2>
+        <p className="mt-1 text-xs leading-relaxed text-neutral-400">
+          Say what changed, who should try it and what you want to hear back. You get one
+          invitation to post and send by hand. PostBeacon posts nothing, sends nothing and
+          looks nobody up. No channel ranking is needed for this.
+        </p>
+
+        {!round && (
+          <AnswersForm
+            key={archived.length}
+            initial={EMPTY}
+            idPrefix="round-new"
+            submitLabel="Start invitation"
+            onSubmit={(inputs) => {
+              const refusal = controller.send({
+                type: "start",
+                id: newId(),
+                at: now(),
+                ...inputs,
+                ...(taskId ? { originTaskId: taskId } : {}),
+              });
+              if (!refusal) setTaskId("");
+            }}
+          >
+            {tasks.length > 0 && (
+              <>
+                <label htmlFor="round-task" className={LABEL}>
+                  Does this announce a task you verified? (optional)
+                </label>
+                <select
+                  id="round-task"
+                  className={INPUT}
+                  value={taskId}
+                  onChange={(e) => setTaskId(e.target.value)}
+                >
+                  <option value="">Not linked to a task</option>
+                  {tasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.title}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Verified by you. Not yet a public claim.
+                </p>
+              </>
+            )}
+          </AnswersForm>
+        )}
+        {round?.status === "draft" && (
+          <DraftRound key={round.id} round={round} controller={controller} />
+        )}
+        {round?.status === "confirmed" && (
+          <ConfirmedRound key={round.id} round={round} controller={controller} />
+        )}
+
+        {controller.message && (
+          <p className="mt-3 text-xs leading-relaxed text-amber-300" role="alert">
+            {controller.message}{" "}
+            <button type="button" className="underline" onClick={controller.dismissMessage}>
+              Dismiss
+            </button>
+          </p>
+        )}
+
+        {archived.length > 0 && (
+          <details className="mt-4">
+            <summary className="cursor-pointer text-xs font-medium text-neutral-400">
+              Earlier invitations ({archived.length})
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {[...archived].reverse().map((item) => (
+                <li key={item.id} className="break-words text-xs text-neutral-400">
+                  <span className="text-neutral-200">{item.change}</span>
+                  {" · for "}
+                  {item.audience}
+                  {" · "}
+                  {item.invitation?.publicPost
+                    ? roundHandoffLabel(item)
+                    : "One-to-one only"}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+    </Card>
+  );
+}
