@@ -203,6 +203,10 @@ export interface RoundIssue {
   issue: string;
 }
 
+/** A piece that denies the availability the founder gave the round. */
+const SAYS_NOT_PUBLIC =
+  /(?:\bnot|n['\u2019]t)\s+(?:yet\s+)?(?:public|released|launched|live\s+yet)\b/i;
+
 /**
  * Why an invitation may not be confirmed or recorded as posted. The same
  * deterministic truth check as every other draft: the public post in the
@@ -221,9 +225,13 @@ export function roundIssues(
   const add = (field: RoundInvitationField, list: string[]) => {
     for (const issue of new Set(list)) issues.push({ field, issue });
   };
+  const contradiction = (text: string) =>
+    roundIsPublic(round.availability) && SAYS_NOT_PUBLIC.test(text)
+      ? ["This says the change is not public, but you marked it as public."]
+      : [];
   if (invitation.publicPost) {
     const post = invitation.publicPost;
-    const found: string[] = [];
+    const found: string[] = contradiction(post);
     if (!roundIsPublic(round.availability))
       found.push("This change is not public yet, so it cannot be posted about.");
     if (PLACEHOLDER.test(post))
@@ -248,12 +256,15 @@ export function roundIssues(
   const ignore: DraftSafetyCode[] = roundIsPublic(round.availability)
     ? []
     : ["unsupported-limitation"];
-  add(
-    "directMessage",
-    outreachMessageIssues(invitation.directMessage, facts, profile, ignore)
-  );
+  add("directMessage", [
+    ...contradiction(invitation.directMessage),
+    ...outreachMessageIssues(invitation.directMessage, facts, profile, ignore),
+  ]);
   if (invitation.followUp)
-    add("followUp", outreachMessageIssues(invitation.followUp, facts, profile, ignore));
+    add("followUp", [
+      ...contradiction(invitation.followUp),
+      ...outreachMessageIssues(invitation.followUp, facts, profile, ignore),
+    ]);
   return issues;
 }
 

@@ -516,6 +516,29 @@ describe("round: findings of the independent review", () => {
     expect(roundIssues(head(open), context.facts, context.profile)).not.toEqual([]);
   });
 
+  it("names the contradiction when a public round says it is not public", () => {
+    const said = "This says the change is not public, but you marked it as public.";
+    for (const text of [
+      "It's not public yet. The dashboard shows which job failed. Was it easy to find?",
+      "The dashboard isn\u2019t released. Was the failed run easy to find?",
+      "The failed run view is not yet public. Was it easy to find?",
+    ]) {
+      const open = written(text, {}, text);
+      const fields = roundIssues(head(open), context.facts, context.profile)
+        .filter((i) => i.issue === said)
+        .map((i) => i.field);
+      expect(fields).toEqual(["publicPost", "directMessage"]);
+      const early = written("", { availability: "self-checked" }, text);
+      expect(
+        roundIssues(head(early), context.facts, context.profile).map((i) => i.issue)
+      ).not.toContain(said);
+    }
+    const fine = written("", {}, "The failed run view is public now. Was it easy to find?");
+    expect(
+      roundIssues(head(fine), context.facts, context.profile).map((i) => i.issue)
+    ).not.toContain(said);
+  });
+
   it("refuses to confirm or record a post when there is no product to check against", () => {
     const blind = { ...context, profile: null };
     const space = written(POST);

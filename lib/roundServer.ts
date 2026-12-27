@@ -26,11 +26,22 @@ const SYSTEM = `Write one invitation that a product's founder will post and send
 - Nothing has been measured: never report results, users, customers, numbers, testimonials or urgency. Even when availability is "customer-used", never say who used it or how it went. No hype, no discounts, no promises about what the reader will get.
 - Every piece names the one thing to try from round.tryAction and nothing else to do.
 - directMessage: for one person the founder already knows. Under 70 words. Always "I", never "we" or "our". No name, no greeting by name, no placeholder such as [Name]. The LAST sentence is round.question as a question, and nothing comes after it.
-- publicPost: one post for X, under 250 characters, no hashtags, no emoji, no thread. Write it in round.voice: "founder" uses "I"; "brand" never uses "I", "me" or "my". It ends with round.question. When round.public is false the change cannot be reached yet, so publicPost MUST be the empty string and directMessage must say plainly that it is not public yet.
+- publicPost: one post for X, under 250 characters, no hashtags, no emoji, no thread. Write it in round.voice: "founder" uses "I"; "brand" never uses "I", "me" or "my". It ends with round.question.
 - followUp: a second message for someone who has not answered after a few days. Under 40 words. No pressure and no guilt; it says in a few words what there is to try and makes it easy to say no.
 - If productUrl is given, use it at most once per piece and only when round.public is true.
 - Short plain sentences that each make sense alone. Never use a phrase from claimsNeverToUse.
 JSON only: {"publicPost":"","directMessage":"","followUp":"","factIds":[]}`;
+
+/**
+ * Code picks the availability rule, so a public change is never told about the
+ * "not public yet" sentence at all (the first real request repeated it).
+ */
+const AVAILABILITY_RULE = {
+  public:
+    "- People can reach this change now. Never say or imply that it is not public, not live or not released.",
+  private:
+    "- This change cannot be reached by the public yet: publicPost MUST be the empty string, and directMessage must say plainly that it is not public yet.",
+} as const;
 
 const PLACEHOLDER = /\[[^\]\n]{1,40}\]|\{\{?[^}\n]{1,40}\}?\}|<(name|first ?name|handle)>/i;
 
@@ -54,7 +65,7 @@ export async function draftRoundInvitation(args: {
   const result = await generateJsonOnce({
     provider: args.provider,
     maxTokens: ROUND_BUDGET.maxTokens,
-    system: SYSTEM,
+    system: `${SYSTEM}\n${AVAILABILITY_RULE[isPublic ? "public" : "private"]}`,
     user: JSON.stringify({
       product: { name: args.profile.name, audience: args.profile.audience },
       productUrl: productUrl ?? null,
