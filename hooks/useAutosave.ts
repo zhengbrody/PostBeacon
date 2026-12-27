@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { projectSaveErrorMessage } from "@/lib/projectSaveError";
+import {
+  projectSaveErrorMessage,
+  SAVE_STEP_TIMEOUT_MS,
+  SAVE_TIMEOUT_MESSAGE,
+} from "@/lib/projectSaveError";
+import { TimeoutError, withTimeout } from "@/lib/async";
 import { saveDraft, clearDraft, DRAFT_SCHEMA_VERSION } from "@/lib/storage";
 import { syncWorkspaceTables } from "@/lib/workspace";
 import { createAsyncScope, createSerialQueue } from "@/lib/asyncScope";
@@ -60,6 +65,10 @@ function timeNow() {
  * (and waits for a save already under way), so callers await it before they
  * switch project, reset or sign out. It writes nothing when nothing is waiting.
  * The same flush runs, best effort, when the page is hidden or closed.
+ *
+ * Saving is not waiting forever: each step of a save is given up after
+ * SAVE_STEP_TIMEOUT_MS, the request is aborted, and the edit stays unsaved
+ * with an error the founder can act on.
  */
 export function useAutosave(
   f: AutosaveFlow,
@@ -145,38 +154,51 @@ export function useAutosave(
           if (userId && !supabase)
             throw new Error("Configured account storage is unavailable.");
           if (userId && supabase) {
-            const { data: u } = await supabase.auth.getUser();
+            const { data: u } = await withTimeout(
+              supabase.auth.getUser(),
+              SAVE_STEP_TIMEOUT_MS
+            );
             ticket.check();
             if (!u.user || u.user.id !== userId) {
               setLastSaved("");
               setSaveError("Your session changed. Sign in again before saving.");
               return false;
             }
-            const { error } = await supabase.from("projects").upsert(
-              {
-                id,
-                user_id: u.user.id,
-                name: snap.profile?.name || snap.url || "Untitled",
-                url: snap.url,
-                profile: snap.profile,
-                strategy: snap.strategy,
-                result: snap.result,
-                posted: snap.posted,
-                // Client-side plan state that isn't a server response: channel
-                // selection, launch date, the M13 fact ledger — plus the
-                // serialization version so future readers can migrate.
-                meta: {
-                  schemaVersion: DRAFT_SCHEMA_VERSION,
-                  selected: snap.selected,
-                  launchDate,
-                  facts: snap.facts,
-                  analysisReceipt: snap.analysisReceipt,
-                  workspace: snap.workspace,
-                  memory: snap.memory,
-                },
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: "id" }
+            // Aborted on timeout so a request that never left cannot land after
+            // a newer save. One the server already received may still commit.
+            const request = new AbortController();
+            const { error } = await withTimeout(
+              supabase
+                .from("projects")
+                .upsert(
+                  {
+                    id,
+                    user_id: u.user.id,
+                    name: snap.profile?.name || snap.url || "Untitled",
+                    url: snap.url,
+                    profile: snap.profile,
+                    strategy: snap.strategy,
+                    result: snap.result,
+                    posted: snap.posted,
+                    // Client-side plan state that isn't a server response: channel
+                    // selection, launch date, the M13 fact ledger — plus the
+                    // serialization version so future readers can migrate.
+                    meta: {
+                      schemaVersion: DRAFT_SCHEMA_VERSION,
+                      selected: snap.selected,
+                      launchDate,
+                      facts: snap.facts,
+                      analysisReceipt: snap.analysisReceipt,
+                      workspace: snap.workspace,
+                      memory: snap.memory,
+                    },
+                    updated_at: new Date().toISOString(),
+                  },
+                  { onConflict: "id" }
+                )
+                .abortSignal(request.signal),
+              SAVE_STEP_TIMEOUT_MS,
+              () => request.abort()
             );
             ticket.check();
             if (error) {
@@ -189,17 +211,27 @@ export function useAutosave(
             // Write-through to the normalized workspace tables (best-effort,
             // feature-detected; meta.workspace above remains the hydration
             // source — see docs/M15-workspace.md §11).
-            await syncWorkspaceTables(
-              supabase,
-              u.user.id,
-              id,
-              {
-                workspace: snap.workspace,
-                profile: snap.profile,
-                launchDate,
-              },
-              ticket.current
-            );
+            // The project row is saved; a mirror that stalls is not worth
+            // holding the founder for. Once abandoned it stops writing, so it
+            // cannot overwrite the rows of a newer save's mirror.
+            let mirrorAbandoned = false;
+            await withTimeout(
+              syncWorkspaceTables(
+                supabase,
+                u.user.id,
+                id,
+                {
+                  workspace: snap.workspace,
+                  profile: snap.profile,
+                  launchDate,
+                },
+                () => !mirrorAbandoned && ticket.current()
+              ),
+              SAVE_STEP_TIMEOUT_MS
+            ).catch((error: unknown) => {
+              if (!(error instanceof TimeoutError)) throw error;
+              mirrorAbandoned = true;
+            });
           } else {
             const saved = saveDraft({
               id,
@@ -223,11 +255,13 @@ export function useAutosave(
             setLastSaved(timeNow());
           }
           return ticket.current();
-        } catch {
+        } catch (error) {
           if (ticket.current()) {
             setLastSaved("");
             setSaveError(
-              "Project save failed. Check your connection and try Save now again."
+              error instanceof TimeoutError
+                ? SAVE_TIMEOUT_MESSAGE
+                : "Project save failed. Check your connection and try Save now again."
             );
           }
           return false;
@@ -257,7 +291,7 @@ export function useAutosave(
     return save;
   }, [write]);
 
-  const flush = useCallback(async (): Promise<boolean> => {
+  const flushPending = useCallback(async (): Promise<boolean> => {
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
@@ -268,18 +302,30 @@ export function useAutosave(
     return dirty.current ? persist() : true;
   }, [persist]);
 
+  // True while a caller is waiting on a save in order to leave, so the page
+  // can say why the click has not taken effect yet.
+  const [leaving, setLeaving] = useState(false);
+  const flush = useCallback(async (): Promise<boolean> => {
+    setLeaving(true);
+    try {
+      return await flushPending();
+    } finally {
+      setLeaving(false);
+    }
+  }, [flushPending]);
+
   useEffect(() => {
     const onHidden = () => {
-      if (document.visibilityState === "hidden") void flush();
+      if (document.visibilityState === "hidden") void flushPending();
     };
-    const onPageHide = () => void flush();
+    const onPageHide = () => void flushPending();
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [flush]);
+  }, [flushPending]);
 
   useEffect(() => {
     setLastSaved("");
@@ -312,5 +358,5 @@ export function useAutosave(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.snapshot, f.launchDate, userId, authLoading, f.demo]);
 
-  return { lastSaved, saveError, saving, saveNow: persist, flush };
+  return { lastSaved, saveError, saving, leaving, saveNow: persist, flush };
 }

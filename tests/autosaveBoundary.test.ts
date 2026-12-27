@@ -5,6 +5,7 @@ import { useAutosave } from "@/hooks/useAutosave";
 import { DEMO_PROJECT } from "@/lib/demo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deferred, mountHook } from "./helpers/reactHook";
+import { SAVE_STEP_TIMEOUT_MS, SAVE_TIMEOUT_MESSAGE } from "@/lib/projectSaveError";
 const storage = vi.hoisted(() => ({ clear: vi.fn(), save: vi.fn(), mirror: vi.fn() }));
 vi.mock("@/lib/storage", () => ({
   DRAFT_SCHEMA_VERSION: 11,
@@ -12,11 +13,13 @@ vi.mock("@/lib/storage", () => ({
   saveDraft: storage.save,
 }));
 vi.mock("@/lib/workspace", () => ({ syncWorkspaceTables: storage.mirror }));
+const signals: AbortSignal[] = [];
 type Flow = Parameters<typeof useAutosave>[0];
 type Auth = Parameters<typeof useAutosave>[1];
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  signals.length = 0;
   storage.mirror.mockResolvedValue(undefined);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -39,7 +42,20 @@ const flow = (name = "Original", id = "project-A"): Flow => ({
   },
 });
 function client(getUser: ReturnType<typeof vi.fn>, upsert: ReturnType<typeof vi.fn>) {
-  return { auth: { getUser }, from: () => ({ upsert }) } as unknown as SupabaseClient;
+  // The real builder is awaitable and takes an abort signal; the fake keeps both.
+  const builder = (...args: unknown[]) => {
+    const pending = (upsert as (...a: unknown[]) => Promise<unknown>)(...args);
+    return Object.assign(pending, {
+      abortSignal: (signal: AbortSignal) => {
+        signals.push(signal);
+        return pending;
+      },
+    });
+  };
+  return {
+    auth: { getUser },
+    from: () => ({ upsert: builder }),
+  } as unknown as SupabaseClient;
 }
 /** The page before any project is opened: nothing to save. */
 const unopened: Flow = {
@@ -233,6 +249,96 @@ describe("real autosave Hook under delayed requests", () => {
       expect(upsert).toHaveBeenCalledTimes(3);
       await act(async () => void (saved = await hook.current.flush()));
       expect(upsert).toHaveBeenCalledTimes(3);
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("gives up a save that stalls, aborts the request and keeps the edit unsaved", async () => {
+    vi.useFakeTimers();
+    const stalled = new Promise<{ error: null }>(() => {});
+    const upsert = vi.fn().mockReturnValueOnce(stalled).mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const hook = await mountHook(useRenderedAutosave, { flow: unopened, auth });
+    try {
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      let saved: boolean | null = null;
+      let leave!: Promise<void>;
+      await act(async () => {
+        leave = hook.current.flush().then((ok) => void (saved = ok));
+        await vi.advanceTimersByTimeAsync(SAVE_STEP_TIMEOUT_MS - 1);
+      });
+      // Still waiting: the page can say why the click has not taken effect.
+      expect(saved).toBe(null);
+      expect(hook.current.saving).toBe(true);
+      expect(hook.current.leaving).toBe(true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+        await leave;
+      });
+      expect(saved).toBe(false);
+      expect(hook.current.saving).toBe(false);
+      expect(hook.current.leaving).toBe(false);
+      expect(hook.current.saveError).toBe(SAVE_TIMEOUT_MESSAGE);
+      expect(signals[0].aborted).toBe(true);
+      // The edit is still owed: the next attempt to leave saves it.
+      await act(async () => void (saved = await hook.current.flush()));
+      expect(saved).toBe(true);
+      expect(upsert).toHaveBeenCalledTimes(2);
+      expect(hook.current.saveError).toBe("");
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("gives up when the session check stalls, before anything is written", async () => {
+    vi.useFakeTimers();
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockReturnValue(new Promise(() => {})), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const hook = await mountHook(useRenderedAutosave, { flow: unopened, auth });
+    try {
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      let saved = true;
+      await act(async () => {
+        const leave = hook.current.flush().then((ok) => void (saved = ok));
+        await vi.advanceTimersByTimeAsync(SAVE_STEP_TIMEOUT_MS);
+        await leave;
+      });
+      expect(saved).toBe(false);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(hook.current.saveError).toBe(SAVE_TIMEOUT_MESSAGE);
+    } finally {
+      await hook.unmount();
+      vi.useRealTimers();
+    }
+  });
+  it("a stalled mirror does not hold or fail a project that was saved", async () => {
+    vi.useFakeTimers();
+    storage.mirror.mockReturnValue(new Promise(() => {}));
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+    const auth = { userId: "A", supabase: sb };
+    const hook = await mountHook(useRenderedAutosave, { flow: unopened, auth });
+    try {
+      await hook.render({ flow: { ...flow("Loaded"), loadRevision: 1 }, auth });
+      await hook.render({ flow: { ...flow("Edited"), loadRevision: 1 }, auth });
+      let saved = false;
+      await act(async () => {
+        const leave = hook.current.flush().then((ok) => void (saved = ok));
+        await vi.advanceTimersByTimeAsync(SAVE_STEP_TIMEOUT_MS);
+        await leave;
+      });
+      expect(saved).toBe(true);
+      expect(hook.current.saveError).toBe("");
+      expect(hook.current.saving).toBe(false);
+      // The abandoned mirror is told to stop, so it cannot write over the
+      // rows of a later save's mirror.
+      const stillCurrent = storage.mirror.mock.calls[0][4] as () => boolean;
+      expect(stillCurrent()).toBe(false);
     } finally {
       await hook.unmount();
       vi.useRealTimers();

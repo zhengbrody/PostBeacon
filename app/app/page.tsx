@@ -51,7 +51,7 @@ export default function AppPage() {
     !authLoading && shouldResetForAccountBoundary(settledUserId, userId);
   const f = useLaunchFlow(authLoading ? undefined : userId);
   const { resetAccountBoundary } = f;
-  const { lastSaved, saveError, saving, saveNow, flush } = useAutosave(f, {
+  const { lastSaved, saveError, saving, leaving, saveNow, flush } = useAutosave(f, {
     userId,
     supabase,
     loading: authLoading || boundaryPending,
@@ -174,6 +174,7 @@ export default function AppPage() {
             lastSaved={lastSaved}
             saveError={saveError}
             saving={saving}
+            leaving={leaving}
             onSaveNow={async () => {
               const saved = await saveNow();
               if (saved && handoffAccepted && previewHandoff && f.profile) {

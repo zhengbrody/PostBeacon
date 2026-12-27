@@ -61,6 +61,7 @@ vi.mock("@/lib/supabase/client", () => {
       order: () => chain,
       limit: () => chain,
       in: () => chain,
+      abortSignal: () => chain,
       then: (done: (value: unknown) => unknown, fail?: (error: unknown) => unknown) => {
         backend.calls.push(`${table}.${op}`);
         const result = {
