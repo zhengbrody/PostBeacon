@@ -105,10 +105,12 @@ a real request. The wording mostly repeated the founder's own sentences. See
   to judge" read, the re-analysis path of the history dialog, the export of archived
   experiments, and any real page through the parse5 extractor. See
   `M28.0-protect-and-focus.md`.
-- M28.1: PR #32 and the changed contact prompt against a real request; `Open X`,
-  `I posted it myself` and `I sent it myself`; the 24h/72h check-ins, contact holds and
-  the edited guest draft, none of which has been used signed in or in a real browser on
-  production (deployed 2026-12-27, offline tests and jsdom only); mobile width.
+- M28.1, after the signed-in pass of 2026-12-27 (contact invited / paused / don't
+  contact again, the round's sent record, the refused negative number, an early note,
+  all surviving a reload): PR #32 and the changed contact prompt against a real request;
+  `Open X` and `I posted it myself`; a due 24h or 72h check-in; the edited guest draft
+  on the real preview route; signed-in mobile width. See
+  `M28.1-update-to-invitation.md`.
 
 The fixes for the five findings above are in `M27.4-first-run-fixes.md`, with what that
 milestone itself leaves unmeasured.

@@ -46,6 +46,7 @@ export function idleOutreach(
     message: "",
     canAskAgent: false,
     send: vi.fn(() => null),
+    recordRoundSent: vi.fn(() => null),
     draft: vi.fn(async () => undefined),
     dismissMessage: vi.fn(),
     ...overrides,

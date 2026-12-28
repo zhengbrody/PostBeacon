@@ -57,6 +57,8 @@ const refusal = (space: Space, step: Step, at: string) => {
   return result.ok ? "" : result.refusal;
 };
 
+/** A time stamped by a device whose clock ran three years ahead. */
+const YEARS = "2029-12-27T10:00:00.000Z";
 const POST = "The dashboard now shows which cron job failed last night. Open it and check.";
 const DM =
   "You said your nightly job failed without a word. Does this view show you the run?";
@@ -762,6 +764,116 @@ describe("round check-ins: the clock and the handoff record", () => {
     const first = ok(confirmed("public"), { type: "mark-posted", confirmed: true }, iso(0));
     const then = ok(first, { type: "mark-sent", confirmed: true }, iso(-5));
     expect(head(then).handoff).toMatchObject({ postedAt: iso(0), sentAt: iso(0) });
+  });
+
+  it("keeps a correct handoff when a later record comes from a clock that is behind", () => {
+    // Sent at T0; the next records come from a device 30 and 80 hours behind.
+    const sent = handedOver("self-checked");
+    for (const behind of [-30, -80]) {
+      const noted = ok(
+        sent,
+        { type: "record-check-in", checkpoint: "early", note: NOTE },
+        iso(behind)
+      );
+      expect(head(noted).handoff).toEqual({ sentAt: iso(0) });
+      expect(
+        refusal(noted, { type: "record-check-in", checkpoint: "24h", replies: 1 }, iso(1))
+      ).toMatch(/not open yet/);
+      expect(
+        refusal(noted, { type: "record-check-in", checkpoint: "72h", replies: 1 }, iso(2))
+      ).toMatch(/not open yet/);
+    }
+    // Nor does a second handoff record rewrite the first.
+    const posted = ok(
+      confirmed("public"),
+      { type: "mark-posted", confirmed: true },
+      iso(0)
+    );
+    const both = ok(posted, { type: "mark-sent", confirmed: true }, iso(-30));
+    expect(head(both).handoff).toMatchObject({ postedAt: iso(0), sentAt: iso(0) });
+  });
+
+  it("keeps a handoff dated years ahead: nothing resets the clock", () => {
+    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, YEARS);
+    const noted = ok(
+      sent,
+      { type: "record-check-in", checkpoint: "early", note: NOTE },
+      iso(5)
+    );
+    const posted = ok(noted, { type: "mark-posted", confirmed: true }, iso(6));
+    expect(head(posted).handoff).toMatchObject({ sentAt: YEARS, postedAt: YEARS });
+    expect(
+      refusal(posted, { type: "record-check-in", checkpoint: "24h", replies: 1 }, iso(40))
+    ).toMatch(/not open yet/);
+  });
+
+  it("never moves updatedAt backwards when a command carries an earlier time", () => {
+    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, iso(0));
+    const posted = ok(sent, { type: "mark-posted", confirmed: true }, iso(-5));
+    expect(head(posted).updatedAt).toBe(iso(0));
+    expect(head(posted).revision).toBe(head(sent).revision + 1);
+    const later = ok(posted, { type: "archive" }, iso(3));
+    expect(head(later).updatedAt).toBe(iso(3));
+    expect(normalizeRounds(JSON.parse(JSON.stringify(later.rounds)))).toEqual(later.rounds);
+  });
+
+  it("holds its clock rules over seeded random commands, clock jumps and reloads", () => {
+    // mulberry32: the same sequences on every run.
+    let seed = 0x5eed1234;
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+    const steps: Step[] = [
+      { type: "mark-sent", confirmed: true },
+      { type: "mark-posted", confirmed: true },
+      { type: "mark-copied" },
+      { type: "record-check-in", checkpoint: "early", replies: 1 },
+      { type: "record-check-in", checkpoint: "24h", replies: 2 },
+      { type: "record-check-in", checkpoint: "72h", notChecked: true },
+      { type: "archive" },
+    ];
+    const due = { "24h": 24 * HOUR, "72h": 72 * HOUR } as const;
+    let scheduled = 0;
+    for (let run = 0; run < 1500; run += 1) {
+      let space = confirmed(run % 2 ? "public" : "self-checked");
+      let real = T0;
+      let earliest = Infinity;
+      for (let step = 0; step < 24; step += 1) {
+        real += random() * 40 * HOUR;
+        // The device is up to 100 hours off either way; now and then by years.
+        const skew =
+          (random() * 200 - 100) * HOUR + (random() < 0.06 ? 3 * 365 * 24 * HOUR : 0);
+        const at = new Date(Math.round(real + skew)).toISOString();
+        const was = roundHandedOverAt(head(space));
+        const result = send(space, pick(steps), at);
+        if (result.ok) space = result.next;
+        if (random() < 0.2) {
+          const reloaded = normalizeRounds(JSON.parse(JSON.stringify(space.rounds)));
+          expect(reloaded).toEqual(space.rounds);
+          space = { rounds: reloaded };
+        }
+        const round = head(space);
+        const handedOverAt = roundHandedOverAt(round);
+        if (!handedOverAt) continue;
+        const now = Date.parse(handedOverAt);
+        // Nothing moves the clock back, whatever the device says the time is.
+        if (was) expect(now).toBe(Date.parse(was));
+        earliest = Math.min(earliest, now);
+        for (const entry of round.checkIns ?? []) {
+          if (entry.checkpoint === "early") continue;
+          scheduled += 1;
+          expect(Date.parse(entry.recordedAt)).toBeGreaterThanOrEqual(
+            earliest + due[entry.checkpoint]
+          );
+        }
+      }
+    }
+    // The run reached what it guards.
+    expect(scheduled).toBeGreaterThan(2000);
   });
 
   it("adds the sent record to the posted one instead of replacing it", () => {

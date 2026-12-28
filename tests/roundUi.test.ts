@@ -17,7 +17,19 @@ let container: HTMLDivElement;
 let root: Root;
 let latest: FlowState;
 const clipboard = { writeText: vi.fn(async (_text: string) => undefined) };
-const opened = vi.fn();
+/** What `window.open` hands back when the browser allows the tab. */
+const newTab = () => ({
+  opener: window as Window | null,
+  document: document.implementation.createHTMLDocument("tab"),
+  location: { href: "" },
+});
+let tab: ReturnType<typeof newTab>;
+const opened = vi.fn((): unknown => tab);
+/** Where the opened tab was sent, and how. */
+const followed = () => {
+  const link = tab.document.querySelector("a");
+  return link ? { href: link.href, rel: link.rel } : null;
+};
 
 function Harness({ base, owner }: { base: FlowState; owner: string | null }) {
   const [state, dispatch] = useReducer(flowReducer, base);
@@ -84,6 +96,7 @@ const DM = "The dashboard now shows which job failed. Was the failed run easy to
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  tab = newTab();
   Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
   vi.stubGlobal("open", opened);
 });
@@ -138,12 +151,12 @@ describe("round card", () => {
     expect(text()).toContain("Copied. Nothing was posted or sent.");
     expect(text()).toContain("Copied, not recorded as posted");
     await click("Open X");
-    expect(opened).toHaveBeenCalledWith(
-      "https://x.com/compose/post",
-      "_blank",
-      "noopener,noreferrer"
-    );
-    expect(text()).toContain("Open X clicked, not recorded as posted");
+    // An empty tab, cut off from this page, then sent on without a referrer.
+    expect(opened).toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener).toBeNull();
+    expect(followed()).toEqual({ href: "https://x.com/compose/post", rel: "noreferrer" });
+    expect(text()).toContain("X opened in a new tab.");
+    expect(text()).toContain("X opened, not recorded as posted");
     expect(round()!.handoff!.postedAt).toBeUndefined();
 
     expect(button("Record as posted").disabled).toBe(true);
@@ -303,6 +316,145 @@ describe("round card", () => {
     expect(roundStatus(latest.workspace.rounds, new Date()).text).toBe(
       "24h not checked · 72h check-in in 2d"
     );
+  });
+
+  /** A confirmed public round, typed by hand. */
+  async function confirmedPublic() {
+    await mount(project(false));
+    await answer();
+    await type("Public post (X)", POST);
+    await type("One-to-one message", DM);
+    await act(async () =>
+      Array.from(container.querySelectorAll("button"))
+        .filter((b) => b.textContent?.trim() === "Save")[1]
+        .click()
+    );
+    await click("Save");
+    await tick("I read every word");
+    await click("Confirm invitation");
+  }
+
+  it("does not record Open X when the browser blocked the new tab", async () => {
+    await confirmedPublic();
+    opened.mockReturnValueOnce(null);
+    await click("Open X");
+    expect(round()!.handoff?.openedAt).toBeUndefined();
+    expect(text()).toContain("Your browser blocked the new tab.");
+    expect(text()).toContain("Nothing was recorded as opened or posted.");
+    expect(text()).toContain("Not copied yet");
+    expect(text()).not.toContain("X opened");
+    // A browser that throws instead of returning nothing is read the same way.
+    opened.mockImplementationOnce(() => {
+      throw new Error("blocked");
+    });
+    await click("Open X");
+    expect(round()!.handoff?.openedAt).toBeUndefined();
+    // Once the tab opens, the record is made and the warning goes.
+    await click("Open X");
+    expect(round()!.handoff?.openedAt).toBeDefined();
+    expect(text()).not.toContain("Your browser blocked the new tab.");
+    expect(text()).toContain("X opened, not recorded as posted");
+  });
+
+  it("submits each form from its own button and from Enter, and from nothing else", async () => {
+    /** The button Enter presses in a text field: the form's first submit button. */
+    const enterButton = (form: HTMLFormElement) =>
+      Array.from(form.querySelectorAll("button")).filter((b) => b.type === "submit");
+    const forms = () => Array.from(container.querySelectorAll("form"));
+    const outsideForms = () =>
+      Array.from(container.querySelectorAll("button")).filter((b) => !b.closest("form"));
+
+    // Start invitation: one form, one submit button, and Enter reaches it.
+    await mount(project(false));
+    expect(forms()).toHaveLength(1);
+    expect(enterButton(forms()[0]).map((b) => b.textContent)).toEqual(["Start invitation"]);
+    await type("What changed", "The dashboard now shows which cron job failed last night.");
+    await type("Who should try it", "People who run nightly cron jobs");
+    await type("The one thing to try", "Open the dashboard and check last night's runs");
+    await type("The one question", "Was the failed run easy to find?");
+    await act(async () => forms()[0].requestSubmit(enterButton(forms()[0])[0]));
+    expect(round()).toMatchObject({ status: "draft", revision: 0 });
+
+    // Change these answers: the same form, with its own submit button.
+    expect(enterButton(forms()[0]).map((b) => b.textContent)).toEqual(["Save answers"]);
+    await type("Who should try it", "People who run cron jobs at night");
+    await act(async () => forms()[0].requestSubmit(enterButton(forms()[0])[0]));
+    expect(round()).toMatchObject({
+      revision: 1,
+      audience: "People who run cron jobs at night",
+    });
+    // Every button outside a form is a plain button.
+    expect(outsideForms().every((b) => b.type === "button")).toBe(true);
+
+    // The check-in form: "Save" submits; the shortcuts beside it never do.
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    await type("One-to-one message", DM);
+    await click("Save");
+    await tick("I read every word");
+    await click("Confirm invitation");
+    await tick("I sent it myself");
+    await click("Record as sent");
+    await wait(24 * HOUR);
+    const checkIn = forms().at(-1)!;
+    expect(enterButton(checkIn).map((b) => b.textContent)).toEqual(["Save check-in"]);
+    const submitted = vi.fn();
+    checkIn.addEventListener("submit", submitted);
+    await type("Note (optional)", "One reply so far");
+    await click("I didn't check");
+    expect(submitted).not.toHaveBeenCalled();
+    await type("Replies", "1");
+    await act(async () => checkIn.requestSubmit(enterButton(checkIn)[0]));
+    expect(submitted).toHaveBeenCalledTimes(1);
+    expect(round()!.checkIns).toEqual([
+      {
+        checkpoint: "24h",
+        recordedAt: "2026-12-28T10:00:00.000Z",
+        replies: 1,
+        note: "One reply so far",
+      },
+    ]);
+  });
+
+  it("gives every button, field and checkbox of the card a 44 px target on a phone", async () => {
+    const TOUCH = "max-sm:min-h-11";
+    const untouched = () =>
+      [
+        ...Array.from(container.querySelectorAll("button, input:not([type]), textarea")),
+        ...Array.from(
+          container.querySelectorAll("input[type=checkbox], input[type=radio]")
+        ).map((box) => box.closest("label")!),
+        ...Array.from(container.querySelectorAll("#round a")),
+      ]
+        .filter((el) => !el.classList.contains(TOUCH))
+        .map((el) => el.textContent || el.id);
+    await mount(project(false));
+    expect(untouched()).toEqual([]);
+    await answer();
+    expect(untouched()).toEqual([]);
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    await type("Public post (X)", POST);
+    await type("One-to-one message", DM);
+    await act(async () =>
+      Array.from(container.querySelectorAll("button"))
+        .filter((b) => b.textContent?.trim() === "Save")[1]
+        .click()
+    );
+    await click("Save");
+    await tick("I read every word");
+    await click("Confirm invitation");
+    expect(untouched()).toEqual([]);
+    await tick("I sent it myself");
+    await click("Record as sent");
+    await wait(24 * HOUR);
+    expect(text()).toContain("24h check-in: what did you see?");
+    expect(untouched()).toEqual([]);
+    await tick("I posted it myself");
+    await type("Link to your post", "https://x.com/me/status/1");
+    await click("Record as posted");
+    expect(container.querySelector("#round a")!.textContent).toBe("Open your post");
+    expect(untouched()).toEqual([]);
   });
 
   it("offers no public post for a change that is not public", async () => {

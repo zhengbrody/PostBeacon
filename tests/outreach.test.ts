@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { boundedCopilotRequest } from "@/lib/api";
 import { DEMO_PROJECT } from "@/lib/demo";
 import {
+  outreachLinkKey,
   OUTREACH_LIMITS,
   applyOutreachCommand,
   asOutreachDrafts,
@@ -1139,7 +1140,7 @@ describe("outreach: don't contact again", () => {
   it("stays on the list, counts toward the cap and stops the same person being added again", () => {
     let space: Space = stopped(ok({}, add("a")));
     expect(refusal(space, add("again", { url: one(space).url }))).toContain(
-      "marked as don't contact again"
+      "as don't contact again, and this is the same link"
     );
     for (let i = 1; i < OUTREACH_LIMITS.contacts; i += 1) space = ok(space, add(`c${i}`));
     expect(space.outreach).toHaveLength(OUTREACH_LIMITS.contacts);
@@ -1223,7 +1224,8 @@ describe("outreach: the new contact state in storage, export and model requests"
     } as unknown as Parameters<typeof toMarkdown>[0];
     const md = toMarkdown(snap);
     expect(md).toContain("## People to contact");
-    expect(md).toContain(`You recorded inviting them ${later} with: ${CHANGE}`);
+    expect(md).toContain(`You recorded inviting them on 2026-12-27 with: ${CHANGE}`);
+    expect(md).not.toContain(later);
     expect(md).toContain("(Needs a message; Paused)");
     expect(md).toContain("(Needs a message; Don't contact again)");
     const json = JSON.parse(toJson(snap));
@@ -1313,5 +1315,215 @@ describe("outreach: the new contact state in storage, export and model requests"
     expect(kept.messageSource).toBeUndefined();
     expect(kept.factIds).toBeUndefined();
     expect(flowReducer(load([a]), again).workspace.outreach).toBeUndefined();
+  });
+});
+
+/* ---------- M28.1 follow-ups: the same link, the close time ---------- */
+
+describe("outreach: the same person is not added twice", () => {
+  const URL_A = "https://forum.example/u/Ada";
+  const SAME = [
+    "https://forum.example/u/Ada/",
+    "https://forum.example/u/Ada?utm_source=x",
+    "https://forum.example/u/Ada#a",
+    "http://forum.example/u/Ada",
+    "https://www.forum.example/u/Ada",
+    "https://FORUM.Example/u/Ada",
+    "HTTP://WWW.FORUM.EXAMPLE/u/Ada/?utm_campaign=1#top",
+  ];
+  const marked = (extra: Partial<OutreachCommand & { type: "add" }> = {}): Space =>
+    step(ok({}, add("a", { label: "Ada from the forum", url: URL_A, ...extra })), {
+      type: "stop-contact",
+      confirmed: true,
+    });
+
+  it("compares links by host, path and the parameters that name the page", () => {
+    for (const link of SAME) expect(outreachLinkKey(link)).toBe("forum.example/u/Ada");
+    expect(outreachLinkKey("https://forum.example/u/ada")).toBe("forum.example/u/ada");
+    expect(outreachLinkKey("https://forum.example/")).toBe("forum.example");
+    expect(outreachLinkKey("https://forum.example:8443/u")).toBe("forum.example:8443/u");
+    expect(outreachLinkKey("https://news.example/item?id=1#c")).toBe(
+      "news.example/item?id=1"
+    );
+    // Tracking parameters go, the rest are sorted.
+    expect(
+      outreachLinkKey("https://x.example/p?b=2&utm_source=share&a=1&fbclid=z&ref_src=tw")
+    ).toBe("x.example/p?a=1&b=2");
+    expect(outreachLinkKey("not a link")).toBeUndefined();
+    expect(outreachLinkKey(undefined)).toBeUndefined();
+  });
+
+  it("keeps two people apart when only a query parameter names them, marked or not", () => {
+    const pairs = [
+      [
+        "https://news.ycombinator.com/item?id=41000001",
+        "https://news.ycombinator.com/item?id=42999999",
+      ],
+      [
+        "https://news.ycombinator.com/user?id=ann",
+        "https://news.ycombinator.com/user?id=bob",
+      ],
+      ["https://youtube.com/watch?v=AAA", "https://youtube.com/watch?v=BBB"],
+      [
+        "https://social.example/profile.php?id=1",
+        "https://social.example/profile.php?id=2",
+      ],
+      [
+        "https://board.example/viewtopic.php?t=10",
+        "https://board.example/viewtopic.php?t=11",
+      ],
+      ["https://blog.example/?p=7", "https://blog.example/?p=8"],
+      ["https://app.example/thread?commentId=5", "https://app.example/thread?commentId=6"],
+    ];
+    for (const [first, second] of pairs) {
+      const plain = ok({}, add("a", { url: first }));
+      expect(ok(plain, add("b", { url: second })).outreach).toHaveLength(2);
+      const space = step(plain, { type: "stop-contact", confirmed: true });
+      expect(ok(space, add("b", { url: second })).outreach).toHaveLength(2);
+      // The same person again, with a share parameter and the fragment, is refused.
+      expect(refusal(space, add("c", { url: `${first}&utm_source=share#x` }))).toContain(
+        "this is the same link"
+      );
+      expect(refusal(plain, add("c", { url: `${first}&utm_source=share#x` }))).toBe(
+        "That link is already on the list."
+      );
+    }
+  });
+
+  it("treats a parameter that may be an identifier as part of the link", () => {
+    for (const name of [
+      "ref",
+      "si",
+      "share",
+      "share_id",
+      "sharing",
+      "shared",
+      "referrer",
+      "utm_id",
+    ]) {
+      const first = `https://app.example/view?${name}=abc123`;
+      const second = `https://app.example/view?${name}=def456`;
+      const plain = ok({}, add("a", { url: first }));
+      expect(ok(plain, add("b", { url: second })).outreach).toHaveLength(2);
+      const space = step(plain, { type: "stop-contact", confirmed: true });
+      expect(ok(space, add("b", { url: second })).outreach).toHaveLength(2);
+      expect(refusal(space, add("c", { url: first }))).toContain("this is the same link");
+    }
+  });
+
+  it("recognises a marked profile link shared with tracking parameters", () => {
+    const space = marked({ url: "https://linkedin.com/in/ann" });
+    for (const url of [
+      "https://www.linkedin.com/in/ann?utm_source=share",
+      "https://linkedin.com/in/ann/?utm_medium=member_desktop&ref_src=x&gclid=abc",
+    ])
+      expect(refusal(space, add("again", { url }))).toContain(
+        `You marked "Ada from the forum" as don't contact again, and this is the same link`
+      );
+  });
+
+  it("refuses every obvious spelling of a don't-contact-again link, naming the mark and the undo", () => {
+    const space = marked();
+    for (const [index, url] of SAME.entries()) {
+      const said = refusal(space, add(`again-${index}`, { label: "Someone new", url }));
+      expect(said).toContain(`You marked "Ada from the forum" as don't contact again`);
+      expect(said).toContain("this is the same link");
+      expect(said).toContain('tick "Yes, I may contact this person again"');
+    }
+    // A different path, or the same path in another letter case, is another link.
+    for (const url of ["https://forum.example/u/Bea", "https://forum.example/u/ada"])
+      expect(ok(space, add("other", { url })).outreach).toHaveLength(2);
+  });
+
+  it("refuses a re-add with no link and the same label, and only then", () => {
+    for (const space of [marked(), marked({ url: undefined })]) {
+      for (const label of ["Ada from the forum", "  ada FROM the forum  "]) {
+        const said = refusal(space, add("again", { label, url: undefined }));
+        expect(said).toContain("as don't contact again, and this is the same label");
+        expect(said).toContain('tick "Yes, I may contact this person again"');
+      }
+      expect(
+        ok(space, add("b", { label: "Ada from the forums", url: undefined })).outreach
+      ).toHaveLength(2);
+    }
+    // The label is compared only when the new entry has no link of its own.
+    expect(
+      ok(
+        marked(),
+        add("b", { label: "Ada from the forum", url: "https://other.example/a" })
+      ).outreach
+    ).toHaveLength(2);
+    // Two ordinary people may share a label.
+    const plain = ok({}, add("a", { url: undefined }));
+    expect(ok(plain, add("b", { url: undefined })).outreach).toHaveLength(2);
+  });
+
+  it("lets the person be added again once the mark is undone", () => {
+    const space = marked({ url: undefined });
+    const allowed = step(space, { type: "allow-contact", confirmed: true });
+    expect(
+      ok(allowed, add("b", { label: "Ada from the forum", url: undefined })).outreach
+    ).toHaveLength(2);
+  });
+
+  it("refuses the same link for an ordinary contact under the same rule", () => {
+    const space = ok({}, add("a", { url: "https://news.example/item?id=1" }));
+    for (const url of [
+      "http://www.news.example/item/?id=1#comment",
+      "https://NEWS.example/item?id=1",
+    ])
+      expect(refusal(space, add("b", { url }))).toBe("That link is already on the list.");
+  });
+
+  it("keeps a line break in a label or need inside its Markdown bullet", () => {
+    for (const br of ["\n", "\r\n", "\r", "\u2028"]) {
+      const contact = {
+        ...one(ok({}, add("a"))),
+        label: `Ada${br}# H`,
+        need: `Needs help${br}# H2`,
+        invitedRound: { roundId: "r", change: `Changed${br}# H3`, at: later },
+      } as OutreachContact;
+      const md = toMarkdown({
+        profile: DEMO_PROJECT.profile,
+        strategy: null,
+        result: null,
+        workspace: { experiments: [], taskLog: [], outreach: [contact] },
+      } as unknown as Parameters<typeof toMarkdown>[0]);
+      expect(md).toContain("- **Ada # H** (");
+      expect(md).toContain("  - Their need: Needs help # H2");
+      expect(md).toContain("with: Changed # H3");
+      expect(md.split(/\r\n|[\r\n\u2028]/).some((line) => line.startsWith("# H"))).toBe(
+        false
+      );
+    }
+  });
+});
+
+describe("outreach: when a contact was closed", () => {
+  const sent = () => step(drafted(), { type: "mark-sent", confirmed: true });
+
+  it("keeps the close time of a replied and a no-reply contact across a reload", () => {
+    for (const command of [
+      { type: "record-reply", reply: "They asked about pricing", at: later },
+      { type: "mark-no-reply", at: later },
+    ]) {
+      const closed = step(sent(), command);
+      expect(one(closed).closedAt).toBe(later);
+      const stored = JSON.parse(JSON.stringify(closed.outreach));
+      expect(normalizeOutreach(stored)).toEqual(stored);
+      expect(normalizeOutreach(stored)[0].closedAt).toBe(later);
+    }
+  });
+
+  it("drops a close time that is not a date, or that sits on an open contact", () => {
+    const closed = JSON.parse(
+      JSON.stringify(step(sent(), { type: "mark-no-reply", at: later }).outreach)
+    );
+    for (const closedAt of ["soon", 7, null, ""])
+      expect(normalizeOutreach([{ ...closed[0], closedAt }])[0].closedAt).toBeUndefined();
+    const open = JSON.parse(JSON.stringify(sent().outreach));
+    expect(
+      normalizeOutreach([{ ...open[0], closedAt: later }])[0].closedAt
+    ).toBeUndefined();
   });
 });
