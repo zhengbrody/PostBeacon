@@ -4,8 +4,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
+  OUTREACH_HOLD_LABEL,
   OUTREACH_LIMITS,
   OUTREACH_STATUS_LABEL,
+  awaitsDraft,
+  outreachHold,
   outreachMessageHints,
   outreachMessageIssues,
 } from "@/lib/outreach";
@@ -27,6 +30,171 @@ const TONE: Record<OutreachContact["status"], string> = {
 const newId = () =>
   `oc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 const now = () => new Date().toISOString();
+
+/** The founder's own report that this person was invited with a confirmed round. */
+function InvitedLine({
+  contact,
+  controller,
+  locked,
+}: {
+  contact: OutreachContact;
+  controller: OutreachController;
+  locked: boolean;
+}) {
+  const bound = { contactId: contact.id, revision: contact.revision, at: now() };
+  const { round } = controller;
+  const invited = contact.invitedRound;
+  const canInvite = !locked && round && invited?.roundId !== round.id;
+  if (!invited && !canInvite) return null;
+  return (
+    <div className="mt-3 space-y-2 text-xs leading-relaxed text-neutral-400">
+      {invited && (
+        <p className="break-words">
+          You recorded inviting them on {new Date(invited.at).toLocaleDateString()} with: “
+          {invited.change}”. PostBeacon sent nothing.{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => controller.send({ type: "undo-invited", ...bound })}
+          >
+            Undo
+          </button>
+        </p>
+      )}
+      {canInvite && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 break-words">
+            Your confirmed update: “{round.change}”
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              controller.send({ type: "mark-invited", roundId: round.id, ...bound })
+            }
+          >
+            I invited them with this update
+          </Button>
+          <span className="basis-full text-neutral-500">
+            This notes the person only. It does not record the update itself as posted or
+            sent; do that on the Update to invitation card.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A paused or "don't contact again" contact: kept, quiet, and no way to send. */
+function HeldRow({
+  contact,
+  controller,
+  hold,
+}: {
+  contact: OutreachContact;
+  controller: OutreachController;
+  hold: "paused" | "do-not-contact";
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  const bound = { contactId: contact.id, revision: contact.revision, at: now() };
+  return (
+    <li className="rounded-lg border border-line/40 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="rounded border border-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+          {OUTREACH_HOLD_LABEL[hold]}
+        </span>
+        <span className="min-w-0 flex-1 break-words text-sm text-neutral-400">
+          {contact.label}
+          {contact.sentAt && ` · ${OUTREACH_STATUS_LABEL[contact.status]}`}
+        </span>
+        {hold === "paused" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => controller.send({ type: "resume", ...bound })}
+          >
+            Resume
+          </Button>
+        )}
+      </div>
+      <p className="mt-1 break-words text-xs leading-relaxed text-neutral-500">
+        {hold === "paused"
+          ? "They stay on the list. This card asks for no draft for them until you resume."
+          : "They stay on the list, marked. This card asks for no draft for them, and nothing can be recorded as sent or invited."}{" "}
+        Their need: {contact.need}
+      </p>
+      <InvitedLine contact={contact} controller={controller} locked />
+      {hold === "do-not-contact" && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-neutral-400">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            Yes, I may contact this person again
+          </label>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!confirmed}
+            onClick={() => controller.send({ type: "allow-contact", confirmed, ...bound })}
+          >
+            Allow contact again
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Not now, or never again. The second needs an explicit yes. */
+function HoldControls({
+  contact,
+  controller,
+}: {
+  contact: OutreachContact;
+  controller: OutreachController;
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  const bound = { contactId: contact.id, revision: contact.revision, at: now() };
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-xs text-neutral-500">
+        Not now, or don&apos;t contact again
+      </summary>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => controller.send({ type: "pause", ...bound })}
+        >
+          Not now
+        </Button>
+        <label className="flex items-center gap-2 text-xs text-neutral-300">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => setConfirmed(e.target.checked)}
+          />
+          Yes, don&apos;t contact this person again
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!confirmed}
+          onClick={() => controller.send({ type: "stop-contact", confirmed, ...bound })}
+        >
+          Don&apos;t contact again
+        </Button>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+        “Don&apos;t contact again” keeps them on the list, discards a waiting agent draft
+        and this card stops asking the agent to draft for them. You can undo it.
+      </p>
+    </details>
+  );
+}
 
 function ContactRow({
   contact,
@@ -50,6 +218,8 @@ function ContactRow({
     ? outreachMessageHints(contact, controller.contacts, controller.facts)
     : [];
   const id = `outreach-${contact.id}`;
+  const hold = outreachHold(contact);
+  if (hold) return <HeldRow contact={contact} controller={controller} hold={hold} />;
 
   const copy = async () => {
     try {
@@ -226,6 +396,8 @@ function ContactRow({
           )}
         </div>
       )}
+      <InvitedLine contact={contact} controller={controller} locked={false} />
+      <HoldControls contact={contact} controller={controller} />
     </li>
   );
 }
@@ -239,7 +411,7 @@ export function OutreachCard({ controller }: { controller: OutreachController })
   const [url, setUrl] = useState("");
   const [need, setNeed] = useState("");
   const { contacts, summary, suggestions } = controller;
-  const waiting = contacts.filter((c) => c.status === "new").length;
+  const waiting = contacts.filter(awaitsDraft).length;
   const full = contacts.length >= OUTREACH_LIMITS.contacts;
 
   const add = () => {
@@ -269,7 +441,14 @@ export function OutreachCard({ controller }: { controller: OutreachController })
         <h2 id="outreach-title" className="mt-0.5 text-sm font-semibold text-neutral-100">
           {summary.total === 0
             ? "Reach the people who already described this problem"
-            : `${summary.total} on the list · ${summary.toReview} to review · ${summary.awaiting} awaiting a reply · ${summary.replied} replied`}
+            : [
+                `${summary.total} on the list`,
+                `${summary.toReview} to review`,
+                `${summary.awaiting} awaiting a reply`,
+                `${summary.replied} replied`,
+                ...(summary.paused ? [`${summary.paused} paused`] : []),
+                ...(summary.stopped ? [`${summary.stopped} not to contact again`] : []),
+              ].join(" · ")}
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-neutral-400">
           Add someone who said they need this. The agent drafts a short message from your

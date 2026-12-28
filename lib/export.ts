@@ -1,3 +1,4 @@
+import { OUTREACH_HOLD_LABEL, OUTREACH_STATUS_LABEL, outreachHold } from "./outreach";
 import { ROUND_AVAILABILITY_LABEL, ROUND_STATUS_LABEL, roundCheckInSummary } from "./round";
 import type {
   Experiment,
@@ -129,6 +130,21 @@ export function toMarkdown(snap: ExportSnapshot): string {
         );
       if (round.origin)
         out.push(`  - Announces your verified task: ${round.origin.taskTitle}`);
+    }
+    out.push("");
+  }
+  if (workspace?.outreach?.length) {
+    out.push("## People to contact", "");
+    for (const contact of workspace.outreach) {
+      const hold = outreachHold(contact);
+      out.push(
+        `- **${contact.label}** (${OUTREACH_STATUS_LABEL[contact.status]}${hold ? `; ${OUTREACH_HOLD_LABEL[hold]}` : ""})${contact.url ? ` ${contact.url}` : ""}`,
+        `  - Their need: ${contact.need}`
+      );
+      if (contact.invitedRound)
+        out.push(
+          `  - You recorded inviting them ${contact.invitedRound.at} with: ${contact.invitedRound.change}`
+        );
     }
     out.push("");
   }
