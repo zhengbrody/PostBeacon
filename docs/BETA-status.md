@@ -15,6 +15,9 @@ Updated 2026-12-27. One page for "what can a founder do on postbeacon.app today"
 | One product task per week | live | Today → This week's task |
 | People to contact | live | Add a person, agent drafts, you send |
 | One update becomes one invitation | live | Today → More tools → Update to invitation; you post and send |
+| 24h and 72h check-ins for an invitation | live | Record what you saw, "Nothing yet" or "I didn't check"; no verdict |
+| Contact marked invited, paused or don't contact again | live | People to contact; your own report, nothing is sent |
+| Edit and copy the signed-out preview draft | live | Signed-out preview; the edit stays in the browser |
 | Agent plan with every step in one place | live | Top of `/app` |
 
 ## Built and deployed, switched off
@@ -102,8 +105,10 @@ a real request. The wording mostly repeated the founder's own sentences. See
   to judge" read, the re-analysis path of the history dialog, the export of archived
   experiments, and any real page through the parse5 extractor. See
   `M28.0-protect-and-focus.md`.
-- M28.1: PR #32 against a real request, `Open X` and `I posted it myself`, and the
-  card at mobile width.
+- M28.1: PR #32 and the changed contact prompt against a real request; `Open X`,
+  `I posted it myself` and `I sent it myself`; the 24h/72h check-ins, contact holds and
+  the edited guest draft, none of which has been used signed in or in a real browser on
+  production (deployed 2026-12-27, offline tests and jsdom only); mobile width.
 
 The fixes for the five findings above are in `M27.4-first-run-fixes.md`, with what that
 milestone itself leaves unmeasured.
