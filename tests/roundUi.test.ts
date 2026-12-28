@@ -457,34 +457,6 @@ describe("round card", () => {
     expect(untouched()).toEqual([]);
   });
 
-  it("lets an early note restart the count when the handoff is dated years ahead", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    vi.setSystemTime(new Date("2026-12-27T09:00:00.000Z"));
-    await mount(project(false));
-    await answer("I checked it myself");
-    await type("One-to-one message", DM);
-    await click("Save");
-    await tick("I read every word");
-    await click("Confirm invitation");
-    // The device clock jumps three years ahead before the handoff is recorded.
-    vi.setSystemTime(new Date("2029-12-27T10:00:00.000Z"));
-    await tick("I sent it myself");
-    await click("Record as sent");
-    expect(text()).not.toContain("more than 30 days ahead");
-
-    // The same round once the clock is right again.
-    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
-    await wait(30_000);
-    expect(text()).toContain("recorded with a date more than 30 days ahead of this device");
-    await type("Note (optional)", "Sent it this morning");
-    await click("Save early note");
-    expect(round()!.handoff).toEqual({ sentAt: "2026-12-27T10:00:30.000Z" });
-    expect(text()).not.toContain("more than 30 days ahead");
-    expect(text()).toContain("24h check-in · opens in 1d");
-    await wait(24 * HOUR);
-    expect(text()).toContain("24h check-in: what did you see?");
-  });
-
   it("offers no public post for a change that is not public", async () => {
     await mount(project(false));
     await answer("I checked it myself");

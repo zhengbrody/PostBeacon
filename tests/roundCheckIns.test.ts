@@ -6,14 +6,12 @@ import { toJson, toMarkdown } from "@/lib/export";
 import { DRAFT_SCHEMA_VERSION, migrateDraft } from "@/lib/storage";
 import { safeProductEventProperties } from "@/lib/productAnalytics";
 import {
-  HANDOFF_IMPLAUSIBLE_MS,
   ROUND_LIMITS,
   applyRoundCommand,
   normalizeRounds,
   parseCheckInCount,
   roundCheckInStates,
   roundCheckInSummary,
-  roundClockAhead,
   roundHandedOverAt,
   type RoundCommand,
   type RoundContext,
@@ -795,89 +793,18 @@ describe("round check-ins: the clock and the handoff record", () => {
     expect(head(both).handoff).toMatchObject({ postedAt: iso(0), sentAt: iso(0) });
   });
 
-  it("keeps a handoff that is ahead by less than 30 days, however it got there", () => {
-    const ahead = ok(
-      confirmed("self-checked"),
-      { type: "mark-sent", confirmed: true },
-      new Date(T0 + HANDOFF_IMPLAUSIBLE_MS).toISOString()
-    );
-    expect(roundClockAhead(head(ahead), new Date(T0))).toBe(false);
-    const noted = ok(
-      ahead,
-      { type: "record-check-in", checkpoint: "early", note: NOTE },
-      iso(0)
-    );
-    expect(head(noted).handoff).toEqual(head(ahead).handoff);
-  });
-
-  it("restarts the count from an early note when the handoff is years ahead", () => {
-    const sent = ok(
-      confirmed("self-checked"),
-      { type: "mark-sent", confirmed: true },
-      YEARS
-    );
-    expect(roundClockAhead(head(sent), new Date(T0))).toBe(true);
-    // A check-in that is not open yet is refused and corrects nothing.
-    expect(
-      refusal(sent, { type: "record-check-in", checkpoint: "24h", replies: 1 }, iso(0))
-    ).toMatch(/not open yet/);
+  it("keeps a handoff dated years ahead: nothing resets the clock", () => {
+    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, YEARS);
     const noted = ok(
       sent,
       { type: "record-check-in", checkpoint: "early", note: NOTE },
       iso(5)
     );
-    // The count starts at the note, not earlier: 24h after it and no sooner.
-    expect(head(noted).handoff).toEqual({ sentAt: iso(5) });
-    expect(roundClockAhead(head(noted), new Date(T0))).toBe(false);
+    const posted = ok(noted, { type: "mark-posted", confirmed: true }, iso(6));
+    expect(head(posted).handoff).toMatchObject({ sentAt: YEARS, postedAt: YEARS });
     expect(
-      refusal(
-        noted,
-        { type: "record-check-in", checkpoint: "24h", replies: 1 },
-        iso(29, -1)
-      )
+      refusal(posted, { type: "record-check-in", checkpoint: "24h", replies: 1 }, iso(40))
     ).toMatch(/not open yet/);
-    const day = ok(
-      noted,
-      { type: "record-check-in", checkpoint: "24h", replies: 1 },
-      iso(29)
-    );
-    expect(normalizeRounds(JSON.parse(JSON.stringify(day.rounds)))).toEqual(day.rounds);
-  });
-
-  it("corrects both handoff times when the other handoff is recorded", () => {
-    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, YEARS);
-    const posted = ok(sent, { type: "mark-posted", confirmed: true }, iso(0));
-    expect(head(posted).handoff).toMatchObject({ sentAt: iso(0), postedAt: iso(0) });
-    // The same the other way round, with the posted time being the wrong one.
-    const first = ok(confirmed("public"), { type: "mark-posted", confirmed: true }, YEARS);
-    const then = ok(first, { type: "mark-sent", confirmed: true }, iso(0));
-    expect(head(then).handoff).toMatchObject({ postedAt: iso(0), sentAt: iso(0) });
-    expect(head(then).handoff!.postedText).toBe(POST);
-    expect(normalizeRounds(JSON.parse(JSON.stringify(then.rounds)))).toEqual(then.rounds);
-  });
-
-  it("never puts a handoff before the confirmation, and keeps one a check-in relies on", () => {
-    // confirmed() is stamped an hour before T0: a record older than that is no proof.
-    const sent = ok(
-      confirmed("self-checked"),
-      { type: "mark-sent", confirmed: true },
-      YEARS
-    );
-    const before = ok(
-      sent,
-      { type: "record-check-in", checkpoint: "early", note: NOTE },
-      iso(-1, -1)
-    );
-    expect(head(before).handoff).toEqual({ sentAt: YEARS });
-    // With an entry recorded against it, the time stays for good.
-    expect(roundClockAhead(head(before), new Date(T0))).toBe(false);
-    const again = ok(
-      before,
-      { type: "record-check-in", checkpoint: "early", replies: 1 },
-      iso(3)
-    );
-    expect(head(again).handoff).toEqual({ sentAt: YEARS });
-    expect(normalizeRounds(JSON.parse(JSON.stringify(again.rounds)))).toEqual(again.rounds);
   });
 
   it("never moves updatedAt backwards when a command carries an earlier time", () => {
@@ -910,11 +837,9 @@ describe("round check-ins: the clock and the handoff record", () => {
       { type: "archive" },
     ];
     const due = { "24h": 24 * HOUR, "72h": 72 * HOUR } as const;
-    let corrections = 0;
     let scheduled = 0;
     for (let run = 0; run < 1500; run += 1) {
       let space = confirmed(run % 2 ? "public" : "self-checked");
-      const confirmedMs = Date.parse(head(space).confirmedAt!);
       let real = T0;
       let earliest = Infinity;
       for (let step = 0; step < 24; step += 1) {
@@ -923,8 +848,7 @@ describe("round check-ins: the clock and the handoff record", () => {
         const skew =
           (random() * 200 - 100) * HOUR + (random() < 0.06 ? 3 * 365 * 24 * HOUR : 0);
         const at = new Date(Math.round(real + skew)).toISOString();
-        const before = head(space);
-        const was = roundHandedOverAt(before);
+        const was = roundHandedOverAt(head(space));
         const result = send(space, pick(steps), at);
         if (result.ok) space = result.next;
         if (random() < 0.2) {
@@ -936,14 +860,8 @@ describe("round check-ins: the clock and the handoff record", () => {
         const handedOverAt = roundHandedOverAt(round);
         if (!handedOverAt) continue;
         const now = Date.parse(handedOverAt);
-        if (was && now < Date.parse(was)) {
-          // The only way back: an unbelievable time, to this record's own moment.
-          corrections += 1;
-          expect(Date.parse(was) - Date.parse(at)).toBeGreaterThan(HANDOFF_IMPLAUSIBLE_MS);
-          expect(handedOverAt).toBe(at);
-          expect(now).toBeGreaterThanOrEqual(confirmedMs);
-          expect(before.checkIns ?? []).toEqual([]);
-        }
+        // Nothing moves the clock back, whatever the device says the time is.
+        if (was) expect(now).toBe(Date.parse(was));
         earliest = Math.min(earliest, now);
         for (const entry of round.checkIns ?? []) {
           if (entry.checkpoint === "early") continue;
@@ -954,8 +872,7 @@ describe("round check-ins: the clock and the handoff record", () => {
         }
       }
     }
-    // The run reached both things it guards.
-    expect(corrections).toBeGreaterThan(20);
+    // The run reached what it guards.
     expect(scheduled).toBeGreaterThan(2000);
   });
 

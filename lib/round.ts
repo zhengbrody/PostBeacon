@@ -82,45 +82,11 @@ const validTime = (value: unknown): value is string =>
  * The moment the founder first recorded handing the round over: posting the
  * public post or sending the one-to-one message, whichever was recorded first.
  * Both check-ins count from here, so a later record never moves the clock.
- * The one exception is a time that cannot be real (see `handoffImplausible`).
  */
 export function roundHandedOverAt(round: Pick<Round, "handoff">): string | undefined {
   return [round.handoff?.postedAt, round.handoff?.sentAt]
     .filter(validTime)
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-}
-
-/** How far ahead of a later record a handoff must lie before it is not believed. */
-export const HANDOFF_IMPLAUSIBLE_MS = 30 * 24 * 3_600_000;
-
-/**
- * True when the recorded handoff cannot be real as seen from `atMs`, the time
- * of a later record: it lies more than 30 days ahead of it, which keeps both
- * check-ins closed ten times longer than they run. Two devices that disagree
- * by hours or days are not told apart, so anything nearer is kept. It is also
- * kept when a check-in was already recorded against it, and when the later
- * record is older than the confirmation, because the handoff came after that.
- */
-function handoffImplausible(
-  round: Pick<Round, "handoff" | "checkIns" | "confirmedAt">,
-  atMs: number
-): boolean {
-  const handedOverAt = roundHandedOverAt(round);
-  return (
-    handedOverAt !== undefined &&
-    !round.checkIns?.length &&
-    validTime(round.confirmedAt) &&
-    atMs >= Date.parse(round.confirmedAt) &&
-    Date.parse(handedOverAt) - atMs > HANDOFF_IMPLAUSIBLE_MS
-  );
-}
-
-/** True while the next handoff or early-note record would restart the count. */
-export function roundClockAhead(
-  round: Pick<Round, "handoff" | "checkIns" | "confirmedAt">,
-  now: Date
-): boolean {
-  return handoffImplausible(round, now.getTime());
 }
 
 /** A count the founder observed. Anything else is "not entered", never zero. */
@@ -622,24 +588,14 @@ export function applyRoundCommand(
   const NOT_DRAFT = "This invitation is confirmed. Reopen it to change it.";
   const NO_PROFILE =
     "Analyze your product first. The wording is checked against its facts.";
-  // A handoff time that cannot be real is brought to the moment of this record,
-  // and the 24h and 72h count starts there. It happens only when a handoff or a
-  // check-in is recorded; a refused command changes nothing.
-  const atMs = Date.parse(command.at);
-  const handoff =
-    current.handoff && handoffImplausible(current, atMs)
-      ? {
-          ...current.handoff,
-          ...(current.handoff.postedAt ? { postedAt: command.at } : {}),
-          ...(current.handoff.sentAt ? { sentAt: command.at } : {}),
-        }
-      : current.handoff;
   // Check-ins count from the first handoff recorded. A second record carrying
   // an earlier time is kept at that first moment, so the clock never moves back
   // and no entry already made falls outside its window.
-  const firstHandoff = roundHandedOverAt({ handoff });
+  const firstHandoff = roundHandedOverAt(current);
   const handoffTime =
-    firstHandoff && atMs < Date.parse(firstHandoff) ? firstHandoff : command.at;
+    firstHandoff && Date.parse(command.at) < Date.parse(firstHandoff)
+      ? firstHandoff
+      : command.at;
 
   switch (command.type) {
     case "edit-inputs": {
@@ -763,7 +719,7 @@ export function applyRoundCommand(
       if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
       return replace({
         handoff: {
-          ...handoff,
+          ...current.handoff,
           postedAt: handoffTime,
           postedText: post,
           ...(postUrl ? { postUrl } : {}),
@@ -780,10 +736,10 @@ export function applyRoundCommand(
         (item) => item.field === "directMessage"
       );
       if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
-      return replace({ handoff: { ...handoff, sentAt: handoffTime } });
+      return replace({ handoff: { ...current.handoff, sentAt: handoffTime } });
     }
     case "record-check-in": {
-      const handedOverAt = roundHandedOverAt({ handoff });
+      const handedOverAt = roundHandedOverAt(current);
       if (!handedOverAt)
         return refuse(
           "Record that you posted or sent it first. Check-ins count from that moment."
@@ -819,7 +775,6 @@ export function applyRoundCommand(
         );
       // Appended, never replaced: an entry stays as the founder recorded it.
       return replace({
-        handoff,
         checkIns: [
           ...existing,
           { checkpoint: command.checkpoint, recordedAt: command.at, ...seen },
