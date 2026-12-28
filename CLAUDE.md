@@ -186,7 +186,10 @@ lib/
                         founder-reported sent/reply; sends nothing, searches for nobody
   round.ts / roundServer.ts M28.1 one update becomes one invitation: the pure
                         draft→confirmed→archived machine, availability rule, truth
-                        check and manual handoff record; the one bounded wording request
+                        check, manual handoff record and 24h/72h check-ins (no verdict);
+                        the one bounded wording request
+  checkpoints.ts        The 24h/72h due rule shared by experiments and rounds
+  guestDraftEdit.ts     M28.1 browser-only truth check for an edited guest draft
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
@@ -257,6 +260,7 @@ hooks/
   useWeeklyTask.ts      M27.1 weekly-task reads/commands (one bounded request)
   useOutreach.ts        M27.2 contact list + draft commands; stale requests abort
   useRound.ts           M28.1 round commands + the one wording request; stale requests abort
+  useGuestDraftEdit.ts  M28.1 the guest's edit of the preview draft; browser only
 components/
   ui/                   Button, Card, Badge, Spinner, Field, Tabs (design system primitives)
   app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
@@ -281,7 +285,8 @@ components/
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
                         ToolDisclosure (M28.0 status row that opens a tool card),
-                        RoundCard (M28.1 five answers, wording, checks, manual handoff)
+                        RoundCard (M28.1 five answers, wording, checks, manual handoff,
+                        24h/72h check-ins)
                         — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
@@ -360,8 +365,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 115 files /
-                        1622 offline tests as of 2026-12-27; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 120 files /
+                        1787 offline tests as of 2026-12-27; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -449,6 +454,39 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-27**: **M28.1 finished: contacts, check-ins, an editable guest draft, and a
+  truth-gate hole closed.** Three build agents in separate worktrees, one fix agent and an
+  independent review agent that wrote no code and ran three passes of executed probes;
+  every PR was SHIP AFTER FIXES first and merged only after its fixes were re-attacked.
+  (1) **#37** — `auditDraftSafety` checked only the first sentence matching an issue
+  type, so one fact-supported metric sentence followed by "Already trusted by 10k users."
+  passed for signed-in drafts in production; the metric and limitation checks now judge
+  every sentence, and each metric in a multi-metric sentence needs a fact stating the same
+  figure. 433 distinct gate inputs from the suite: only the hole's own cases changed.
+  (2) **#36** — a round has 24h and 72h check-ins counted from the founder's own
+  posted or sent record (`mark-sent` is new): replies, people who tried it and a note, all
+  optional; absent is never zero, "Nothing yet" is an observed zero, "I didn't check"
+  closes a check-in without an observation, an early note never counts as 24h, entries are
+  never rewritten, and there is no verdict. The shared 24h/72h rule moved to
+  `lib/checkpoints.ts` (48,000 comparisons against main's experiment logic, 0 differences).
+  (3) **#34** — a contact can be marked "invited with this update" (a frozen copy of
+  the round's change), paused, or "don't contact again" (explicit yes both ways; the card
+  builds no draft request for a held contact and nothing can be recorded as sent). Held and
+  invited contacts survive re-analysis. The contact prompt no longer asks for the goal's
+  signal and the goal is no longer sent to the model.
+  (4) **#35** — the signed-out preview draft can be edited and copied; the edit is
+  truth-checked in the browser (`lib/guestDraftEdit.ts`: flattened, per sentence and as
+  laid out), never leaves the browser, and is not carried into the account. The preview
+  response gained one boolean (`product.regulated`). The landing page names the short
+  path in How it works and the FAQ.
+  1787 offline tests (was 1622), every gate green, no SQL, env or dependency change, no
+  model request. Each merge deployed and the public paths answered 200; the example
+  project shows both rows with no console error. NOT verified: any of this signed in on
+  production, in a real browser beyond that look, or at mobile width; the contact prompt
+  and #32 against a real request. Known and open: a multi-metric sentence writing "10k"
+  where the fact says "10,000" is blocked; marking a contact invited does not start the
+  round's check-ins; a guest limitation on its own line after an approved claim whose full
+  stop was removed passes. See `docs/M28.1-update-to-invitation.md`.
 - **2026-12-27**: **M28.1 — one update becomes one invitation.** A founder who
   already knows what shipped no longer needs a ranked strategy and a generated plan to
   get something to send. The **Update to invitation** card (Diagnose, and a status row
@@ -1220,11 +1258,12 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   leaving, Today order, history dialog and archive). Still open there: the final-window
   "not enough to judge" read, real pages through the new extractor, mobile width, and
   the save-timeout messages added afterwards (#27).
-- M28.1 remaining (`docs/M28.1-update-to-invitation.md`): a contact linked to a round
-  with `Paused` / `Don't contact again`, 24h/72h due states for a round, an editable
-  guest preview, and re-measuring the round and contact prompts with approved real
-  requests. The shared truth check still passes vague result claims ("Hundreds of teams
-  use it").
+- M28.1 is built and deployed (`docs/M28.1-update-to-invitation.md`). Open: one signed-in
+  production pass over check-ins, contact holds and the guest edit (desktop and mobile);
+  the round and contact prompts against approved real requests; result branches and
+  follow-ups for a round (M28.2). The shared truth check still passes vague result claims
+  ("Hundreds of teams use it"), a negation removed from an approved sentence, and a
+  promise added to an approved guarantee.
 - Finish verifying M27 on production: signed-in mobile, the agent run, a weekly task
   through to verified, a contact recorded as sent. Contact drafts (measured 2026-12-14):
   the count can still be the chosen fact, an opening can add feelings the person did not

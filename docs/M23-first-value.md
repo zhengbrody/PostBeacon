@@ -142,3 +142,11 @@ data is deployment-aware:
 - Every visible claim matches the configured deployment.
 - Desktop, 375 px, keyboard, API error, and reload behavior are browser-verified before
   activation.
+
+## Added in M28.1 (2026-12-27)
+
+The guest can edit and copy the preview draft. The edit is checked in the browser, is
+stored only in the same one-hour browser record (bound to the draft it was made from),
+is not sent to PostBeacon and is not carried into the account. The preview response
+carries one more value, `product.regulated`, a boolean with no category or feature
+text. Rules and limits: `M28.1-update-to-invitation.md`.
