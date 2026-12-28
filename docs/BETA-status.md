@@ -109,8 +109,10 @@ a real request. The wording mostly repeated the founder's own sentences. See
   contact again, the round's sent record, the refused negative number, an early note,
   all surviving a reload): PR #32 and the changed contact prompt against a real request;
   `Open X` and `I posted it myself`; a due 24h or 72h check-in; the edited guest draft
-  on the real preview route; signed-in mobile width. See
-  `M28.1-update-to-invitation.md`.
+  on the real preview route; signed-in mobile width. Nothing from the follow-ups of
+  2026-12-27 (#40 record the update as sent from a contact, #41 Open X and 44 px
+  controls, #42 the three new truth-check issues) has been looked at in a browser or
+  on production. See `M28.1-update-to-invitation.md`.
 
 The fixes for the five findings above are in `M27.4-first-run-fixes.md`, with what that
 milestone itself leaves unmeasured.

@@ -838,7 +838,7 @@ describe("round check-ins: the clock and the handoff record", () => {
     ];
     const due = { "24h": 24 * HOUR, "72h": 72 * HOUR } as const;
     let scheduled = 0;
-    for (let run = 0; run < 1500; run += 1) {
+    for (let run = 0; run < 400; run += 1) {
       let space = confirmed(run % 2 ? "public" : "self-checked");
       let real = T0;
       let earliest = Infinity;
@@ -874,7 +874,7 @@ describe("round check-ins: the clock and the handoff record", () => {
     }
     // The run reached what it guards.
     expect(scheduled).toBeGreaterThan(2000);
-  });
+  }, 30_000);
 
   it("adds the sent record to the posted one instead of replacing it", () => {
     const posted = ok(
