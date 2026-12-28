@@ -94,7 +94,7 @@ export function outreachUrl(raw: unknown): string | undefined {
 
 /** Query parameters that say how a link was shared, never which page it is. */
 const TRACKING_PARAM =
-  /^(?:utm_.*|ref|ref_src|ref_url|referrer|fbclid|gclid|igshid|mc_cid|mc_eid|si|share|share_id|sharing|shared)$/i;
+  /^(?:utm_(?:source|medium|campaign|term|content)|fbclid|gclid|igshid|mc_cid|mc_eid|ref_src|ref_url)$/i;
 
 /**
  * What two links to the same place have in common. `http`/`https`, a leading

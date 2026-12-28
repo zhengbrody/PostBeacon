@@ -1347,7 +1347,7 @@ describe("outreach: the same person is not added twice", () => {
     );
     // Tracking parameters go, the rest are sorted.
     expect(
-      outreachLinkKey("https://x.example/p?b=2&utm_source=share&a=1&fbclid=z&si=q&ref=tw")
+      outreachLinkKey("https://x.example/p?b=2&utm_source=share&a=1&fbclid=z&ref_src=tw")
     ).toBe("x.example/p?a=1&b=2");
     expect(outreachLinkKey("not a link")).toBeUndefined();
     expect(outreachLinkKey(undefined)).toBeUndefined();
@@ -1390,11 +1390,32 @@ describe("outreach: the same person is not added twice", () => {
     }
   });
 
+  it("treats a parameter that may be an identifier as part of the link", () => {
+    for (const name of [
+      "ref",
+      "si",
+      "share",
+      "share_id",
+      "sharing",
+      "shared",
+      "referrer",
+      "utm_id",
+    ]) {
+      const first = `https://app.example/view?${name}=abc123`;
+      const second = `https://app.example/view?${name}=def456`;
+      const plain = ok({}, add("a", { url: first }));
+      expect(ok(plain, add("b", { url: second })).outreach).toHaveLength(2);
+      const space = step(plain, { type: "stop-contact", confirmed: true });
+      expect(ok(space, add("b", { url: second })).outreach).toHaveLength(2);
+      expect(refusal(space, add("c", { url: first }))).toContain("this is the same link");
+    }
+  });
+
   it("recognises a marked profile link shared with tracking parameters", () => {
     const space = marked({ url: "https://linkedin.com/in/ann" });
     for (const url of [
       "https://www.linkedin.com/in/ann?utm_source=share",
-      "https://linkedin.com/in/ann/?utm_medium=member_desktop&ref=x&si=abc",
+      "https://linkedin.com/in/ann/?utm_medium=member_desktop&ref_src=x&gclid=abc",
     ])
       expect(refusal(space, add("again", { url }))).toContain(
         `You marked "Ada from the forum" as don't contact again, and this is the same link`
