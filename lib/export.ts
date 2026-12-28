@@ -174,17 +174,16 @@ export function toMarkdown(snap: ExportSnapshot): string {
   }
   if (workspace?.outreach?.length) {
     // Founder-typed text stays inside its bullet: a line break cannot start a new block.
-    const flat = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, " ").trim();
     out.push("## People to contact", "");
     for (const contact of workspace.outreach) {
       const hold = outreachHold(contact);
       out.push(
-        `- **${flat(contact.label)}** (${OUTREACH_STATUS_LABEL[contact.status]}${hold ? `; ${OUTREACH_HOLD_LABEL[hold]}` : ""})${contact.url ? ` ${contact.url}` : ""}`,
-        `  - Their need: ${flat(contact.need)}`
+        `- **${oneLine(contact.label)}** (${OUTREACH_STATUS_LABEL[contact.status]}${hold ? `; ${OUTREACH_HOLD_LABEL[hold]}` : ""})${contact.url ? ` ${contact.url}` : ""}`,
+        `  - Their need: ${oneLine(contact.need)}`
       );
       if (contact.invitedRound)
         out.push(
-          `  - You recorded inviting them on ${new Date(contact.invitedRound.at).toISOString().slice(0, 10)} with: ${flat(contact.invitedRound.change)}`
+          `  - You recorded inviting them on ${new Date(contact.invitedRound.at).toISOString().slice(0, 10)} with: ${oneLine(contact.invitedRound.change)}`
         );
     }
     out.push("");
