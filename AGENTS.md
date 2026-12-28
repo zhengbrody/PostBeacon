@@ -71,6 +71,8 @@ app/
                                  model request, no state transition of its own
     outreach/route.ts           M27.2 contact-message drafts from verified facts; the
                                  person's label and link never reach a model
+    round/route.ts              M28.1 one invitation's wording: signed in, OpenAI only,
+                                 one bounded request; changes no state of its own
     billing/{checkout,webhook}/route.ts                              Polar checkout + webhook
 lib/
   types.ts              All shared types (Provider, ProductProfile, MarketingStrategy, ...)
@@ -170,6 +172,9 @@ lib/
   outreach.ts / outreachServer.ts M27.2 people-to-contact list (≤20, in workspace),
                         founder-voice drafts for up to five people in one request,
                         founder-reported sent/reply; sends nothing, searches for nobody
+  round.ts / roundServer.ts M28.1 one update becomes one invitation: the pure
+                        draft→confirmed→archived machine, availability rule, truth
+                        check and manual handoff record; the one bounded wording request
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
@@ -217,6 +222,7 @@ lib/
                         step timeout and the one-line save status label
   storage.ts            Versioned localStorage draft (DRAFT_SCHEMA_VERSION + migrateDraft;
                         v12 adds explicit product-led mode, fact IDs and reviewed-context snapshots;
+                        v13 the weekly task, v14 rounds;
                         projects.meta carries the authoritative workspace)
   supabase/client.ts    Browser Supabase client (graceful if unconfigured)
   supabase/server.ts    Service-role client (server-only; trust-counts usage)
@@ -238,6 +244,7 @@ hooks/
                         polling, rendering or fictional examples
   useWeeklyTask.ts      M27.1 weekly-task reads/commands (one bounded request)
   useOutreach.ts        M27.2 contact list + draft commands; stale requests abort
+  useRound.ts           M28.1 round commands + the one wording request; stale requests abort
 components/
   ui/                   Button, Card, Badge, Spinner, Field, Tabs (design system primitives)
   app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
@@ -261,7 +268,8 @@ components/
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
-                        ToolDisclosure (M28.0 status row that opens a tool card)
+                        ToolDisclosure (M28.0 status row that opens a tool card),
+                        RoundCard (M28.1 five answers, wording, checks, manual handoff)
                         — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
@@ -322,6 +330,8 @@ docs/M27.4-first-run-fixes.md  Fixes from the first signed-in production pass: g
                         labels, reload-reopen, open-is-not-save, spinner, review record
 docs/M28.0-protect-and-focus.md  History archive, honest zero read, save before
                         leaving, Today order, retention notice, the parse5 extractor
+docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
+                        the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
                         only the owner can turn on, what is NOT verified on production
 docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
@@ -338,8 +348,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 112 files /
-                        1569 offline tests as of 2026-12-26; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 115 files /
+                        1622 offline tests as of 2026-12-27; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -467,6 +477,32 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-27**: **M28.1 — one update becomes one invitation.** A founder who
+  already knows what shipped no longer needs a ranked strategy and a generated plan to
+  get something to send. The **Update to invitation** card (Diagnose, and a status row
+  under "More tools" on Today) takes five answers — what changed, how far it is
+  (code complete / checked myself / public / used by a customer), who should try it, the
+  one thing to try, the one question — and holds one **round**: a public post for X
+  (only when the change is public), a one-to-one message and an optional follow-up. One
+  bounded OpenAI request may draft the wording (`/api/round`: signed in, same origin, 700
+  output tokens, no retry, no fallback; the goal, contacts and experiments never reach
+  it), or the founder writes it by hand. `lib/round.ts` owns every transition (draft →
+  confirmed → archived, each command bound to the round's revision); confirming needs
+  an explicit yes and a clean truth check, and a post over 280 characters is kept whole
+  and refused. Handoff is `Copy` → `Open X` → `I posted it myself`, the last being the
+  founder's own report. Rounds live in `workspace.rounds` (at most 10, one open), draft
+  schema v14, no SQL, env or dependency change; they are never sent to Copilot, the
+  mirror tables or analytics, and re-analysis does not clear them. Four PRs (#29–#32),
+  an independent review (SHIP AFTER FIXES, fixes merged with #31). One signed-in pass on
+  production with one approved real gpt-4o request (2026-12-26): the card, the single
+  200, reload persistence, the over-long post refusal, confirm and Copy all worked, and
+  nothing was posted. It found a public change whose message said "It's not public
+  yet."; #32 makes code pick the availability rule per request and refuses that wording
+  on a public round. 1622 offline tests (was 1569). NOT verified: #32 against a real
+  request, mobile width signed in, `Open X` and `I posted it myself` on production,
+  wording quality beyond one sample. Not built: a contact linked to a round, 24h/72h
+  states for a round, an editable guest preview. See
+  `docs/M28.1-update-to-invitation.md`.
 - **2026-12-26**: **M28.0 checked signed in on production; a stalled save is given
   up.** One pass on postbeacon.app with four approved real gpt-4o requests confirmed the
   retention line, save before leaving, the Today order, the history dialog and the
@@ -1474,3 +1510,8 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   leaving, Today order, history dialog and archive). Still open there: the final-window
   "not enough to judge" read, real pages through the new extractor, mobile width, and
   the save-timeout messages added afterwards (#27).
+- M28.1 remaining (`docs/M28.1-update-to-invitation.md`): a contact linked to a round
+  with `Paused` / `Don't contact again`, 24h/72h due states for a round, an editable
+  guest preview, and re-measuring the round and contact prompts with approved real
+  requests. The shared truth check still passes vague result claims ("Hundreds of teams
+  use it").
