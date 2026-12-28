@@ -83,6 +83,9 @@ export interface GuestPreviewResult {
     valueProp: string;
     audience: string;
     confidence?: Confidence;
+    /** True when the server's high-risk outcome rule applies to this product.
+     * One boolean, so the browser can apply the same rule to an edit. */
+    regulated?: true;
   };
   channel: {
     platformId: string;

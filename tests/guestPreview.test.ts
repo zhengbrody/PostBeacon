@@ -146,3 +146,23 @@ describe("guest preview orchestration", () => {
     expect(deps.generate).toHaveBeenCalledTimes(GUEST_PREVIEW_MAX_GENERATION_ATTEMPTS);
   });
 });
+
+describe("guest preview: regulated flag", () => {
+  it("says only whether the high-risk outcome rule applies, never why", async () => {
+    const plain = await createGuestPreview(
+      "https://example.com/",
+      "openai",
+      dependencies([[post()]])
+    );
+    expect("regulated" in plain.product).toBe(false);
+
+    const deps = dependencies([[post()]]);
+    deps.analyze = vi.fn().mockResolvedValue({
+      ...(await deps.analyze({} as never, "openai")),
+      profile: { ...profile, category: "portfolio tracking", features: ["rebalancing"] },
+    });
+    const finance = await createGuestPreview("https://example.com/", "openai", deps);
+    expect(finance.product.regulated).toBe(true);
+    expect(JSON.stringify(finance)).not.toMatch(/portfolio|rebalancing/);
+  });
+});

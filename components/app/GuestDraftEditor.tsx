@@ -53,7 +53,7 @@ export function GuestDraftEditor({
           <p className="text-[11px] leading-relaxed text-neutral-500">
             Your text is kept as you typed it. This preview can only check an edit against
             the draft the server verified, so a new number, limitation or result is blocked
-            here. Sign in to confirm facts in the Fact Ledger.
+            here. Signing in lets you confirm new facts.
           </p>
         )}
       </div>

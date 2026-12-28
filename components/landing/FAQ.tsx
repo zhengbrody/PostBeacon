@@ -25,7 +25,7 @@ const FAQS = [
   },
   {
     q: "I shipped an update. Do I need a full plan to tell people?",
-    a: "No. After you sign in and PostBeacon has read your product page, you can skip the channel ranking. Tell it what you shipped, who should try it and what you want to hear back. It drafts one invitation from the facts it verified, or you write it yourself. A change that is not public yet gets a personal message only, no public post. The wording has to pass the truth check before you confirm it, and you post and send it by hand: PostBeacon sends nothing. It is free during the beta.",
+    a: "No. After you sign in and PostBeacon has read your product page, you can skip the channel ranking. Tell it what you shipped, who should try it and what you want to hear back. It drafts one invitation from the facts it verified, or you write it yourself. A change that is not public yet gets a personal message only, no public post. The wording has to pass the truth check before you confirm it, and you post and send it by hand: PostBeacon sends nothing.",
   },
   {
     q: "Which AI model does it use?",

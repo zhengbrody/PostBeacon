@@ -6,6 +6,7 @@ import {
   guestDraftBudget,
   guestDraftClipboardText,
   guestDraftOriginal,
+  guestDraftReceipt,
   GUEST_DRAFT_BODY_MAX,
   GUEST_DRAFT_HOOK_MAX,
   sameGuestDraft,
@@ -42,13 +43,10 @@ export function useGuestDraftEdit(
   // back only when it belongs to this exact preview.
   useEffect(() => {
     setFeedback("");
-    const handoff = preview ? loadPreviewHandoff() : null;
+    const stored = preview ? loadPreviewHandoff()?.edit : undefined;
     setEdit(
-      preview &&
-        handoff?.edit &&
-        handoff.url === preview.source.url &&
-        sameGuestDraft(guestDraftOriginal(handoff.preview), guestDraftOriginal(preview))
-        ? handoff.edit
+      preview && stored && stored.base === guestDraftReceipt(preview)
+        ? { hook: stored.hook, body: stored.body }
         : null
     );
   }, [preview]);
@@ -63,7 +61,7 @@ export function useGuestDraftEdit(
     const store = (next: GuestDraftText | null) => {
       setEdit(next);
       setFeedback("");
-      savePreviewHandoffEdit(next);
+      savePreviewHandoffEdit(next, guestDraftReceipt(preview));
     };
 
     return {

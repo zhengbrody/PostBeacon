@@ -3,6 +3,7 @@ import {
   charBudget,
   platformCharLimit,
   type CharBudget,
+  type DraftSafetyCode,
   type DraftSafetyIssue,
   type DraftSafetyReport,
 } from "./contentSafety";
@@ -25,15 +26,25 @@ export function sameGuestDraft(a: GuestDraftText, b: GuestDraftText): boolean {
   return a.hook === b.hook && a.body === b.body;
 }
 
-/** A stored edit is browser data like any other: bounded, or dropped. */
-export function normalizeGuestDraftEdit(raw: unknown): GuestDraftText | null {
+/** An edit as kept in the browser record, with the receipt of its draft. */
+export interface StoredGuestDraftEdit extends GuestDraftText {
+  base: string;
+}
+
+/** A stored edit is browser data like any other: bounded, bound to the draft
+ * it was made from, or dropped. */
+export function normalizeGuestDraftEdit(
+  raw: unknown,
+  preview: GuestPreviewResult
+): StoredGuestDraftEdit | null {
   if (!raw || typeof raw !== "object") return null;
-  const { hook, body } = raw as Partial<GuestDraftText>;
+  const { hook, body, base } = raw as Partial<StoredGuestDraftEdit>;
   if (typeof hook !== "string" || typeof body !== "string") return null;
   if (hook.length > GUEST_DRAFT_HOOK_MAX || body.length > GUEST_DRAFT_BODY_MAX) {
     return null;
   }
-  return { hook, body };
+  if (base !== guestDraftReceipt(preview)) return null;
+  return { hook, body, base };
 }
 
 /** Exactly what Copy puts on the clipboard. */
@@ -50,20 +61,64 @@ function previewProfile(preview: GuestPreviewResult): ProductProfile {
     differentiators: [],
     features: [],
     tone: "",
-    category: "",
+    // The server says whether its high-risk outcome rule applied to this
+    // product. Its category text stays on the server, so the browser names a
+    // category that rule recognises.
+    category: preview.product.regulated === true ? "credit" : "",
     // The server wrote the draft in brand voice; a guest cannot switch voices.
     publisherVoice: "brand",
   };
 }
 
-const sentences = (text: string): string[] =>
-  text
-    .split(/(?<=[.!?])\s+|\n+/)
+/** Line breaks are layout, not grammar: "10k\nusers" is the claim "10k users". */
+const flatten = (value: string): string => value.replace(/\s+/g, " ").trim();
+
+/** Hook and body as one line of prose, so a claim cannot hide in the seam. */
+const flatDraft = (text: GuestDraftText): string => flatten(`${text.hook} ${text.body}`);
+
+/** Sentences end at punctuation only. */
+const sentences = (flat: string): string[] =>
+  flat
+    .split(/(?<=[.!?])\s+/)
     .map((piece) => piece.trim())
     .filter(Boolean);
 
-const draftSentences = (text: GuestDraftText): string[] =>
-  sentences(`${text.hook}\n${text.body}`);
+const numbers = (value: string): string[] =>
+  (value.match(/\d[\d,.]*(?:\s*(?:[kmb]\b|%))?/gi) ?? []).map((token) =>
+    token.replace(/[\s,]/g, "").replace(/\.$/, "").toLowerCase()
+  );
+
+/**
+ * A short, stable receipt of the server draft an edit was made from. An edit
+ * is only ever shown beside the draft with the same receipt.
+ */
+export function guestDraftReceipt(preview: GuestPreviewResult): string {
+  const source = `${preview.source.url}\u0000${preview.draft.hook}\u0000${preview.draft.body}`;
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < source.length; index++) {
+    hash ^= source.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${source.length.toString(36)}-${hash.toString(36)}`;
+}
+
+/** What a signed-out visitor can actually do about each issue. The shared
+ * wording points at the Fact Ledger and the voice switch, which need an account. */
+const GUEST_FIX: Partial<Record<DraftSafetyCode, string>> = {
+  "brand-impersonation":
+    "This preview is written in the product's voice. Rewrite the sentence without I, me or my. After signing in you can choose to write as the founder.",
+  "invented-anecdote": "Remove the personal story, or say what the product does instead.",
+  "invented-identity": "Remove the credential.",
+  "invented-testimonial":
+    "Remove the quote, or describe the problem without attributing it to someone.",
+  "unsupported-limitation":
+    "Remove the limitation here. After signing in you can confirm it as a fact first.",
+  "unsupported-metric":
+    "Remove the number, or keep the number exactly as the original draft states it. After signing in you can confirm new facts.",
+  "invented-result":
+    "Nothing has been posted yet. Remove the claim. After signing in you can confirm a real result as a fact.",
+  "unsupported-guarantee": "Say what the product does instead of promising an outcome.",
+};
 
 /**
  * The same deterministic truth check and platform length rule the signed-in
@@ -72,12 +127,17 @@ const draftSentences = (text: GuestDraftText): string[] =>
  *
  * The fact ledger never leaves the server, so the browser cannot ask it whether
  * a number or a limitation is verified. What it does hold is the draft the
- * server checked against that ledger. So: the unchanged draft keeps the
- * server's verdict, a sentence taken from it word for word is not re-judged,
- * and every other sentence is checked on its own, where the only support is a
- * claim sentence the server draft already carried. A plain sentence of the
- * original supports nothing new. Checking sentence by sentence also means a
- * verified number in one line cannot hide an unverified one in the next.
+ * server checked against that ledger. So the unchanged draft keeps the
+ * server's verdict, and an edit passes only if all of these pass:
+ *
+ * - the platform length rule on the text as laid out;
+ * - the whole gate on the text read as one line, first line and post joined,
+ *   so a line break or the seam cannot split a claim in two;
+ * - the gate on every sentence of that line that is not word for word in the
+ *   server draft. One verified number therefore cannot hide an unverified one.
+ *
+ * The only support is a claim sentence the server draft already carried, and
+ * a sentence that leans on it may not carry a number the server draft lacks.
  */
 export function auditGuestDraftEdit(
   preview: GuestPreviewResult,
@@ -86,11 +146,13 @@ export function auditGuestDraftEdit(
   const original = guestDraftOriginal(preview);
   if (sameGuestDraft(text, original)) return { ready: true, issues: [] };
   const profile = previewProfile(preview);
-  const checked = draftSentences(original);
+  const audit = (hook: string, facts: Fact[]) =>
+    auditDraftSafety({ hook, body: "" }, facts, profile).issues;
+
+  const checked = sentences(flatDraft(original));
+  const knownNumbers = new Set(numbers(flatDraft(original)));
   const claims: Fact[] = checked
-    .filter(
-      (sentence) => !auditDraftSafety({ hook: sentence, body: "" }, [], profile).ready
-    )
+    .filter((sentence) => audit(sentence, []).length > 0)
     .map((claim, index) => ({
       id: `preview-draft-${index}`,
       claim,
@@ -100,17 +162,35 @@ export function auditGuestDraftEdit(
       lastVerifiedAt: "",
     }));
 
-  const issues: DraftSafetyIssue[] = auditDraftSafety(
-    text,
-    claims,
-    profile,
-    preview.channel.platformId
-  ).issues.filter((item) => item.code === "over-limit");
-  for (const sentence of draftSentences(text)) {
+  const issues: DraftSafetyIssue[] = [];
+  const add = (found: DraftSafetyIssue[]) => {
+    for (const item of found) {
+      if (!issues.some((current) => current.code === item.code)) {
+        issues.push({ ...item, fix: GUEST_FIX[item.code] ?? item.fix });
+      }
+    }
+  };
+
+  add(
+    auditDraftSafety(text, claims, profile, preview.channel.platformId).issues.filter(
+      (item) => item.code === "over-limit"
+    )
+  );
+  const flat = flatDraft(text);
+  add(audit(flat, claims));
+  for (const sentence of sentences(flat)) {
     if (checked.includes(sentence)) continue;
-    for (const item of auditDraftSafety({ hook: sentence, body: "" }, claims, profile)
-      .issues) {
-      if (!issues.some((current) => current.code === item.code)) issues.push(item);
+    const supported = audit(sentence, claims);
+    add(supported);
+    // Support is judged on shared words, which would let "20 jobs" become
+    // "200 jobs". A sentence that needed the server draft's support keeps it
+    // only with the server draft's numbers.
+    if (numbers(sentence).some((token) => !knownNumbers.has(token))) {
+      add(
+        audit(sentence, []).filter(
+          (item) => !supported.some((current) => current.code === item.code)
+        )
+      );
     }
   }
   return { ready: issues.length === 0, issues };

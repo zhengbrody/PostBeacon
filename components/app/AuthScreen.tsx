@@ -110,7 +110,7 @@ function GuestPreviewCard({
         <ProviderReceipt preview={preview} />
         <p className="text-[11px] leading-relaxed text-neutral-500">
           {stored
-            ? "Kept in this browser, with any edit you make, for up to 1 hour so you can continue after signing in. It is not written to the project database until you explicitly continue in your account."
+            ? "The preview is kept in this browser for up to 1 hour so you can continue with its URL after signing in. Nothing is written to the project database until you explicitly continue in your account. An edit you make stays in this browser for the same hour and is not carried into the account."
             : "Browser storage is unavailable. You can use this result in the current tab, but it may not survive sign-in or refresh."}
         </p>
         <button

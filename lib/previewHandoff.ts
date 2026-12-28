@@ -1,4 +1,9 @@
-import { normalizeGuestDraftEdit, type GuestDraftText } from "./guestDraftEdit";
+import {
+  guestDraftReceipt,
+  normalizeGuestDraftEdit,
+  type GuestDraftText,
+  type StoredGuestDraftEdit,
+} from "./guestDraftEdit";
 import type { GuestPreviewResult } from "./types";
 
 const KEY = "postbeacon:guest-preview-handoff";
@@ -9,9 +14,10 @@ export interface PreviewHandoff {
   version: 2;
   url: string;
   preview: GuestPreviewResult;
-  /** The visitor's own wording of the draft. Browser-only, like the rest of
-   * this record: same expiry, same clearing, never sent to the server. */
-  edit?: GuestDraftText;
+  /** The visitor's own wording of the draft, with the receipt of the draft it
+   * was made from. Browser-only, like the rest of this record: same expiry,
+   * same clearing, never sent to the server and not carried into an account. */
+  edit?: StoredGuestDraftEdit;
   createdAt: string;
   expiresAt: string;
   authNonce?: string;
@@ -68,8 +74,17 @@ export function parsePreviewHandoff(
   ) {
     return null;
   }
-  const { edit: rawEdit, ...rest } = handoff as PreviewHandoff;
-  const edit = normalizeGuestDraftEdit(rawEdit);
+  const { edit: rawEdit, ...stored } = handoff as PreviewHandoff;
+  // Only a literal true switches the high-risk rule on; anything else is dropped.
+  const { regulated, ...product } = stored.preview.product;
+  const rest: PreviewHandoff = {
+    ...stored,
+    preview: {
+      ...stored.preview,
+      product: regulated === true ? { ...product, regulated: true } : product,
+    },
+  };
+  const edit = normalizeGuestDraftEdit(rawEdit, rest.preview);
   return edit ? { ...rest, edit } : rest;
 }
 
@@ -107,16 +122,21 @@ export function clearPreviewHandoff(): void {
   }
 }
 
-/** Keep, or with null drop, the visitor's edit on the stored preview. It
- * changes nothing else: expiry and a pending sign-in nonce stay as they were. */
+/** Keep, or with null drop, the visitor's edit on the stored preview. `base`
+ * is the receipt of the draft the visitor is looking at: when another tab has
+ * replaced the stored preview, nothing is written. Expiry and a pending sign-in
+ * nonce stay as they were. */
 export function savePreviewHandoffEdit(
   edit: GuestDraftText | null,
+  base: string,
   nowMs = Date.now()
 ): boolean {
   const handoff = loadPreviewHandoff(nowMs);
-  if (!handoff) return false;
+  if (!handoff || guestDraftReceipt(handoff.preview) !== base) return false;
   const { edit: _previous, ...rest } = handoff;
-  return savePreviewHandoff(edit ? { ...rest, edit } : rest);
+  return savePreviewHandoff(
+    edit ? { ...rest, edit: { hook: edit.hook, body: edit.body, base } } : rest
+  );
 }
 
 function randomNonce(): string {

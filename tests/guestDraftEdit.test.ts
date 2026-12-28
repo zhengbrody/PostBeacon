@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { auditDraftSafety } from "@/lib/contentSafety";
 import {
   auditGuestDraftEdit,
   guestDraftBudget,
   guestDraftClipboardText,
   guestDraftOriginal,
   GUEST_DRAFT_BODY_MAX,
+  GUEST_DRAFT_HOOK_MAX,
+  guestDraftReceipt,
   normalizeGuestDraftEdit,
 } from "@/lib/guestDraftEdit";
 import {
@@ -51,6 +54,11 @@ const preview: GuestPreviewResult = {
   },
 };
 const original = guestDraftOriginal(preview);
+const other: GuestPreviewResult = {
+  ...preview,
+  draft: { ...preview.draft, hook: "Another draft entirely." },
+};
+const base = guestDraftReceipt(preview);
 const storage = new Map<string, string>();
 const stubStorage = () => {
   storage.clear();
@@ -141,16 +149,152 @@ describe("guest draft edit: browser truth check", () => {
     expect(guestDraftClipboardText({ hook: "", body: " B " })).toBe("B");
   });
 
-  it("drops a stored edit that is malformed or oversized", () => {
-    expect(normalizeGuestDraftEdit({ hook: "A", body: "B", extra: 1 })).toEqual({
-      hook: "A",
-      body: "B",
-    });
-    expect(normalizeGuestDraftEdit({ hook: "A" })).toBeNull();
-    expect(normalizeGuestDraftEdit({ hook: 1, body: "B" })).toBeNull();
+  it("drops a stored edit that is malformed, oversized or from another draft", () => {
     expect(
-      normalizeGuestDraftEdit({ hook: "A", body: "x".repeat(GUEST_DRAFT_BODY_MAX + 1) })
+      normalizeGuestDraftEdit({ hook: "A", body: "B", base, extra: 1 }, preview)
+    ).toEqual({ hook: "A", body: "B", base });
+    expect(normalizeGuestDraftEdit({ hook: "A", base }, preview)).toBeNull();
+    expect(normalizeGuestDraftEdit({ hook: 1, body: "B", base }, preview)).toBeNull();
+    expect(
+      normalizeGuestDraftEdit(
+        { hook: "A", body: "x".repeat(GUEST_DRAFT_BODY_MAX + 1), base },
+        preview
+      )
     ).toBeNull();
+    expect(
+      normalizeGuestDraftEdit(
+        { hook: "x".repeat(GUEST_DRAFT_HOOK_MAX + 1), body: "B", base },
+        preview
+      )
+    ).toBeNull();
+    expect(
+      normalizeGuestDraftEdit(
+        { hook: "x".repeat(GUEST_DRAFT_HOOK_MAX), body: "B", base },
+        preview
+      )
+    ).not.toBeNull();
+    expect(normalizeGuestDraftEdit({ hook: "A", body: "B" }, preview)).toBeNull();
+    expect(normalizeGuestDraftEdit({ hook: "A", body: "B", base }, other)).toBeNull();
+  });
+});
+
+describe("guest draft edit: a line break or the seam cannot split a claim", () => {
+  const codes = (hook: string, body: string) =>
+    auditGuestDraftEdit(preview, { hook, body }).issues.map((item) => item.code);
+
+  it.each([
+    [
+      "Already trusted by 10k\nusers. One customer\nsaid it saved their weekend.",
+      ["unsupported-metric", "invented-testimonial"],
+    ],
+    [
+      "Already trusted by 10k\n\nusers. One customer\n\nsaid it saved their weekend.",
+      ["unsupported-metric", "invented-testimonial"],
+    ],
+    ["$50k\nin revenue last month.", ["unsupported-metric"]],
+    ["$50k\n\nin revenue last month.", ["unsupported-metric"]],
+    ["Cronwise does\nnot support Windows.", ["unsupported-limitation"]],
+    ["Cronwise does\n\nnot support Windows.", ["unsupported-limitation"]],
+    ["As an\nengineer, this hurts.", ["invented-identity"]],
+    ["As an\n\nengineer, this hurts.", ["invented-identity"]],
+    ["Try it at [your\nlink]", ["placeholder"]],
+    ["Try it at [your\n\nlink]", ["placeholder"]],
+  ])("blocks %j", (body, expected) => {
+    const found = codes(original.hook, body);
+    for (const code of expected) expect(found).toContain(code);
+  });
+
+  it("blocks a claim split between the first line and the post", () => {
+    expect(codes("Trusted by 10k", "users. Cronwise alerts the team.")).toContain(
+      "unsupported-metric"
+    );
+  });
+
+  it("a line wrap inside a claim the server approved still passes", () => {
+    expect(
+      auditGuestDraftEdit(preview, {
+        hook: "Silent failures cost more than loud ones.",
+        body: "The free tier covers 20 jobs\nfor 3 users.",
+      })
+    ).toEqual({ ready: true, issues: [] });
+  });
+
+  it("every sentence of the first line is checked, not only the first match", () => {
+    expect(
+      codes(
+        "The free tier covers 20 jobs for 3 users. Already trusted by 10k users.",
+        "Cronwise alerts the team."
+      )
+    ).toEqual(["unsupported-metric"]);
+  });
+
+  it("a reworded claim keeps the server draft's support only with its numbers", () => {
+    const body = (line: string) =>
+      auditGuestDraftEdit(preview, { hook: original.hook, body: line });
+    // Passes only because the server draft carried this claim.
+    expect(body("Today the free tier covers 20 jobs for 3 users.").ready).toBe(true);
+    expect(
+      body("Today the free tier covers 200 jobs for 30 users.").issues.map((i) => i.code)
+    ).toEqual(["unsupported-metric"]);
+  });
+
+  it("a plain sentence of the server draft supports no new limitation", () => {
+    expect(
+      codes(
+        original.hook,
+        "Cronwise does not alert the team when a scheduled job misses its run."
+      )
+    ).toEqual(["unsupported-limitation"]);
+  });
+
+  it("the whole text is judged too, so a full stop cannot split a placeholder", () => {
+    expect(codes(original.hook, "Try it at [add your link here. Soon.]")).toEqual([
+      "placeholder",
+    ]);
+  });
+
+  it("gives a guest something a guest can do", () => {
+    const fix = (line: string) =>
+      auditGuestDraftEdit(preview, { hook: original.hook, body: line }).issues[0].fix;
+    for (const line of [
+      "I built this after my own job failed.",
+      "Already trusted by 10k users.",
+      "Cronwise does not support Windows.",
+      "Our tests show alerts arrive faster.",
+    ]) {
+      expect(fix(line)).not.toMatch(/Fact Ledger|switch the project|product profile/);
+    }
+    expect(fix("I built this after my own job failed.")).toContain("without I, me or my");
+    // The shared wording for signed-in founders is untouched.
+    expect(
+      auditDraftSafety({ hook: "Trusted by 10k users.", body: "" }, [], {
+        name: "Cronwise",
+        tagline: "",
+        valueProp: "",
+        audience: "",
+        differentiators: [],
+        features: [],
+        tone: "",
+        category: "",
+      }).issues[0].fix
+    ).toBe("Use a verified number from the product profile or remove it.");
+  });
+
+  it("applies the high-risk outcome rule when the server says the product is regulated", () => {
+    const line = { hook: "Foliowise", body: "Foliowise helps you beat the market." };
+    const finance: GuestPreviewResult = {
+      ...preview,
+      product: { ...preview.product, name: "Foliowise", regulated: true },
+    };
+    expect(auditGuestDraftEdit(finance, line).issues.map((item) => item.code)).toEqual([
+      "regulated-outcome",
+    ]);
+    expect(
+      auditGuestDraftEdit(
+        { ...finance, product: { ...preview.product, name: "Foliowise" } },
+        line
+      ).ready
+    ).toBe(true);
   });
 });
 
@@ -162,9 +306,9 @@ describe("guest draft edit: handoff and analytics boundary", () => {
 
   it("carries the edit in the same record, under the same expiry", () => {
     savePreviewHandoff(createPreviewHandoff(preview.source.url, preview, now));
-    expect(savePreviewHandoffEdit(edit, now + 1000)).toBe(true);
+    expect(savePreviewHandoffEdit(edit, base, now + 1000)).toBe(true);
     const stored = loadPreviewHandoff(now + 2000);
-    expect(stored?.edit).toEqual(edit);
+    expect(stored?.edit).toEqual({ ...edit, base });
     expect(stored?.preview.draft.hook).toBe(original.hook);
     expect(stored?.expiresAt).toBe(new Date(now + PREVIEW_HANDOFF_TTL_MS).toISOString());
     expect(loadPreviewHandoff(now + PREVIEW_HANDOFF_TTL_MS)).toBeNull();
@@ -173,29 +317,56 @@ describe("guest draft edit: handoff and analytics boundary", () => {
 
   it("restoring the original removes the edit and nothing else", () => {
     savePreviewHandoff(createPreviewHandoff(preview.source.url, preview, now));
-    savePreviewHandoffEdit(edit, now);
-    savePreviewHandoffEdit(null, now);
+    savePreviewHandoffEdit(edit, base, now);
+    savePreviewHandoffEdit(null, base, now);
     expect(loadPreviewHandoff(now)).toEqual(
       createPreviewHandoff(preview.source.url, preview, now)
     );
   });
 
   it("does not create a record when no preview is stored", () => {
-    expect(savePreviewHandoffEdit(edit, now)).toBe(false);
+    expect(savePreviewHandoffEdit(edit, base, now)).toBe(false);
     expect(storage.size).toBe(0);
   });
 
   it("keeps the one-time sign-in nonce rules with an edit present", () => {
     savePreviewHandoff(createPreviewHandoff(preview.source.url, preview, now));
-    savePreviewHandoffEdit(edit, now);
+    savePreviewHandoffEdit(edit, base, now);
     const nonce = markPreviewHandoffAuthPending(now);
     expect(nonce).toBeTruthy();
     // Editing after sign-in started must not drop the pending nonce.
-    savePreviewHandoffEdit({ ...edit, body: "Changed again." }, now);
+    savePreviewHandoffEdit({ ...edit, body: "Changed again." }, base, now);
     expect(consumePreviewHandoffForAuthReturn("wrong", now)).toBeNull();
     const consumed = consumePreviewHandoffForAuthReturn(nonce!, now);
     expect(consumed?.edit?.body).toBe("Changed again.");
     expect(consumePreviewHandoffForAuthReturn(nonce!, now)).toBeNull();
+  });
+
+  it("an edit is never written onto, or read beside, another tab's preview", () => {
+    // Tab B replaced the stored preview; tab A, still showing the first draft, types.
+    savePreviewHandoff(createPreviewHandoff(other.source.url, other, now));
+    expect(savePreviewHandoffEdit(edit, base, now)).toBe(false);
+    expect(loadPreviewHandoff(now)?.edit).toBeUndefined();
+    // A record that somehow pairs one draft with another draft's edit drops the edit.
+    const handoff = createPreviewHandoff(other.source.url, other, now);
+    expect(parsePreviewHandoff({ ...handoff, edit: { ...edit, base } }, now)).toEqual(
+      handoff
+    );
+  });
+
+  it("only a literal true keeps the regulated flag in the stored preview", () => {
+    const withFlag = (regulated: unknown) =>
+      parsePreviewHandoff(
+        {
+          ...createPreviewHandoff(preview.source.url, preview, now),
+          preview: { ...preview, product: { ...preview.product, regulated } },
+        },
+        now
+      )?.preview.product;
+    expect(withFlag(true)?.regulated).toBe(true);
+    expect(withFlag("true")).toEqual(preview.product);
+    expect(withFlag(1)).toEqual(preview.product);
+    expect(withFlag(false)).toEqual(preview.product);
   });
 
   it("a bad stored edit is dropped without losing the preview", () => {
