@@ -569,7 +569,16 @@ export function applyRoundCommand(
     next: {
       rounds: list.map((round) =>
         round.id === current.id
-          ? { ...round, ...patch, revision: round.revision + 1, updatedAt: command.at }
+          ? {
+              ...round,
+              ...patch,
+              revision: round.revision + 1,
+              // A device whose clock is behind never makes the round look older.
+              updatedAt:
+                Date.parse(command.at) < Date.parse(round.updatedAt)
+                  ? round.updatedAt
+                  : command.at,
+            }
           : round
       ),
     },
@@ -800,7 +809,7 @@ export function announceableTasks(
 /** Where the public handoff stands, in the founder's own reported steps. */
 export function roundHandoffLabel(round: Round): string {
   if (round.handoff?.postedAt) return "You recorded it as posted";
-  if (round.handoff?.openedAt) return "Open X clicked, not recorded as posted";
+  if (round.handoff?.openedAt) return "X opened, not recorded as posted";
   if (round.handoff?.copiedAt) return "Copied, not recorded as posted";
   return "Not copied yet";
 }
