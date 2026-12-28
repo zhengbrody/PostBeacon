@@ -178,6 +178,8 @@ lib/
                         the one bounded wording request
   checkpoints.ts        The 24h/72h due rule shared by experiments and rounds
   guestDraftEdit.ts     M28.1 browser-only truth check for an edited guest draft
+  openTab.ts            Opens a fixed destination in a new tab and reports whether the
+                        browser returned one (round card's Open X)
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
@@ -353,8 +355,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 120 files /
-                        1787 offline tests as of 2026-12-27; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 126 files /
+                        2345 offline tests as of 2026-12-27; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -482,6 +484,32 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-27**: **M28.1 follow-ups: contact and round fixes, and the truth gate's
+  second pass** (PRs #40, #41, #42). Three build agents and an independent review agent;
+  every PR was SHIP AFTER FIXES first and merged only after its fixes were attacked again.
+  (1) **#41** — the Markdown export carries a round's wording in a fence hostile text
+  cannot break; `Button` defaults to `type="button"`; round-card controls are 44 px below
+  `sm`; `Open X` records "X opened" only when the browser returned a tab
+  (`lib/openTab.ts`). A first attempt to correct a wrong device clock let a slow device
+  make check-ins recordable an hour after the send; the review reproduced it and the
+  correction was removed, so handoff times are exactly as before (82,652 commands on
+  honest clocks, 0 differences). (2) **#40** — a contact invited with the confirmed
+  round can record that round as sent from its row (a tick bound to the round's
+  revision, then the round's own `mark-sent`); one link key for duplicates and "don't
+  contact again" that ignores scheme, `www.`, trailing slash, fragment and twelve tracking
+  parameters but keeps identifying queries. (3) **#42** — the gate reads a normalised
+  copy (fullwidth, invisible and look-alike characters), compares figures by value (10k =
+  10,000 = ten thousand), lets a fact carry a traction claim only when it affirms it for
+  this product, and adds three narrow issues: `unsupported-social-proof`,
+  `unsupported-scarcity`, `unsupported-saving`. Its first version blocked honest sentences
+  about other products, product behaviour and a founder's own capacity; each is now a
+  pinned must-pass test, and against main's gate the only newly blocked lines in the
+  review's honest files are unsupported traction claims. 2345 offline tests (was 1787),
+  no SQL, env or dependency change, no model request. Each merge deployed and the public
+  paths answered 200. NOT verified: any of it in a browser or on production. Known and
+  open: "Thousands of teams use it." and "It saves you hours." still pass; a badly wrong
+  device clock on the first handoff cannot be corrected; the Copilot repair prompt does
+  not describe issue codes. See `docs/M28.1-update-to-invitation.md`.
 - **2026-12-27**: **M28.1 finished: contacts, check-ins, an editable guest draft, and a
   truth-gate hole closed.** Three build agents in separate worktrees, one fix agent and an
   independent review agent that wrote no code and ran three passes of executed probes;
@@ -1551,6 +1579,7 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
 - M28.1 is built and deployed (`docs/M28.1-update-to-invitation.md`). Open: one signed-in
   production pass over check-ins, contact holds and the guest edit (desktop and mobile);
   the round and contact prompts against approved real requests; result branches and
-  follow-ups for a round (M28.2). The shared truth check still passes vague result claims
-  ("Hundreds of teams use it"), a negation removed from an approved sentence, and a
-  promise added to an approved guarantee.
+  follow-ups for a round (M28.2); the follow-ups of #40, #41 and #42 in a browser. The
+  truth check still passes "Thousands of teams use it.", present-tense "It saves you
+  hours.", a negation removed from an approved sentence, and a promise added to an
+  approved guarantee.
