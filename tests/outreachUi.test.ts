@@ -21,15 +21,15 @@ let container: HTMLDivElement;
 let root: Root;
 let latest: FlowState;
 let send: (action: FlowAction) => void;
+let controller: ReturnType<typeof useOutreach>;
 const clipboard = { writeText: vi.fn(async (_text: string) => undefined) };
 
 function Harness({ base, owner }: { base: FlowState; owner: string | null }) {
   const [state, dispatch] = useReducer(flowReducer, base);
   latest = state;
   send = dispatch;
-  return createElement(OutreachCard, {
-    controller: useOutreach(state, dispatch, owner, true),
-  });
+  controller = useOutreach(state, dispatch, owner, true);
+  return createElement(OutreachCard, { controller });
 }
 const project = (demo: boolean, outreach?: OutreachContact[], rounds?: Round[]) =>
   flowReducer(initialFlowState, {
@@ -430,5 +430,241 @@ describe("outreach card", () => {
     );
     expect(contacts()[0]).toEqual(before);
     expect(contacts()[0].message).toBeUndefined();
+  });
+  it("offers the update's own sent record beside an invited contact, behind its own tick", async () => {
+    await mount(project(false, undefined, [confirmedRound]));
+    await addPerson();
+    const offer = "I sent this update's message myself: record the update as sent";
+    // Not before the person is recorded as invited.
+    expect(text()).not.toContain(offer);
+    expect(text()).toContain("you are asked about that separately, right after");
+
+    await click("I invited them with this update");
+    // Marking the person invited records nothing about the update itself.
+    expect(latest.workspace.rounds![0].handoff).toBeUndefined();
+    expect(latest.workspace.rounds![0].revision).toBe(confirmedRound.revision);
+    expect(text()).toContain(offer);
+    expect(text()).toContain("24-hour and 72-hour check-ins have not started");
+    expect(button("Record the update as sent").disabled).toBe(true);
+
+    await tick(offer);
+    await click("Record the update as sent");
+    const round = latest.workspace.rounds![0];
+    expect(Number.isNaN(Date.parse(round.handoff?.sentAt ?? ""))).toBe(false);
+    expect(round.handoff?.postedAt).toBeUndefined();
+    expect(round.revision).toBe(confirmedRound.revision + 1);
+    // The contact's own state is untouched: invited, not "sent".
+    expect(contacts()[0].status).toBe("new");
+    expect(contacts()[0].sentAt).toBeUndefined();
+    expect(text()).not.toContain(offer);
+    expect(text()).toContain("The update itself is recorded as sent.");
+    expect(outreachApi).not.toHaveBeenCalled();
+  });
+
+  it("never offers the sent record when the update already has one, and says which", async () => {
+    const posted: Round = {
+      ...confirmedRound,
+      invitation: { ...confirmedRound.invitation!, publicPost: "Exports changed." },
+      handoff: { postedAt: "2026-12-27T10:00:00.000Z", postedText: "Exports changed." },
+    };
+    await mount(project(false, undefined, [posted]));
+    await addPerson();
+    expect(text()).toContain(
+      "This notes the person only. The update itself is already recorded as posted."
+    );
+    expect(text()).not.toContain("It does not record the update itself");
+    await click("I invited them with this update");
+    expect(text()).not.toContain("record the update as sent");
+    expect(text()).toContain("The update itself is recorded as posted.");
+    expect(latest.workspace.rounds![0].handoff).toEqual(posted.handoff);
+  });
+
+  it("shows the round's own refusal when its message does not pass the truth check", async () => {
+    const unsafe: Round = {
+      ...confirmedRound,
+      invitation: {
+        directMessage: "In one experiment, activity picked up in just 72 hours.",
+        source: "founder",
+        factIds: [],
+      },
+    };
+    await mount(project(false, undefined, [unsafe]));
+    await addPerson();
+    await click("I invited them with this update");
+    await tick("record the update as sent");
+    await click("Record the update as sent");
+    expect(container.querySelector('[role="alert"]')?.textContent).toMatch(
+      /^Fix this first: /
+    );
+    expect(latest.workspace.rounds![0].handoff).toBeUndefined();
+  });
+
+  it("does not offer the sent record on a paused or don't-contact-again contact", async () => {
+    await mount(project(false, undefined, [confirmedRound]));
+    await addPerson();
+    await click("I invited them with this update");
+    await click("Not now");
+    expect(text()).toContain("You recorded inviting them on");
+    expect(text()).not.toContain("record the update as sent");
+  });
+
+  it("refuses an obvious re-add of a don't-contact-again person and says how to undo it", async () => {
+    await mount(project(false));
+    await addPerson();
+    await tick("Yes, don");
+    await act(async () =>
+      Array.from(container.querySelectorAll("button"))
+        .find((b) => b.textContent === "Don't contact again")!
+        .click()
+    );
+    await type("Who (your own label)", "Someone else");
+    await type("Public link", "http://www.forum.example/thread/1/?utm_source=x#top");
+    await type("What they said they need", "Cannot tell which channel to try first");
+    await click("Add to list");
+    expect(contacts()).toHaveLength(1);
+    expect(text()).toContain(
+      'You marked "Founder in a forum thread" as don\'t contact again, and this is the same link.'
+    );
+    expect(text()).toContain('tick "Yes, I may contact this person again"');
+  });
+
+  it("gives every button, tick and disclosure on the card a 44 px hit area below sm", async () => {
+    await mount(project(false, undefined, [confirmedRound]));
+    await addPerson();
+    await type("Your message", "You said picking a channel is hard. Try it?");
+    await click("Save message");
+    await click("I invited them with this update");
+    const controls = Array.from(container.querySelectorAll("button, label:has(input)"));
+    expect(controls.length).toBeGreaterThan(8);
+    for (const control of controls)
+      expect(`${control.textContent}: ${control.className}`).toContain("max-sm:min-h-11");
+    for (const summary of Array.from(container.querySelectorAll("summary")))
+      expect(summary.className).toContain("max-sm:py-3.5");
+    expect(text()).toContain(
+      "The same person under a different link or name is not recognised"
+    );
+  });
+
+  it("clears the tick when the update's wording changes, so a yes never covers new words", async () => {
+    await mount(project(false, undefined, [confirmedRound]));
+    await addPerson();
+    await click("I invited them with this update");
+    await tick("record the update as sent");
+    expect(button("Record the update as sent").disabled).toBe(false);
+
+    const bound = () => {
+      const round = latest.workspace.rounds![0];
+      return { roundId: round.id, revision: round.revision, at: new Date().toISOString() };
+    };
+    const roundCommand = (command: Record<string, unknown>) =>
+      act(async () =>
+        send({
+          type: "ROUND_COMMAND",
+          projectId: latest.projectId,
+          command: { ...command, ...bound() },
+        } as FlowAction)
+      );
+    await roundCommand({ type: "reopen" });
+    await roundCommand({
+      type: "edit-invitation",
+      field: "directMessage",
+      text: "Exports changed again, with other words.",
+    });
+    await roundCommand({ type: "confirm", confirmed: true });
+    expect(latest.workspace.rounds![0].status).toBe("confirmed");
+    expect(latest.workspace.rounds![0].invitation?.directMessage).toContain("other words");
+
+    const box = Array.from(container.querySelectorAll("label"))
+      .find((l) => l.textContent?.includes("record the update as sent"))!
+      .querySelector("input") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(button("Record the update as sent").disabled).toBe(true);
+    await click("Record the update as sent");
+    expect(latest.workspace.rounds![0].handoff?.sentAt).toBeUndefined();
+  });
+
+  it("records the update from the controller only with a yes, for a person invited with this update and not on hold", async () => {
+    const older: Round = {
+      ...confirmedRound,
+      id: "round-0",
+      status: "archived",
+      archivedAt: "2026-12-27T09:30:00.000Z",
+    } as Round;
+    await mount(project(false, undefined, [older, confirmedRound]));
+    await addPerson();
+    const id = contacts()[0].id;
+    const record = async (contactId: string, confirmed: boolean) => {
+      let said: string | null = null;
+      await act(async () => {
+        said = controller.recordRoundSent(contactId, confirmed);
+      });
+      return said;
+    };
+    const sentAt = () =>
+      latest.workspace.rounds!.find((r) => r.id === "round-1")!.handoff?.sentAt;
+
+    // Not invited at all, and nobody by that id.
+    expect(await record(id, true)).toBe(
+      "Record this person as invited with this update first."
+    );
+    expect(await record("nobody", true)).toBe(
+      "Record this person as invited with this update first."
+    );
+
+    // Invited with an earlier update is not invited with this one.
+    await act(async () =>
+      send({
+        type: "PROJECT_LOADED",
+        project: {
+          ...DEMO_PROJECT,
+          id: "project-a",
+          workspace: {
+            experiments: [],
+            taskLog: [],
+            rounds: [older, confirmedRound],
+            outreach: [
+              {
+                ...contacts()[0],
+                invitedRound: {
+                  roundId: "round-0",
+                  change: "Earlier",
+                  at: older.createdAt,
+                },
+              },
+            ],
+          },
+        },
+        demo: false,
+      } as FlowAction)
+    );
+    expect(contacts()[0].invitedRound?.roundId).toBe("round-0");
+    expect(text()).not.toContain("record the update as sent");
+    expect(await record(id, true)).toBe(
+      "Record this person as invited with this update first."
+    );
+
+    await click("I invited them with this update");
+    // Without the yes the round machine refuses, in its own words.
+    expect(await record(id, false)).toBe(
+      "Confirm that you sent it yourself. PostBeacon sends nothing."
+    );
+    expect(sentAt()).toBeUndefined();
+
+    await click("Not now");
+    expect(await record(id, true)).toContain("paused or marked don't contact again");
+    expect(sentAt()).toBeUndefined();
+    await click("Resume");
+
+    expect(await record(id, true)).toBeNull();
+    expect(sentAt()).toBeTruthy();
+    expect(await record(id, true)).toBe("This is already recorded as sent.");
+  });
+
+  it("makes the card's text inputs 44 px tall below sm", async () => {
+    await mount(project(false));
+    for (const input of Array.from(
+      container.querySelectorAll("input:not([type=checkbox])")
+    ))
+      expect(input.className).toContain("max-sm:min-h-11");
   });
 });

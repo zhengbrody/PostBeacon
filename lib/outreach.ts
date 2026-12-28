@@ -92,6 +92,32 @@ export function outreachUrl(raw: unknown): string | undefined {
   }
 }
 
+/** Query parameters that say how a link was shared, never which page it is. */
+const TRACKING_PARAM =
+  /^(?:utm_(?:source|medium|campaign|term|content)|fbclid|gclid|igshid|mc_cid|mc_eid|ref_src|ref_url)$/i;
+
+/**
+ * What two links to the same place have in common. `http`/`https`, a leading
+ * `www.`, trailing slashes, the fragment, the host's letter case, tracking
+ * parameters and the order of the rest are ignored. The path's case and every
+ * other query parameter are kept: `item?id=1` and `item?id=2` are two people.
+ */
+export function outreachLinkKey(raw: string | undefined): string | undefined {
+  const link = outreachUrl(raw);
+  if (!link) return undefined;
+  const url = new URL(link);
+  const host = url.host.toLowerCase().replace(/^www\./, "");
+  const path = url.pathname.replace(/\/+$/, "");
+  const query = [...url.searchParams]
+    .filter(([name]) => !TRACKING_PARAM.test(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .sort()
+    .join("&");
+  return `${host}${path}${query ? `?${query}` : ""}`;
+}
+
+const labelKey = (label: string) => label.trim().toLowerCase();
+
 /* ---------- promises about the person's own problem ---------- */
 
 const OUTCOME = "fix|solve|resolve|prevent|stop|avoid|end|eliminate";
@@ -436,6 +462,8 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
       Boolean(doNotContactAt) && status === "drafted" && notFounderDraft(messageSource);
     if (discarded) status = "new";
     const message = discarded ? "" : storedMessage;
+    const closedAt =
+      status === "replied" || status === "no-reply" ? isoTime(item.closedAt) : undefined;
     const invited = asRecord(item.invitedRound);
     const invitedRound = {
       roundId: clipString(invited.roundId, 80).trim(),
@@ -468,6 +496,7 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
         ? createdAt
         : asString(item.updatedAt),
       ...(sent && status !== "new" && status !== "drafted" ? { sentAt } : {}),
+      ...(closedAt ? { closedAt } : {}),
       ...(invitedRound.roundId && invitedRound.change && invitedRound.at
         ? { invitedRound }
         : {}),
@@ -549,11 +578,28 @@ export function applyOutreachCommand(
         `The list holds ${OUTREACH_LIMITS.contacts} people. Remove one before adding another.`
       );
     if (list.some((c) => c.id === command.id)) return refuse(STALE);
+    const link = outreachLinkKey(url);
     const listed = list.find(
-      (c) => (command.sourceId && c.sourceId === command.sourceId) || (url && c.url === url)
+      (c) =>
+        (command.sourceId && c.sourceId === command.sourceId) ||
+        (link && outreachLinkKey(c.url) === link)
     );
-    if (listed?.doNotContactAt)
-      return refuse("That person is on the list, marked as don't contact again.");
+    // A marked person is also recognised by label when the new entry has no link.
+    const stopped = listed?.doNotContactAt
+      ? listed
+      : link
+        ? undefined
+        : list.find((c) => c.doNotContactAt && labelKey(c.label) === labelKey(label));
+    if (stopped)
+      return refuse(
+        `You marked "${stopped.label}" as don't contact again, and this is the same ${
+          command.sourceId && stopped.sourceId === command.sourceId
+            ? "source"
+            : link
+              ? "link"
+              : "label"
+        }. To add them, tick "Yes, I may contact this person again" on their entry first.`
+      );
     if (listed)
       return refuse(
         command.sourceId && listed.sourceId === command.sourceId
