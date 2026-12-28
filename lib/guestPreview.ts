@@ -82,6 +82,16 @@ function selectBestChannel(recommendations: PlatformRecommendation[]): {
   return { recommendation, platform };
 }
 
+/** Whether the gate's high-risk outcome rule applies to this product, asked of
+ * the gate itself so the answer can never drift from the rule. */
+function highRiskRuleApplies(profile: ProductProfile): boolean {
+  return auditDraftSafety(
+    { hook: "This will beat the market.", body: "" },
+    [],
+    profile
+  ).issues.some((item) => item.code === "regulated-outcome");
+}
+
 export async function createGuestPreview(
   normalizedUrl: string,
   provider: Provider,
@@ -133,6 +143,7 @@ export async function createGuestPreview(
       valueProp: analysis.profile.valueProp,
       audience: analysis.profile.audience,
       ...(analysis.profile.confidence ? { confidence: analysis.profile.confidence } : {}),
+      ...(highRiskRuleApplies(analysis.profile) ? { regulated: true as const } : {}),
     },
     channel: {
       platformId: recommendation.platformId,

@@ -47,6 +47,16 @@ export function HowItWorks() {
           </div>
         ))}
       </div>
+      <div className="mt-8 rounded-xl border border-line bg-surface/60 p-5 sm:p-6">
+        <h3 className="font-semibold">Already shipped something this week?</h3>
+        <p className="mt-1.5 text-sm leading-relaxed text-neutral-400">
+          There is a shorter path once you are signed in and PostBeacon has read your
+          product page. Say what you shipped, who should try it and what you want to hear
+          back. You get one invitation to check and edit: a post when the change is public,
+          and a message for someone you already know. You post and send it yourself.
+          PostBeacon sends nothing and contacts nobody.
+        </p>
+      </div>
     </section>
   );
 }

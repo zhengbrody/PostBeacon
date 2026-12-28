@@ -1,3 +1,9 @@
+import {
+  guestDraftReceipt,
+  normalizeGuestDraftEdit,
+  type GuestDraftText,
+  type StoredGuestDraftEdit,
+} from "./guestDraftEdit";
 import type { GuestPreviewResult } from "./types";
 
 const KEY = "postbeacon:guest-preview-handoff";
@@ -8,6 +14,10 @@ export interface PreviewHandoff {
   version: 2;
   url: string;
   preview: GuestPreviewResult;
+  /** The visitor's own wording of the draft, with the receipt of the draft it
+   * was made from. Browser-only, like the rest of this record: same expiry,
+   * same clearing, never sent to the server and not carried into an account. */
+  edit?: StoredGuestDraftEdit;
   createdAt: string;
   expiresAt: string;
   authNonce?: string;
@@ -64,7 +74,18 @@ export function parsePreviewHandoff(
   ) {
     return null;
   }
-  return handoff as PreviewHandoff;
+  const { edit: rawEdit, ...stored } = handoff as PreviewHandoff;
+  // Only a literal true switches the high-risk rule on; anything else is dropped.
+  const { regulated, ...product } = stored.preview.product;
+  const rest: PreviewHandoff = {
+    ...stored,
+    preview: {
+      ...stored.preview,
+      product: regulated === true ? { ...product, regulated: true } : product,
+    },
+  };
+  const edit = normalizeGuestDraftEdit(rawEdit, rest.preview);
+  return edit ? { ...rest, edit } : rest;
 }
 
 /** Keep a guest result through a same-browser OAuth/magic-link round trip.
@@ -99,6 +120,23 @@ export function clearPreviewHandoff(): void {
   } catch {
     // A failed clear must not crash sign-out or account-boundary cleanup.
   }
+}
+
+/** Keep, or with null drop, the visitor's edit on the stored preview. `base`
+ * is the receipt of the draft the visitor is looking at: when another tab has
+ * replaced the stored preview, nothing is written. Expiry and a pending sign-in
+ * nonce stay as they were. */
+export function savePreviewHandoffEdit(
+  edit: GuestDraftText | null,
+  base: string,
+  nowMs = Date.now()
+): boolean {
+  const handoff = loadPreviewHandoff(nowMs);
+  if (!handoff || guestDraftReceipt(handoff.preview) !== base) return false;
+  const { edit: _previous, ...rest } = handoff;
+  return savePreviewHandoff(
+    edit ? { ...rest, edit: { hook: edit.hook, body: edit.body, base } } : rest
+  );
 }
 
 function randomNonce(): string {
