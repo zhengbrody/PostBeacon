@@ -7,7 +7,9 @@
  * this page and follows a `noreferrer` link, so the destination gets neither a
  * handle to this page nor its address.
  *
- * True means a tab was opened, never that anything was posted there.
+ * True means a tab was opened, never that anything was posted there. It does
+ * not mean the destination loaded either: a tab that opened and then failed to
+ * get there still counts as opened, because this page cannot see into it.
  */
 export function openInNewTab(href: string): boolean {
   let tab: Window | null;

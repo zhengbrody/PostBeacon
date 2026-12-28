@@ -664,6 +664,7 @@ describe("round: boundaries around the machine", () => {
   it("keeps founder-typed wording from breaking the exported document", () => {
     const hostile = [
       "# Not a heading",
+      "one\r# after a lone carriage return\r\n# after both",
       "```",
       "## Still not a heading",
       "````",
@@ -691,12 +692,36 @@ describe("round: boundaries around the machine", () => {
     const close = section.indexOf("    `````", open + 1);
     expect(open).toBeGreaterThan(-1);
     expect(section.slice(open + 1, close)).toEqual(
-      hostile.split("\n").map((line) => `    ${line}`)
+      hostile.split(/\r\n?|\n/).map((line) => `    ${line}`)
     );
+    expect(md).not.toMatch(/\r/);
     // Everything the founder typed sits inside the fence, indented.
     expect(section.slice(open, close + 1).every((line) => line.startsWith("    "))).toBe(
       true
     );
+  });
+
+  it("keeps a linked task title on one line in the export", () => {
+    const [round] = confirmed().rounds!;
+    const md = toMarkdown({
+      profile: DEMO_PROJECT.profile,
+      workspace: {
+        experiments: [],
+        taskLog: [],
+        rounds: [
+          {
+            ...round,
+            origin: {
+              kind: "weekly-task",
+              taskId: "t1",
+              taskTitle: "Show runs\n# Injected",
+            },
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof toMarkdown>[0]);
+    expect(md).toContain("  - Announces your verified task: Show runs # Injected");
+    expect(md.split("\n").filter((line) => line === "# Injected")).toEqual([]);
   });
 
   it("applies commands through the reducer only for the open project", () => {

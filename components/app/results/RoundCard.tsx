@@ -649,8 +649,8 @@ function CheckIns({ round, controller }: { round: Round; controller: RoundContro
       </ul>
       {roundClockAhead(round, controller.now) && open === "early" && earlyLeft > 0 && (
         <p className="mt-2 text-xs leading-relaxed text-amber-300">
-          This was recorded with a clock that was ahead of this device. Saving an early note
-          restarts the 24h and 72h count from now.
+          This was recorded with a date more than 30 days ahead of this device. Saving an
+          early note restarts the 24h and 72h count from now.
         </p>
       )}
       {open && (open !== "early" || earlyLeft > 0) && (
@@ -707,7 +707,7 @@ function ConfirmedRound({
                     href={round.handoff.postUrl}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="break-all font-medium text-accent-300 hover:text-accent-200"
+                    className={`inline-flex items-center break-all font-medium text-accent-300 hover:text-accent-200 ${TOUCH_TARGET}`}
                   >
                     Open your post
                   </a>
