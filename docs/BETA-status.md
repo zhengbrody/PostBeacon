@@ -1,6 +1,6 @@
 # Beta status — what the agent does, and what waits for the owner
 
-2026-11-28. One page for "what can a founder do on postbeacon.app today".
+Updated 2026-12-27. One page for "what can a founder do on postbeacon.app today".
 
 ## Live in production
 
@@ -14,6 +14,7 @@
 | Measure at 24h and 72h | live | Enter the numbers you see |
 | One product task per week | live | Today → This week's task |
 | People to contact | live | Add a person, agent drafts, you send |
+| One update becomes one invitation | live | Today → More tools → Update to invitation; you post and send |
 | Agent plan with every step in one place | live | Top of `/app` |
 
 ## Built and deployed, switched off
@@ -78,6 +79,18 @@ goal: Unknown and asks the founder, and the same contact need now gives a draft 
 opens with what the person said. A reload reopens the open project with no write. What
 the contact draft still gets wrong is in `M27.4-first-run-fixes.md`.
 
+## Checked on production (2026-12-26): update to invitation
+
+One signed-in pass with one approved real gpt-4o request on the owner's test project.
+The card opened, `POST /api/round` returned 200 once, and the draft, the confirmed
+state and "Copied, not recorded as posted" each survived a reload. A 293-character
+post was kept whole and refused until shortened by hand. Nothing was posted.
+
+Found: the change was marked Public and the one-to-one message said "It's not public
+yet." Fixed in PR #32 (deployed 2026-12-27, `b67a65e`), which has not been run against
+a real request. The wording mostly repeated the founder's own sentences. See
+`M28.1-update-to-invitation.md`.
+
 ## Still not verified on production
 
 - Mobile width while signed in (the desktop browser used could not be narrowed to 375 px).
@@ -89,6 +102,8 @@ the contact draft still gets wrong is in `M27.4-first-run-fixes.md`.
   to judge" read, the re-analysis path of the history dialog, the export of archived
   experiments, and any real page through the parse5 extractor. See
   `M28.0-protect-and-focus.md`.
+- M28.1: PR #32 against a real request, `Open X` and `I posted it myself`, and the
+  card at mobile width.
 
 The fixes for the five findings above are in `M27.4-first-run-fixes.md`, with what that
 milestone itself leaves unmeasured.
