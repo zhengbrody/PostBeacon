@@ -118,9 +118,30 @@ const GUEST_FIX: Partial<Record<DraftSafetyCode, string>> = {
   "invented-result":
     "Nothing has been posted yet. Remove the claim. After signing in you can confirm a real result as a fact.",
   "unsupported-guarantee": "Say what the product does instead of promising an outcome.",
+  "unsupported-social-proof":
+    "Remove the sentence about what users say or love, or say what the product does. After signing in you can confirm it as a fact first.",
+  "unsupported-scarcity":
+    "Remove the line about how few are left. After signing in you can confirm the real limit as a fact.",
+  "unsupported-saving":
+    "Say what the product does instead of promising how much it saves. After signing in you can confirm the saving as a fact.",
 };
 
-/** Rules whose verdict the words before a claim can change. */
+/**
+ * Rules a line break must not weaken. A "not" or "will" on the line above can
+ * excuse a promise or a result, and an approved claim on the line above can
+ * lend its words to a new number, limitation or other claim below it.
+ */
+const LINE_BOUND_CODES = new Set<DraftSafetyCode>([
+  "unsupported-guarantee",
+  "invented-result",
+  "regulated-outcome",
+  "unsupported-metric",
+  "unsupported-limitation",
+  "unsupported-social-proof",
+  "unsupported-scarcity",
+  "unsupported-saving",
+]);
+/** The ones the words before a claim can excuse, judged on the whole laid-out text too. */
 const CLAUSE_BOUND_CODES = new Set<DraftSafetyCode>([
   "unsupported-guarantee",
   "invented-result",
@@ -142,8 +163,11 @@ const CLAUSE_BOUND_CODES = new Set<DraftSafetyCode>([
  *   so a line break or the seam cannot split a claim in two;
  * - the gate on every sentence of that line that is not word for word in the
  *   server draft. One verified number therefore cannot hide an unverified one;
- * - the promise and result rules on the text as laid out and on each line, so
- *   a "not" or "will" on the line above cannot excuse a claim.
+ * - the promise and result rules on the text as laid out, so a "not" or "will"
+ *   on the line above cannot excuse a claim;
+ * - those rules and the number, limitation, praise, scarcity and saving rules
+ *   on each line that is not part of the server draft, so an approved claim
+ *   whose full stop was removed cannot lend its words to a new line below it.
  *
  * The only support is a claim sentence the server draft already carried, and
  * a sentence that leans on it may not carry a number the server draft lacks.
@@ -211,14 +235,17 @@ export function auditGuestDraftEdit(
   // word or a condition can excuse, a line break still ends the clause: the
   // text as laid out, and each sentence of each line, must pass too. A line
   // that is part of the server draft is not re-judged, so an approved claim
-  // wrapped across lines stays approved.
-  const laidOut = (found: DraftSafetyIssue[]) =>
-    found.filter((item) => CLAUSE_BOUND_CODES.has(item.code));
+  // wrapped across lines stays approved. A new line is also judged for its own
+  // numbers and limitations: it is a sentence of its own even when the line
+  // above lost its full stop.
+  const only = (codes: Set<DraftSafetyCode>, found: DraftSafetyIssue[]) =>
+    found.filter((item) => codes.has(item.code));
   const approved = flatDraft(original);
-  add(laidOut(auditDraftSafety(text, claims, profile).issues));
+  add(only(CLAUSE_BOUND_CODES, auditDraftSafety(text, claims, profile).issues));
   for (const line of `${text.hook}\n${text.body}`.split(/\n+/).map(flatten)) {
     if (!line || approved.includes(line)) continue;
-    for (const sentence of sentences(line)) add(laidOut(audit(sentence, claims)));
+    for (const sentence of sentences(line))
+      add(only(LINE_BOUND_CODES, audit(sentence, claims)));
   }
   return { ready: issues.length === 0, issues };
 }

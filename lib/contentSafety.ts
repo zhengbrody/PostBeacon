@@ -11,6 +11,9 @@ export type DraftSafetyCode =
   | "unsupported-metric"
   | "invented-result"
   | "unsupported-guarantee"
+  | "unsupported-social-proof"
+  | "unsupported-scarcity"
+  | "unsupported-saving"
   | "regulated-outcome"
   | "over-limit";
 
@@ -39,12 +42,141 @@ const LIMITATION_VERBS = String.raw`(?:can(?:not|'t)(?:\s+yet)?|does(?:\s+not|n'
 // "I can't promise it will fix that" is the writer declining to promise, the
 // opposite of an invented product limitation.
 const WRITER_DISCLAIMER = String.raw`(?!(?:we|i)\s+can(?:not|'t)\s+(?:promise|guarantee|say|know|tell)\b)`;
-// Digits with separators, magnitude suffixes (10k, 1M), optional $/%/+, and an
-// optional "of" link — the abbreviation styles models actually use for
-// invented traction ("10k users", "$50k in revenue", "40% of teams").
-const UNSUPPORTED_METRIC =
-  /(?:\$\s*)?\b\d[\d,.]*\s*(?:[kmb]\b)?\+?\s*%?\s*(?:of\s+|in\s+)?(?:users?|customers?|signups?|downloads?|installs?|revenue|mrr|arr|hours? saved|countries|teams?)\b/i;
-const FIGURE = /\b\d[\d,.]*(?:\s*[kmb]\b)?(?:\s*%)?/gi;
+// A stated quantity next to a traction noun: digits with separators, magnitude
+// suffixes or words (10k, 1M, 10 thousand), optional $/%/+, an optional "of"
+// link and up to two traction adjectives ("10k active users", "$50k in
+// revenue", "40% of teams"); a number in words that carries a magnitude ("ten
+// thousand users"); or a vague plural ("thousands of users").
+const METRIC_NOUNS = String.raw`users?|customers?|signups?|downloads?|installs?|revenue|mrr|arr|hours? saved|countries|teams?`;
+// Nouns that also describe a team or an audience ("built by 3 people", "for 5
+// developers"), so a figure beside them is traction only from 1,000 up.
+const AUDIENCE_NOUNS = String.raw`developers|people|engineers|founders|companies|businesses|startups|organi[sz]ations|members|subscribers|clients|creators|makers|marketers|designers|builders|agencies|freelancers`;
+const METRIC_ADJECTIVE = String.raw`(?:active|monthly|daily|weekly|paying|paid|happy|registered|total|real|beta|early|loyal|enterprise|unique|satisfied|engaged|new)`;
+// Each optional part brings its own leading space, so a long run of spaces
+// after a digit is walked once, not once per part. A figure does not start
+// in the middle of a number ("1,1,1,…" is read once).
+const DIGIT_FIGURE = String.raw`(?:\$\s*)?\b(?<!(?<![A-Za-z_])\d[,.])\d[\d,.]*(?:\s*(?:[kmb]|thousand|million|billion)\b)?\+?(?:\s*(?:%|percent\b))?`;
+const WORD_FIGURE = String.raw`\b(?:(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|several|half\s+a)[\s-]+)?(?:hundred|thousand|million|billion)(?:\s+(?:thousand|million|billion))?\b`;
+const VAGUE_FIGURE = String.raw`\b(?:(?:tens|hundreds)\s+of\s+)?(?:dozens|hundreds|thousands|millions|billions)\s+of\b`;
+const METRIC_CLAIM = new RegExp(
+  String.raw`(?:(?<digit>${DIGIT_FIGURE})|(?<word>${WORD_FIGURE})|(?<vague>${VAGUE_FIGURE}))\s*(?:of\s+|in\s+)?(?<described>(?:${METRIC_ADJECTIVE}\s+){1,2})?(?<noun>${METRIC_NOUNS}|${AUDIENCE_NOUNS})\b`,
+  "gi"
+);
+// "Trusted by 10k." names no noun at all; the figure is still an audience.
+const TRUSTED_BY = new RegExp(
+  String.raw`\b(?:trusted|used|loved|chosen|adopted|relied\s+on)\s+by\s+(?:(?:over|more\s+than|nearly|almost|about|around)\s+)?(?:(?<digit>${DIGIT_FIGURE})|(?<word>${WORD_FIGURE}))`,
+  "gi"
+);
+// How a fact may state a figure after its noun: "Users: 10,000", "revenue last
+// month was $4,000". The figure must close the statement: in "Users: 10,000
+// pings per month" it belongs to the pings.
+const NOUN_THEN_FIGURE = new RegExp(
+  String.raw`\b(?<noun>${METRIC_NOUNS}|${AUDIENCE_NOUNS})\b(?:\s+[a-z]+){0,3}?[\s:=–-]*(?<digit>${DIGIT_FIGURE})(?=\s*(?:[.,;:!?)]|$|(?:in|last|this|so\s+far|total|today|worldwide|now|as\s+of|a\s+(?:month|year|week)|per\s+(?:month|year)|monthly|annually|yearly)\b))`,
+  "gi"
+);
+// "Teams of 2 to 5 users" describes who it is for, not how many use it.
+const SIZE_OF_GROUP =
+  /\b(?:teams?|groups?|squads?|crews?)\s+of\s+(?:up\s+to\s+)?(?:\d+\s*(?:-|–|to|or)\s*)?$/i;
+// A figure in words, a vague plural or a figure beside an audience noun is
+// read as traction only when the sentence is plainly about this product or
+// its founder: "we have ten thousand users", "trusted by thousands of teams"
+// with no other subject, "10,000 developers use Cronwise", or the figure
+// standing alone. "Linux is used by millions of developers", "Bash is ugly,
+// but thousands of teams rely on it", "Datadog serves thousands of customers"
+// and "it can serve thousands of users from one VPS" are about the world,
+// about someone else or about capacity.
+const APPROXIMATELY = String.raw`(?:(?:over|more\s+than|at\s+least|nearly|almost|about|around)\s+)?`;
+const TRUSTING = String.raw`(?:trusted|used|loved|chosen|adopted|relied\s+on)\s+by`;
+const givenToProduct = (productName: string): { before: RegExp; after: RegExp } => {
+  const name = productName.trim() ? `|${escapeRegex(productName.trim())}` : "";
+  return {
+    // Read on the clause the figure opens or closes, from its first word.
+    before: new RegExp(
+      String.raw`^\s*(?:(?:(?:it|we${name})\s+(?:is|are|'s|'re)\s+)?(?:(?:already|now)\s+)?${TRUSTING}|join|(?:we|i${name})(?:\s+(?:now|already))?\s+(?:has|have|had|serve[sd]?|reached|hit|passed)|(?:we|i)'ve\s+(?:got|reached|hit|passed)|our)\s+${APPROXIMATELY}$`,
+      "i"
+    ),
+    after: new RegExp(
+      String.raw`^\s+(?:(?:already|now)\s+)?(?:(?:use[sd]?|using|trusts?|rel(?:y|ies)\s+on|loves?|chose|choose|picked|switched\s+to|run\s+on|depend\s+on)\s+(?:us${name})\b|strong\b|and\s+counting\b)`,
+      "i"
+    ),
+  };
+};
+// A fact that does not affirm the figure: "does not have", "fewer than",
+// "lost 40 teams".
+const DENIED_FIGURE =
+  /n't\b|\b(?:not|never|no|none|zero|without|lost|losing|loses?|fewer|less)\b/i;
+// A fact about a hope or a capacity: "our goal is", "can support", "plans to
+// reach".
+const NOT_TRACTION =
+  /\b(?:goals?|targets?|aim(?:s|ing)?|hop(?:e|es|ing)|want(?:s|ed)?|wish(?:es)?|plans?\s+to|planning|would|could|can|might|will|should|capacity|if|when|once|until)\b/i;
+// A fact about what a plan allows, read right before the figure: "covers 20
+// jobs for 3 users", "up to 5 users", "plans start at 10,000 users".
+const ALLOWANCE_FRAME =
+  /\b(?:for|per|up\s+to|covers?|includes?|allows?|supports?|handles?|start(?:s|ing)?\s+at|limit(?:ed)?\s+(?:of|to)|max(?:imum)?(?:\s+of)?)\s+$/i;
+// Words that only give a figure to the product; a fact need not repeat them.
+const TRACTION_WORD =
+  /^(?:trust|us|join|serv|has|have|had|reach|hit|pass|already|now|rely|rel|lov|chos|choos|pick|switch|run|depend|strong|count|adopt)$/;
+// A fact about someone else: "Datadog has 10,000 users", "a competitor is
+// trusted by …".
+const SOMEONE_ELSE =
+  /\b(?:competitors?|rivals?|alternatives?|they|their|theirs|others?)\b/i;
+const OTHER_SUBJECT =
+  /(?<!\b(?:[Tt]he|[Oo]ur|[Mm]y|[Tt]his|[Ii]ts|[Aa]n?)\s)\b(?!(?:It|We|This|That|There|Our|My|The|A|An|Users|Customers|Teams|Revenue)\b)([A-Z][\w.-]*)(?:\s+[A-Z][\w.-]*)?\s+(?:has|had|have|is|are|was|serves?|operates?|reached|hit|passed|got|gets|claims?|reports?|counts?|boasts?|ships?)\b/g;
+const COMMON_SUBJECT =
+  /^(?:users|customers|teams|developers|people|downloads|signups|installs|sales|usage|traffic|growth|revenue|mrr|arr|pricing|plans|support|everyone|today|alerts|jobs)$/;
+const COMMON_OPENER =
+  /^(?:the|our|we|it|this|that|there|i|my|a|an|each|every|most|some|one|users|customers|teams|people|developers|founders|early|beta|first|alerts|free|only|just|seats|spots|slots|invites|everyone|today|now)$/;
+const NOT_A_COUNT_OF_USERS =
+  /^(?:'|\s+to\s+(?!date\b)|\s+who\b(?!\s+(?:(?:already|now)\s+)?(?:use|trust|rely|love|chose|switched|run|depend)\b))/i;
+// "Cronwise has 10,000 users? Not yet."
+const isDoubted = (piece: string, next: string | undefined): boolean =>
+  piece.endsWith("?") || /^not\s+yet\b/i.test(next ?? "");
+// A fact that plainly says how many use this product: "Cronwise has over
+// 10,000 users", "Used by 40 teams", "10k developers use Cronwise", "10,000
+// users." Only such a fact carries a frame the draft adds ("Trusted by",
+// "… use it"). "Used to have", "is targeting", "scales to", "claims to have",
+// "Our Discord has" and "Cronwiser has" are not that.
+const ABOUT = String.raw`(?:(?:over|more\s+than|at\s+least|about|around|roughly)\s+)?`;
+const plainlyStated = (
+  productName: string
+): { withVerb: RegExp; opens: RegExp; used: RegExp; label: RegExp } => {
+  const own = [
+    "we",
+    "i",
+    "it",
+    String.raw`(?:the|our)\s+(?:product|app|tool|service|platform)`,
+    ...(productName.trim() ? [escapeRegex(productName.trim())] : []),
+  ].join("|");
+  const lead = String.raw`^\s*(?:(?:in|since|as\s+of)\s+[\w ]{1,20},\s*|(?:today|now),?\s+)?`;
+  return {
+    withVerb: new RegExp(
+      String.raw`${lead}(?:(?:${own})(?:'ve)?\s+)?(?:(?:now|already|currently|also)\s+)?(?:has|have|got|serves?|reached|passed|hit|crossed|(?:(?:is|are)\s+(?:now\s+)?)?(?:used|trusted|loved|relied\s+on)\s+by)\s+${ABOUT}$`,
+      "i"
+    ),
+    opens: new RegExp(String.raw`${lead}${ABOUT}$`, "i"),
+    used: new RegExp(
+      String.raw`^\s*(?:[.!,]|$|(?:in|across|worldwide|today|so\s+far|and)\b)|^\s+(?:(?:now|already)\s+)?(?:use|trust|rely\s+on|love|run\s+on|pay\s+for|depend\s+on)\s+(?:${own}|us)\b`,
+      "i"
+    ),
+    label: new RegExp(
+      String.raw`${lead}(?:(?:${own}|our|total|current|monthly|annual|paying|active)\s+)*$`,
+      "i"
+    ),
+  };
+};
+// What takes a plain statement back, wherever it stands after the figure.
+const NOT_OURS_AFTER =
+  /\b(?:wait(?:ing)?\s*list|newsletter|mailing\s+list|discord|shut\s*down|churned|fixture|of\s+other|before|to\s+break\s+even|stopped|declined|and\s+left)\b/i;
+const JOINS_FIGURES = new RegExp(
+  String.raw`^\s*(?:,\s*(?:and\s+)?|and\s+|in\s+|across\s+|from\s+|with\s+|&\s*)?${ABOUT}$`,
+  "i"
+);
+const ABOVE = /\b(?:over|more\s+than)\s+$/i;
+const ROUGHLY = /^(?:over|more|than|least|nearly|almost|around|roughly)$/;
+const AT_LEAST = /\b(?:over|more\s+than|at\s+least)\s+$/i;
+const METRIC_NOUN_ONLY = new RegExp(`^(?:${METRIC_NOUNS})$`, "i");
+const NOTHING_ELSE =
+  /^(?:[^\p{L}\p{N}]|\b(?:over|more\s+than|at\s+least|already|now|nearly|almost|about|around|so\s+far|and\s+counting|strong|worldwide)\b)*$/iu;
 // A draft is written before anything is posted, so a sentence that reports
 // what a test, experiment or launch produced is invented unless a verified
 // fact says the same thing. Each pattern is past-tense, possessive or a
@@ -130,7 +262,6 @@ const FUTURE_MARKER =
 const NOT_HOW_IT_FAILS = String.raw`(?!\s+(?:silently|quietly|loudly)\b)`;
 const ABSOLUTE_GUARANTEE_SOURCE = String.raw`\b(?:guarantee(?:d|s)?|100\s?%\s+(?:guaranteed|success(?:ful)?|uptime|accura(?:te|cy)|reliab(?:le|ility)|effective|secure|safe|of\s+the\s+time|of\s+(?:(?:your|our|all|the)\s+)?(?:\w+\s+)?(?:users|customers|jobs|cases|bugs|errors|failures|requests|messages|emails|posts|leads|problems|issues|threats|attacks))|risk[- ]free|zero[- ]risk|works?\s+every\s+time|never\s+(?:fails?|breaks?|goes\s+down)${NOT_HOW_IT_FAILS}|can(?:'t|not)\s+fail${NOT_HOW_IT_FAILS}|fool[- ]?proof)(?![\w-])`;
 const ABSOLUTE_GUARANTEE = new RegExp(ABSOLUTE_GUARANTEE_SOURCE, "gi");
-const STATES_GUARANTEE = new RegExp(ABSOLUTE_GUARANTEE_SOURCE, "i");
 // "can't guarantee", "nothing is guaranteed", "not going to tell you this is
 // guaranteed": a negation earlier in the same run of words.
 // The negation has to reach the match: it may not cross "and/but/so/then",
@@ -148,6 +279,104 @@ const DENIED_AFTER =
 // at-least-once delivery"), not a promised outcome.
 const TECHNICAL_PROPERTY =
   /^\s+(?:\w+\s+){0,2}(?:at-least-once|at-most-once|exactly-once|ordering|in-order|ordered\s+delivery|idempoten(?:t|ce|cy)|(?:memory|type|thread|null)[- ]safety|atomicity|consistency|isolation|durability|uniqueness|mutual\s+exclusion|termination|determinism|lineariz\w+|serializ\w+)\b/i;
+// "Signups double because of it", "Cronwise doubles your signups": a result
+// in the present tense. Without the product as its cause the same words
+// describe the world ("traffic doubles on Black Friday") or what a plan does
+// ("it doubles your retention window"), so the product has to be named as
+// the cause, or be the subject of a growth number with nothing after it.
+const MOVING_METRIC = String.raw`(?:traffic|signups?|sign-ups?|replies|conversions?|downloads|installs|revenue|sales)`;
+const subjectsOf = (productName: string): string =>
+  [
+    "it",
+    "this",
+    "that",
+    "we",
+    String.raw`the\s+(?:product|app|tool)`,
+    ...(productName.trim() ? [escapeRegex(productName.trim())] : []),
+  ].join("|");
+const presentMovement = (subjects: string): RegExp =>
+  new RegExp(
+    [
+      String.raw`(?<!\byour\s)\b${MOVING_METRIC}\s+(?:doubles?|triples?|skyrockets?|soars?)\b(?![\w-])[^.!?\n,;:]{0,40}?\b(?:because\s+of|thanks\s+to)\s+(?:${subjects}|us)\b`,
+      String.raw`\b(?:${subjects})\s+(?:doubles?|triples?)\s+(?:(?:your|their|our)\s+)?(?:trial\s+|paid\s+|free\s+)?${MOVING_METRIC}\b(?=\s*(?:[.!,;]|$|(?:in|within|for|overnight)\b))`,
+    ].join("|"),
+    "gi"
+  );
+const NOT_YET_TRUE = /\b(?:as|while|before|until|once|after|should|could|might|may)\b/i;
+// A reported result owns its clause: a break, or a word that joins two clauses.
+const RESULT_CLAUSE_EDGE =
+  /[,;:—–]|\s-\s|\b(?:and|but|though|although|however|since|because|so|while|as|when)\b/i;
+const RESULT_CLAUSE_EDGES = new RegExp(RESULT_CLAUSE_EDGE.source, "gi");
+// Praise put in other people's mouths, with nothing after it: "people love
+// it.", "our users love Cronwise.", "early users say it saves hours". A
+// request or a complaint ("our users say they want webhooks"), a taste
+// ("developers love the tool they know") and a sentence that goes on ("people
+// love it or hate it") are not praise of the product.
+const PRAISING = String.raw`(?:loves?|adores?|swears?\s+by|raves?\s+about|are\s+loving|are\s+obsessed\s+with|can't\s+get\s+enough\s+of)`;
+const OWN_AUDIENCE = String.raw`(?:our|early|beta|first)\s+(?:users?|customers?|adopters|testers|subscribers|teams|clients|members)`;
+const socialProof = (productName: string): RegExp => {
+  const praised = `(?:it|us${productName.trim() ? `|${escapeRegex(productName.trim())}` : ""})`;
+  return new RegExp(
+    [
+      String.raw`(?<!\byour\s)\b(?:${OWN_AUDIENCE}|people|users|customers|teams|developers|founders|everyone|everybody|folks)\s+(?:(?:really|absolutely|already|just|all|truly)\s+)?${PRAISING}\s+${praised}(?=\s*(?:[.!]|$))`,
+      String.raw`(?<!\byour\s)\b${OWN_AUDIENCE}\s+(?:(?:all|already|often)\s+)?says?\s+(?:that\s+)?${praised}\s+(?:saves?|saved|cuts?|pays\s+for\s+itself|changed|is\s+(?:a\s+|an\s+|the\s+)?(?:great|amazing|awesome|fantastic|incredible|lifesaver|must-have|best))\b`,
+    ].join("|"),
+    "gi"
+  );
+};
+const PRAISE_NOT_CLAIMED =
+  /\b(?:if|whether|hope|hoping|wish|wants?|until|unless|once|when|will|would|might|may|could|should|makes?|making|helps?|helping|not|never|nobody|no\s+one|don't|doesn't|didn't|won't|few)\b/i;
+const PRAISE_STATED = String.raw`\b(?:lov(?:e|es|ed|ing)|ador(?:e|es|ed)|rav(?:e|es|ed|ing)\s+about|swears?\s+by|recommend(?:s|ed)?)`;
+const SOME_PRAISE = new RegExp(PRAISE_STATED, "i");
+// Verified praise of this product: "Users love Cronwise", "it is loved by
+// its users", a review that says "I love it". "Users love Datadog" and "users love Cronwise's competitor"
+// praise something else.
+const praiseOfProduct = (productName: string): RegExp =>
+  new RegExp(
+    String.raw`${PRAISE_STATED}\s+(?:it|us|this|our\s+\w+${productName.trim() ? `|(?:the\s+)?${escapeRegex(productName.trim())}` : ""})\b(?!'s)|\b(?:is|are)\s+(?:loved|adored|recommended)\s+by\b`,
+    "i"
+  );
+// A fact sentence that does not affirm what it mentions: denied, hoped for,
+// conditional, past or only claimed.
+const NOT_AFFIRMED =
+  /n't\b|\b(?:not|never|no|nobody|no\s+one|none|hop(?:e|es|ed|ing)|wish(?:es)?|goals?|aims?|wants?|would|could|might|if|used\s+to|formerly|no\s+longer|false|claims?)\b/i;
+// Another product or company opens the sentence: "Datadog saves …",
+// "Datadog's beta has …".
+const OPENS_WITH_ANOTHER =
+  /^["']?([A-Z][\w.-]*)(?:'s\b|\s+(?:saves?|saved|will|has|had|is|was|cuts?|gives?|helps?)\b)/;
+// Pressure from a short supply: "only 5 spots left", "seats are filling up
+// fast". A founder's own capacity ("I have 4 onboarding slots left this
+// week", "two seats left in Friday's workshop") and what a plan allows
+// ("seats are limited on the free plan") are plain statements.
+const SCARCE = String.raw`(?:spots?|seats?|slots?|places|invites?|licen[cs]es|copies|openings)`;
+const SCARCITY = new RegExp(
+  [
+    String.raw`\b(?:only|just)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|a\s+handful\s+of)\s+(?:\w+\s+)?${SCARCE}\s+(?:left|remaining|remain)\b(?!\s+(?:to\b|(?:in|on)\s+my\b))(?![^.!?]*\b(?:if|when|once)\s+you\b)`,
+    String.raw`\b${SCARCE}\s+(?:(?:are|is)\s+)?(?:filling\s+(?:up\s+)?fast|going\s+fast|almost\s+gone|running\s+out)(?=\s*(?:[.!,]|$))`,
+  ].join("|"),
+  "gi"
+);
+// What the product shows or watches, or the writer's own count. "Only 1 slot
+// left in the rotation if you add four people" is how the product behaves.
+const SCARCITY_NOT_CLAIMED =
+  /\b(?:when|whenever|if|whether|once|until|shows?|displays?|tells?|warns?|alerts?|counts?|tracks?|how\s+many|you\s+have|you've\s+got|your|i\s+have|i've\s+got|we\s+have|we've\s+got|there\s+(?:are|is))\b/i;
+// "This will save you hours": a promised saving of time. "It will save 30
+// days of run history", "it will auto save every few hours" and "it will not
+// save you hours" promise none.
+const TIME_SAVED = String.raw`(?:hours|days|weeks|months)`;
+const promisedSaving = (subjects: string): RegExp =>
+  new RegExp(
+    String.raw`\b(?:${subjects}|you)(?:\s+will|'ll)\s+(?:(?:easily|really|probably|literally|definitely|actually)\s+)?save\s+(?:(?:you|your\s+team|teams|them|everyone|users|developers|founders)\s+)?(?:(?:at\s+least|up\s+to|about|over|around)\s+)?(?:(?:\d[\d,.]*\+?|a\s+few|several|many|countless|two|three|four|five|six|ten)\s+)?${TIME_SAVED}\b(?!\s+of\b)`,
+    "gi"
+  );
+const SAVING_NOT_PROMISED =
+  /\b(?:not|never|can't|cannot|don't|doesn't|won't|no|nobody|no\s+one|whether|hope|hoping|maybe|might|think|guess|doubt|promise[sd]?|says?|said|claims?|claimed)\b/i;
+// The claim is quoted, not made: "This will save you hours" is a line I refuse to write.
+const OPENS_A_QUOTE = /["']\s*$/;
+// "Only 3 spots left, want one?": the question is the tag, the claim is before it.
+const TAG_QUESTION = /^(.*),\s*(?:[\w']+\s+){0,5}[\w']+\?$/s;
+const ASKED =
+  /^(?:do|does|did|is|are|was|were|will|would|can|could|should|have|has|what|why|how|who|when|where|which)\b/i;
 const REGULATED_PROMISE =
   /\b(?:guarantee(?:d|s)?|ensure(?:s|d)?|avoid(?:ing)? losses|prevent(?:s|ing)? losses|sidestep(?:s|ping)? (?:a )?(?:fall|drop|loss)|beat(?:s|ing)? the market|get rich|predict(?:s|ing)? (?:the )?market|protect(?:s|ing)?[^.\n]{0,35}(?:loss|drop|fall))\b/i;
 
@@ -180,6 +409,7 @@ const STOP_WORDS = new Set([
   "your",
 ]);
 
+/** Content words. "doesn't" is kept as "doesn" (and its stray "t" dropped). */
 function words(value: string): string[] {
   return value
     .toLowerCase()
@@ -187,6 +417,24 @@ function words(value: string): string[] {
     .split(/\s+/)
     .filter((word) => word.length > 2 && !STOP_WORDS.has(word));
 }
+
+/**
+ * The same words with a contraction read as its two words, so "doesn't
+ * ingest" and "does not ingest" compare equal. Figures can be left out: a
+ * metric's figure is compared on its own, whatever way it is written.
+ */
+function plainWords(value: string, withFigures = true): string[] {
+  const all = words(
+    value
+      .toLowerCase()
+      .replace(/\bcannot\b/g, "can not")
+      .replace(/\b(\w+)n't\b/g, "$1 not")
+  );
+  return withFigures ? all : all.filter((word) => !FIGURE_WORD.test(word));
+}
+
+const FIGURE_WORD =
+  /\d|^(?:percent|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|several|half|dozens|hundreds?|thousands?|millions?|billions?)$/;
 
 function sentenceFor(text: string, match: RegExp): string {
   return clipExcerpt(
@@ -206,23 +454,44 @@ function profileText(profile: ProductProfile): string[] {
     profile.useCase ?? "",
     ...profile.features,
     ...profile.differentiators,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .map((value) => readable(value).text);
 }
 
 function supportCorpus(facts: Fact[]): string[] {
   return facts
     .filter((fact) => fact.status === "observed" || fact.status === "user-confirmed")
-    .flatMap((fact) => [fact.claim, fact.evidence ?? ""]);
+    .flatMap((fact) => [fact.claim, fact.evidence ?? ""])
+    .map((value) => readable(value).text);
 }
 
-function isSupported(excerpt: string, corpus: string[]): boolean {
-  const wanted = new Set(words(excerpt));
+function overlaps(wanted: Set<string>, available: Set<string>): boolean {
   if (wanted.size < 2) return false;
-  return corpus.some((source) => {
-    const available = new Set(words(source));
-    const overlap = [...wanted].filter((word) => available.has(word)).length;
-    return overlap >= Math.min(3, wanted.size) && overlap / wanted.size >= 0.55;
-  });
+  const overlap = [...wanted].filter((word) => available.has(word)).length;
+  return overlap >= Math.min(3, wanted.size) && overlap / wanted.size >= 0.55;
+}
+
+/** Most of the excerpt's words are in one source, read either way a contraction can be. */
+function isSupported(excerpt: string, corpus: string[]): boolean {
+  return supportedBy(excerpt, corpus.map(wordsOf));
+}
+
+/** A source's words, read both ways, so a source is split once. */
+interface SourceWords {
+  words: Set<string>;
+  plain: Set<string>;
+}
+const wordsOf = (source: string): SourceWords => ({
+  words: new Set(words(source)),
+  plain: new Set(plainWords(source)),
+});
+function supportedBy(excerpt: string, corpus: SourceWords[]): boolean {
+  const wanted = new Set(words(excerpt));
+  const plain = new Set(plainWords(excerpt));
+  return corpus.some(
+    (source) => overlaps(wanted, source.words) || overlaps(plain, source.plain)
+  );
 }
 
 function sentences(text: string): string[] {
@@ -235,51 +504,750 @@ function sentences(text: string): string[] {
 const clipExcerpt = (value: string): string =>
   value.length > 180 ? `${value.slice(0, 177)}…` : value;
 
-/** Curly quotes read the same as straight ones: every pattern is written straight. */
-const straighten = (value: string): string =>
-  value.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+/* ---------- reading the text the way a person would ---------- */
+
+// Letters of other alphabets that are drawn like a Latin one. A word that is
+// otherwise Latin (or made only of these) is read with the Latin letters.
+const LOOKALIKES: Record<string, string> = {
+  а: "a",
+  в: "b",
+  е: "e",
+  к: "k",
+  м: "m",
+  н: "h",
+  о: "o",
+  р: "p",
+  с: "c",
+  т: "t",
+  у: "y",
+  х: "x",
+  і: "i",
+  ј: "j",
+  ѕ: "s",
+  ԁ: "d",
+  һ: "h",
+  ӏ: "l",
+  ԛ: "q",
+  ԝ: "w",
+  А: "A",
+  В: "B",
+  Е: "E",
+  К: "K",
+  М: "M",
+  Н: "H",
+  О: "O",
+  Р: "P",
+  С: "C",
+  Т: "T",
+  У: "Y",
+  Х: "X",
+  І: "I",
+  Ј: "J",
+  Ѕ: "S",
+  α: "a",
+  ε: "e",
+  ι: "i",
+  κ: "k",
+  ν: "v",
+  ο: "o",
+  ρ: "p",
+  τ: "t",
+  υ: "u",
+  χ: "x",
+  Α: "A",
+  Β: "B",
+  Ε: "E",
+  Ζ: "Z",
+  Η: "H",
+  Ι: "I",
+  Κ: "K",
+  Μ: "M",
+  Ν: "N",
+  Ο: "O",
+  Ρ: "P",
+  Τ: "T",
+  Υ: "Y",
+  Χ: "X",
+};
+const UNSEEN = /[\p{Cf}\p{Mn}]/u;
+// Drawn as a gap, the Hangul fillers included.
+const WIDE_SPACE = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\u115f\u1160\u3164\uffa0]/;
+const WORD_RUN = /[\p{L}\p{N}]+/gu;
+
+interface Readable {
+  /** What every pattern reads. */
+  text: string;
+  /** For each character of `text`, where it starts and ends in the original. */
+  from: number[];
+  to: number[];
+}
+
+/**
+ * The text as a reader sees it: curly quotes straightened, fullwidth and styled
+ * letters and digits as plain ones, invisible characters (zero-width, soft
+ * hyphen, combining marks) removed, look-alike letters read as Latin. The
+ * original is untouched; `from`/`to` lead back to it for the excerpt.
+ */
+function readable(original: string): Readable {
+  let text = "";
+  const from: number[] = [];
+  const to: number[] = [];
+  let at = 0;
+  for (const char of original) {
+    const end = at + char.length;
+    const code = char.codePointAt(0) ?? 0;
+    let seen = char;
+    if (UNSEEN.test(char)) seen = "";
+    else if (code >= 0xff01 && code <= 0xff5e) seen = String.fromCharCode(code - 0xfee0);
+    else if (WIDE_SPACE.test(char)) seen = " ";
+    else if (char === "‘" || char === "’") seen = "'";
+    else if (char === "“" || char === "”") seen = '"';
+    else if (code > 0x7f) {
+      const plain = char.normalize("NFKC");
+      if (/^[A-Za-z0-9]+$/.test(plain)) seen = plain;
+    }
+    for (let index = 0; index < seen.length; index++) {
+      from.push(at);
+      to.push(end);
+    }
+    text += seen;
+    at = end;
+  }
+  // Every replacement is one UTF-16 unit for one, so the offsets still hold.
+  text = text.replace(WORD_RUN, (word) => {
+    const letters = [...word];
+    if (!letters.some((letter) => letter in LOOKALIKES)) return word;
+    if (!letters.every((letter) => letter in LOOKALIKES || /[A-Za-z0-9]/.test(letter)))
+      return word;
+    return letters.map((letter) => LOOKALIKES[letter] ?? letter).join("");
+  });
+  return { text, from, to };
+}
+
+/** The founder's own characters behind an excerpt cut from the readable text. */
+function ownWords(excerpt: string, read: Readable, original: string): string {
+  if (read.text === original) return excerpt;
+  const clipped = excerpt.length === 178 && excerpt.endsWith("…");
+  const core = clipped ? excerpt.slice(0, -1) : excerpt;
+  const start = core ? read.text.indexOf(core) : -1;
+  if (start === -1) return excerpt;
+  const end = start + core.length;
+  const own = original.slice(
+    start === 0 ? 0 : read.to[start - 1],
+    end < read.text.length && !clipped ? read.from[end] : read.to[end - 1]
+  );
+  return clipped ? `${own}…` : own.trim();
+}
 
 /** The words right before a match that belong to its own clause (bounded). */
 const sameClause = (before: string): string =>
   (before.split(CLAUSE_BREAK).pop() ?? "").slice(-200);
 
-/**
- * The first sentence that makes a claim of this kind and fails the support
- * rule. Every matching sentence is checked: a verified sentence earlier in the
- * draft says nothing about a later one. A match that only exists across a
- * sentence break keeps the excerpt (and the verdict) it always had.
- */
-function firstUnsupported(
-  text: string,
-  pattern: RegExp,
-  supported: (sentence: string) => boolean
-): string | undefined {
-  const claims = sentences(text).filter((sentence) => pattern.test(sentence));
-  if (claims.length) return claims.find((sentence) => !supported(sentence));
-  const excerpt = text.match(pattern)?.[0];
-  return excerpt === undefined || supported(excerpt) ? undefined : excerpt;
+/** Word endings off, so "guarantees", "guaranteed" and "guarantee" compare equal. */
+const stem = (word: string): string =>
+  word
+    .replace(/(?:ies)$/, "y")
+    .replace(/s$/, "")
+    .replace(/(?:ed|ing)$/, "")
+    .replace(/e+$/, "");
+
+/* ---------- metrics ---------- */
+
+interface MetricClaim {
+  start: number;
+  end: number;
+  /** The figure written one way: "10k", "10,000", "ten thousand" -> "10000"; "40 percent" -> "40%". */
+  figure: string;
+  /** For "thousands of": the smallest stated figure that makes it true. */
+  atLeast?: number;
+  /** A plain number's value, when it has one. */
+  value?: number;
+  noun: string;
+  /** In a draft: digits beside a metric noun, which the gate has always checked. */
+  legacy?: boolean;
+  /** In a draft: the sentence gives the figure to this product. */
+  traction?: boolean;
+  /** The words before it deny the figure ("does not have", "fewer than"). */
+  denied?: boolean;
+  /** In a fact: a hope, a capacity or an allowance, not how many use it. */
+  notTraction?: boolean;
+  /** "Over" or "more than" stands before it. */
+  above?: boolean;
+  /** In a fact: it plainly says how many use this product. */
+  plain?: boolean;
+  /** In a fact: the other product or company it is about. */
+  foreign?: string;
+  /** In a draft: the sentence the claim stands in, lower-cased. */
+  context?: string;
 }
 
-/** The figures a text states, written one way: "10k", "$1,000" -> "1000", "40%". */
-function figures(value: string): string[] {
-  return [...value.matchAll(FIGURE)].map((match) =>
-    match[0].toLowerCase().replace(/[\s,]|\.(?!\d)/g, "")
+const MAGNITUDE: Record<string, number> = {
+  k: 1e3,
+  thousand: 1e3,
+  m: 1e6,
+  million: 1e6,
+  b: 1e9,
+  billion: 1e9,
+  hundred: 100,
+};
+const SMALL_NUMBER: Record<string, number> = {
+  a: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+const VAGUE_FLOOR: Record<string, number> = {
+  dozens: 24,
+  hundreds: 200,
+  thousands: 2e3,
+  millions: 2e6,
+  billions: 2e9,
+};
+const AUDIENCE_LIKE =
+  /^(?:audience|user|customer|team|signup|developer|people|engineer|founder|company|business|startup|organization|member|subscriber|client|creator|maker|marketer|designer|builder|agency|freelancer)$/;
+
+type Figure = Pick<MetricClaim, "figure" | "atLeast" | "value">;
+
+function digitFigure(raw: string): Figure {
+  const lower = raw.toLowerCase();
+  const percent = /%|percent/.test(lower);
+  const parsed = lower
+    .replace(/[$\s,+%]|percent/g, "")
+    .match(/^(\d+(?:\.\d+)?)\.?(k|m|b|thousand|million|billion)?$/);
+  // Not a number anyone can read ("1.2.3"): still a figure, compared as written.
+  if (!parsed) return { figure: lower.replace(/\s/g, "") };
+  const value =
+    Math.round(Number(parsed[1]) * (parsed[2] ? MAGNITUDE[parsed[2]] : 1) * 1000) / 1000;
+  return { figure: `${value}${percent ? "%" : ""}`, value: percent ? undefined : value };
+}
+
+function wordFigure(raw: string): Figure {
+  const parts = raw.toLowerCase().split(/[\s-]+/);
+  if (parts[0] === "several") return vagueFigure(`${parts[parts.length - 1]}s of`);
+  let value = parts[0] === "half" ? 0.5 : (SMALL_NUMBER[parts[0]] ?? 1);
+  for (const part of parts) value *= MAGNITUDE[part] ?? 1;
+  return { figure: `${value}`, value };
+}
+
+function vagueFigure(raw: string): Figure {
+  const parts = raw.toLowerCase().split(/\s+/);
+  const unit = parts[parts.length - 2];
+  const scale = parts.length > 2 ? (parts[0] === "tens" ? 10 : 100) : 1;
+  const atLeast = (VAGUE_FLOOR[unit] ?? 2) * scale;
+  return { figure: `at least ${atLeast}`, atLeast };
+}
+
+function figureOf(groups: Record<string, string | undefined>): Figure | undefined {
+  if (groups.digit !== undefined) return digitFigure(groups.digit);
+  if (groups.word !== undefined) return wordFigure(groups.word);
+  return groups.vague === undefined ? undefined : vagueFigure(groups.vague);
+}
+
+const metricNoun = (raw: string): string =>
+  /saved$/i.test(raw)
+    ? "hours saved"
+    : raw
+        .toLowerCase()
+        .replace(/ies$/, "y")
+        .replace(/sses$/, "ss")
+        .replace(/s$/, "")
+        .replace(/^organis/, "organiz");
+
+/** "10 000", "10'000" and "10٬000" are one figure. */
+const joinFigures = (value: string): string =>
+  value.replace(/(?<![\d,.])\d{1,3}(?:[ '\u066c]\d{3})+(?!\d)/g, (figure) =>
+    figure.replace(/\D/g, "")
+  );
+
+/** How a draft sentence is read: the frames that give a figure to the product. */
+interface ClaimReading {
+  before: RegExp;
+  after: RegExp;
+}
+
+/** How a fact is read: whose figure it is. */
+interface FactReading {
+  productName: string;
+  /** The fact is a question, or the next sentence takes it back ("Not yet."). */
+  doubted: boolean;
+  plainly: ReturnType<typeof plainlyStated>;
+}
+
+const CLAUSE_OPENING = /[,;:—–]|\s-\s|\b(?:but|and|so|because|while)\b/i;
+/**
+ * The clause the words before a figure belong to. Only the last stretch is
+ * read, so a long text is not walked once per figure; a clause longer than
+ * that is marked as cut, and nothing reads its opening.
+ */
+const clauseBefore = (before: string): string => {
+  const window = before.slice(-600);
+  const clause = window.split(CLAUSE_OPENING).pop() ?? "";
+  return clause.length === window.length && before.length > window.length
+    ? `\u2026${clause}`
+    : clause;
+};
+
+/** The words in order, padded, so one text can be looked for inside another. */
+const spokenWords = (value: string): string =>
+  ` ${value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}$%]+/gu, " ")
+    .trim()} `;
+const lettersOnly = (value: string): string =>
+  value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** The other product or company a fact is about ("Datadog has …"), if any. */
+function someoneElse(before: string, productName: string): string | undefined {
+  const other = before.match(SOMEONE_ELSE)?.[0];
+  if (other) return other.toLowerCase();
+  const own = lettersOnly(productName);
+  for (const [, subject] of before.matchAll(OTHER_SUBJECT)) {
+    const name = lettersOnly(subject);
+    const ours = own && (own.includes(name) || name.includes(own));
+    if (!ours && !COMMON_SUBJECT.test(name)) return subject.toLowerCase();
+  }
+  return undefined;
+}
+
+/**
+ * Every figure the text ties to a traction noun.
+ *
+ * In a draft (`reading` is a ClaimReading) this leaves out what is not a
+ * traction claim: zero ("0 users so far"), the size of a group ("teams of 2
+ * to 5 users"), a small figure beside a noun that also describes people ("3
+ * engineers"), and a figure in words or beside such a noun unless the
+ * sentence is plainly about this product.
+ *
+ * A fact (`reading` is a FactReading) is read without those exceptions, and
+ * each figure is marked when the fact denies it, states a hope, a capacity or
+ * an allowance, or is about someone else.
+ */
+function metricClaims(text: string, reading: ClaimReading | FactReading): MetricClaim[] {
+  const draft = "before" in reading ? reading : undefined;
+  const fact = "before" in reading ? undefined : reading;
+  const claims: MetricClaim[] = [];
+  // Where a fact states the figure after its noun ("Users: 10,000").
+  const labelled = new Set<number>();
+  const factMarks = (start: number, end: number) => {
+    const before = text.slice(0, start);
+    const clause = clauseBefore(before);
+    // The words that frame a figure stand right before it: "does not yet
+    // have", "our goal is". Further back they are about something else.
+    const near = clause.trim().split(/\s+/).slice(-4).join(" ");
+    return {
+      denied: DENIED_FIGURE.test(near),
+      above: ABOVE.test(before),
+      notTraction:
+        NOT_TRACTION.test(near) ||
+        ALLOWANCE_FRAME.test(before) ||
+        /^\s+(?:per|each)\b/i.test(text.slice(end)),
+      foreign: someoneElse(clause, fact?.productName ?? ""),
+    };
+  };
+  for (const match of text.matchAll(METRIC_CLAIM)) {
+    const groups = match.groups ?? {};
+    const figure = figureOf(groups);
+    if (!figure) continue;
+    const noun = metricNoun(groups.noun ?? "");
+    const end = match.index + match[0].length;
+    const before = text.slice(0, match.index);
+    if (AT_LEAST.test(before) && figure.value !== undefined) figure.atLeast = figure.value;
+    if (!draft) {
+      claims.push({
+        start: match.index,
+        end,
+        ...figure,
+        noun,
+        ...factMarks(match.index, end),
+      });
+      continue;
+    }
+    // "0 users so far". "1'000" and "l0,000" end in zeros and are not zero.
+    if (groups.digit?.trim() === "0" && /(?:^|[\s(])$/.test(before)) continue;
+    if (SIZE_OF_GROUP.test(before)) continue;
+    const audienceOnly = !METRIC_NOUN_ONLY.test(groups.noun ?? "");
+    if (audienceOnly && groups.digit !== undefined && !((figure.value ?? 0) >= 1000))
+      continue;
+    // What the gate has always read as a claim: digits beside a metric noun.
+    const legacy =
+      groups.digit !== undefined && !audienceOnly && groups.described === undefined;
+    const after = text.slice(end);
+    // "Dozens of users' worth of feedback", "hundreds of people to thank",
+    // "join thousands of developers who are tired of YAML".
+    if (!legacy && NOT_A_COUNT_OF_USERS.test(after)) continue;
+    const alone = NOTHING_ELSE.test(before) && NOTHING_ELSE.test(after);
+    const traction =
+      alone || draft.before.test(clauseBefore(before)) || draft.after.test(after);
+    if (!legacy && !traction) continue;
+    claims.push({
+      start: match.index,
+      end,
+      ...figure,
+      noun,
+      legacy,
+      traction,
+      denied: DENIED_FIGURE.test(clauseBefore(before)),
+      above: ABOVE.test(before),
+      context: text.toLowerCase(),
+    });
+  }
+  for (const match of text.matchAll(TRUSTED_BY)) {
+    const figure = figureOf(match.groups ?? {});
+    const end = match.index + match[0].length;
+    if (!figure || claims.some((claim) => claim.start < end && match.index < claim.end))
+      continue;
+    const raw = match.groups?.digit ?? match.groups?.word ?? "";
+    const before = text.slice(0, end - raw.length);
+    if (!draft) {
+      claims.push({
+        start: match.index,
+        end,
+        ...figure,
+        noun: "audience",
+        ...factMarks(match.index, end),
+      });
+      continue;
+    }
+    if (!(figure.value !== undefined && figure.value >= 100)) continue;
+    if (!draft.before.test(clauseBefore(before))) continue;
+    claims.push({
+      start: match.index,
+      end,
+      ...figure,
+      noun: "audience",
+      legacy: false,
+      traction: true,
+      denied: DENIED_FIGURE.test(clauseBefore(text.slice(0, match.index))),
+      above: ABOVE.test(before),
+      context: text.toLowerCase(),
+    });
+  }
+  if (!draft) {
+    for (const match of text.matchAll(NOUN_THEN_FIGURE)) {
+      const figure = figureOf(match.groups ?? {});
+      const end = match.index + match[0].length;
+      // "3 users have 20 jobs": both ends already belong to another pair.
+      if (!figure || claims.some((claim) => claim.start < end && match.index < claim.end))
+        continue;
+      // "Users goal: 10,000", "users are not 10,000".
+      const inner = match[0].slice(0, match[0].length - (match.groups?.digit ?? "").length);
+      const marks = factMarks(match.index, end);
+      labelled.add(match.index);
+      claims.push({
+        start: match.index,
+        end,
+        ...figure,
+        noun: metricNoun(match.groups?.noun ?? ""),
+        ...marks,
+        notTraction: marks.notTraction || NOT_TRACTION.test(inner),
+        denied: marks.denied || DENIED_FIGURE.test(inner),
+        above: ABOVE.test(inner),
+      });
+    }
+  }
+  claims.sort((a, b) => a.start - b.start);
+  if (fact) {
+    const { plainly } = fact;
+    let previous: MetricClaim | undefined;
+    for (const claim of claims) {
+      const before = text.slice(0, claim.start);
+      const after = text.slice(claim.end);
+      const opening = labelled.has(claim.start)
+        ? plainly.label.test(before)
+        : plainly.withVerb.test(before) ||
+          (plainly.opens.test(before) && plainly.used.test(after));
+      claim.plain =
+        !fact.doubted &&
+        !claim.denied &&
+        !claim.notTraction &&
+        !claim.foreign &&
+        !NOT_OURS_AFTER.test(after) &&
+        (opening ||
+          (previous?.plain === true &&
+            JOINS_FIGURES.test(text.slice(previous.end, claim.start))));
+      previous = claim;
+    }
+  }
+  return claims;
+}
+
+/** A verified source and the figures it ties to a noun. */
+interface StatedMetrics {
+  text: string;
+  stated: MetricClaim[];
+}
+
+/**
+ * A fact states this claim: the same figure, tied to the same kind of noun,
+ * affirmed, and about this product. A fact that denies the figure states
+ * nothing, and one about another product carries only a sentence that names
+ * that product; a hope, a capacity or an allowance
+ * ("our goal is", "can support", "for 3 users") is not traction.
+ */
+function statesMetric(source: StatedMetrics, claim: MetricClaim, plainly = false): boolean {
+  return source.stated.some((stated) => {
+    const sameNoun =
+      stated.noun === claim.noun ||
+      ((claim.noun === "audience" || claim.noun === "people") &&
+        AUDIENCE_LIKE.test(stated.noun)) ||
+      (stated.noun === "audience" && AUDIENCE_LIKE.test(claim.noun));
+    if (!sameNoun) return false;
+    // "Datadog has 10,000 users" carries only a sentence about Datadog.
+    if (stated.foreign && !claim.context?.includes(stated.foreign)) return false;
+    if (stated.denied && !claim.denied) return false;
+    if (claim.traction && stated.notTraction) return false;
+    if (plainly) {
+      if (!stated.plain) return false;
+      // "More than 40" needs a fact that says more than 40.
+      if (claim.above && !(stated.above && stated.figure === claim.figure))
+        return (
+          stated.value !== undefined &&
+          claim.value !== undefined &&
+          stated.value > claim.value
+        );
+    }
+    if (stated.figure === claim.figure) return true;
+    return (
+      claim.atLeast !== undefined &&
+      stated.value !== undefined &&
+      stated.value >= claim.atLeast
+    );
+  });
+}
+
+/**
+ * Every metric in the sentence needs a verified fact that states that figure
+ * for that noun, however the figure is written ("10k", "10,000", "ten
+ * thousand"). A sentence with digits beside a metric noun, which the gate has
+ * always checked, must also share its words with those facts as before. When
+ * it does not, it is carried by a fact that holds it word for word, or by
+ * facts that plainly say how many use this product and share its words
+ * counted without the figures and the frame; the noun each figure is tied to
+ * is settled with it, so two facts can carry one sentence.
+ */
+function metricsSupported(
+  sentence: string,
+  claims: MetricClaim[],
+  corpus: StatedMetrics[]
+): boolean {
+  const stating = (plainly: boolean) =>
+    corpus
+      .filter((source) => claims.some((claim) => statesMetric(source, claim, plainly)))
+      .map((source) => source.text);
+  const everyClaim = (plainly: boolean) =>
+    claims.every(
+      (claim) =>
+        (plainly && !claim.legacy) ||
+        corpus.some((source) => statesMetric(source, claim, plainly))
+    );
+  if (!everyClaim(false)) return false;
+  if (!claims.some((claim) => claim.legacy)) return true;
+  const judged = claims.length < 2 ? clipExcerpt(sentence) : sentence;
+  if (isSupported(judged, stating(false))) return true;
+  // A fact that holds the sentence word for word says the same thing.
+  const said = spokenWords(judged);
+  if (stating(false).some((source) => spokenWords(source).includes(said))) return true;
+  // Otherwise the sentence adds a frame of its own ("Trusted by", "… use
+  // it"), so only a fact that plainly says how many use this product can
+  // carry it.
+  if (!everyClaim(true)) return false;
+  const plain = stating(true);
+  // "Trusted by", "use it": the frame is what the affirming fact settles.
+  const framed = claims.every((claim) => claim.traction);
+  const wanted = new Set(
+    plainWords(judged, false)
+      .filter((word) => !ROUGHLY.test(word))
+      .map(stem)
+      .filter((word) => !(framed && TRACTION_WORD.test(word)))
+  );
+  const settled = claims.flatMap((claim) =>
+    plainWords(sentence.slice(claim.start, claim.end), false)
+  );
+  return plain.some((source) => {
+    const available = new Set([...plainWords(source, false), ...settled].map(stem));
+    return wanted.size < 2
+      ? [...wanted].every((word) => available.has(word))
+      : overlaps(wanted, available);
+  });
+}
+
+/** The first sentence with a traction figure no verified fact states. */
+function unsupportedMetricSentence(
+  text: string,
+  corpus: string[],
+  productName: string
+): string | undefined {
+  const given = givenToProduct(productName);
+  const plainly = plainlyStated(productName);
+  const stated = corpus.map((source) => ({
+    text: source,
+    stated: sentences(joinFigures(source)).flatMap((piece, at, pieces) =>
+      metricClaims(piece, {
+        productName,
+        doubted: isDoubted(piece, pieces[at + 1]),
+        plainly,
+      })
+    ),
+  }));
+  let found = false;
+  // A text can repeat a sentence many times; each is settled once.
+  const settled = new Map<string, boolean>();
+  for (const piece of sentences(text)) {
+    const sentence = joinFigures(piece);
+    const claims = metricClaims(sentence, given);
+    if (!claims.length) continue;
+    found = true;
+    if (!settled.has(sentence))
+      settled.set(sentence, metricsSupported(sentence, claims, stated));
+    if (!settled.get(sentence)) return piece;
+  }
+  if (found) return undefined;
+  // A figure and its noun on two lines: the pair is the claim.
+  const whole = joinFigures(text);
+  const [claim] = metricClaims(whole, given);
+  if (!claim) return undefined;
+  const excerpt = whole.slice(claim.start, claim.end);
+  return metricsSupported(excerpt, [{ ...claim, start: 0, end: excerpt.length }], stated)
+    ? undefined
+    : excerpt;
+}
+
+/* ---------- the same figures ---------- */
+
+const ANY_FIGURE = new RegExp(DIGIT_FIGURE, "gi");
+
+/** The figures a text states, each written one way. A year is a date, not a figure. */
+function figuresIn(text: string): Figure[] {
+  return [...joinFigures(text).matchAll(ANY_FIGURE)]
+    .filter((match) => !/^(?:19|20)\d\d$/.test(match[0].trim()))
+    .map((match) => digitFigure(match[0]));
+}
+
+/**
+ * The facts that state every figure the excerpt states. A fact about 99.9%
+ * says nothing about 99.99%, and "14 replies" is not "41 replies". Small plain
+ * counts ("2 weeks") are left alone: facts spell them out too often.
+ */
+const neededFigures = (excerpt: string): string[] =>
+  figuresIn(excerpt)
+    .filter(({ value }) => value === undefined || value >= 10)
+    .map(({ figure }) => figure);
+
+function withItsFigures(excerpt: string, corpus: string[]): string[] {
+  const needed = neededFigures(excerpt);
+  if (!needed.length) return corpus;
+  return corpus.filter((source) => {
+    const stated = new Set(figuresIn(source).map(({ figure }) => figure));
+    return needed.every((figure) => stated.has(figure));
+  });
+}
+
+/** A fact sentence that affirms something about this product. */
+interface OwnStatement extends SourceWords {
+  text: string;
+  figures: Set<string>;
+}
+
+function statementsAboutProduct(corpus: string[], productName: string): OwnStatement[] {
+  const own = lettersOnly(productName);
+  return corpus.flatMap((source) =>
+    sentences(source)
+      .filter((piece, at, pieces) => {
+        if (isDoubted(piece, pieces[at + 1]) || NOT_AFFIRMED.test(piece)) return false;
+        const opener = lettersOnly(piece.match(OPENS_WITH_ANOTHER)?.[1] ?? "");
+        return !opener || opener === own || COMMON_OPENER.test(opener);
+      })
+      .map((piece) => ({
+        text: piece,
+        ...wordsOf(piece),
+        figures: new Set(figuresIn(piece).map(({ figure }) => figure)),
+      }))
   );
 }
 
+/* ---------- limitations ---------- */
+
+// A fact can back a denial only if it states a limit itself.
+const STATES_LIMIT =
+  /n't\b|\b(?:not|no|never|none|nothing|without|only|cannot|unable|lacks?|lacking|unsupported|unavailable|missing|limited|excludes?|except|yet|planned|roadmap|soon|past|beyond|after|up\s+to|free\s+for)\b/i;
+// "It is not magic", "it isn't for everyone": a figure of speech, not a limit of the product.
+const FIGURE_OF_SPEECH =
+  /^\s+(?:magic|a\s+(?:magic|silver)\s+(?:bullet|wand|pill)|perfect|for\s+every(?:one|body)|rocket\s+science)\b/i;
+const CLAUSE_END = /[,;:—–]|\s-\s/;
+
+/** Names and acronyms: "Windows", "SMS". */
+function namesIn(value: string): string[] {
+  const all = value.match(/\b[\p{L}\d+#]+\b/gu) ?? [];
+  const named = all.filter((word) => /^\p{Lu}/u.test(word) && word.length > 1);
+  // A title-case line names nothing in particular.
+  return named.length * 2 > all.length && all.length > 2 ? [] : named;
+}
+
 /**
- * One metric in a sentence is judged as before: the sentence (as the excerpt
- * shows it, clipped) must share its words with a verified fact. With several, each one needs a fact that both
- * supports the sentence and states that same figure, so a verified number
- * cannot carry an invented one sitting beside it.
+ * The fact and the limitation run word for word except for one word between
+ * two shared ones ("support Windows servers" / "support Linux servers"): a
+ * different limitation, however many words they share.
  */
-function metricsSupported(sentence: string, corpus: string[]): boolean {
-  const claims = [...sentence.matchAll(new RegExp(UNSUPPORTED_METRIC.source, "gi"))];
-  if (claims.length < 2) return isSupported(clipExcerpt(sentence), corpus);
-  return claims.every((claim) => {
-    const [figure] = figures(claim[0]);
-    return corpus.some(
-      (source) => figures(source).includes(figure) && isSupported(sentence, [source])
+function swapsAWord(limitation: string, source: string): boolean {
+  const mine = plainWords(limitation).map(stem);
+  const theirs = plainWords(source).map(stem);
+  for (let i = 1; i < mine.length - 1; i++)
+    for (let j = 1; j < theirs.length - 1; j++)
+      if (
+        mine[i] !== theirs[j] &&
+        mine[i - 1] === theirs[j - 1] &&
+        mine[i + 1] === theirs[j + 1] &&
+        !theirs.includes(mine[i]) &&
+        !mine.includes(theirs[j])
+      )
+        return true;
+  return false;
+}
+
+/**
+ * One fact must carry the limitation: it shares the words as before, half of
+ * what the product is said not to do is in it, it names every product,
+ * platform or acronym the limitation names, and it does not differ by one
+ * swapped word.
+ */
+function limitationBacked(
+  judged: string,
+  limit: string,
+  denies: boolean,
+  corpus: string[]
+): boolean {
+  // What the product is said not to do must be the fact's subject too: an
+  // approved sentence about something else lends nothing.
+  const about = [...new Set(plainWords(limit).map(stem))];
+  return withItsFigures(judged, corpus).some((source) => {
+    if (!isSupported(judged, [source])) return false;
+    // "Does not support Windows" is not what "supports Windows" says. "Only
+    // supports cron schedules" adds no denial to "supports cron schedules".
+    if (denies && !STATES_LIMIT.test(source)) return false;
+    const available = new Set(plainWords(source).map(stem));
+    if (about.filter((word) => available.has(word)).length * 2 < about.length) return false;
+    const lower = source.toLowerCase();
+    return (
+      namesIn(limit).every((name) => lower.includes(name.toLowerCase())) &&
+      !swapsAWord(limit, source)
     );
   });
 }
@@ -294,36 +1262,159 @@ function limitationsSupported(
   limitation: RegExp,
   corpus: string[]
 ): boolean {
-  const starts = [...sentence.matchAll(new RegExp(limitation.source, "gi"))].map(
-    (match) => match.index
-  );
-  if (starts.length < 2) return isSupported(clipExcerpt(sentence), corpus);
-  return starts.every((start, at) => {
-    const stretch = sentence.slice(at === 0 ? 0 : start, starts[at + 1]);
-    return isSupported(new Set(words(stretch)).size < 2 ? sentence : stretch, corpus);
+  const found = limitationClaims(sentence, limitation);
+  if (!found.length) return true;
+  // What the product is said not to do: from the verb to the end of its clause.
+  const limitOf = (at: number) =>
+    sentence.slice(found[at].end, found[at + 1]?.start).split(CLAUSE_END)[0];
+  // "Only supports" narrows; "does not", "can't" and "isn't" deny.
+  const denies = (at: number) =>
+    !/\bonly\b/i.test(sentence.slice(found[at].start, found[at].end));
+  if (found.length < 2)
+    return limitationBacked(clipExcerpt(sentence), limitOf(0), denies(0), corpus);
+  return found.every(({ start }, at) => {
+    const stretch = sentence.slice(at === 0 ? 0 : start, found[at + 1]?.start);
+    return limitationBacked(
+      new Set(words(stretch)).size < 2 ? sentence : stretch,
+      limitOf(at),
+      denies(at),
+      corpus
+    );
   });
 }
 
-/** A sentence that reports a result as fact, not as a condition, a plan or a trigger. */
-function reportsResult(sentence: string): boolean {
+function limitationClaims(
+  sentence: string,
+  limitation: RegExp
+): { start: number; end: number }[] {
+  return [...sentence.matchAll(limitation)]
+    .map((match) => ({ start: match.index, end: match.index + match[0].length }))
+    .filter(({ end }) => !FIGURE_OF_SPEECH.test(sentence.slice(end)));
+}
+
+/** The first sentence that states a limitation no verified fact carries. */
+function unsupportedLimitationSentence(
+  text: string,
+  limitation: RegExp,
+  corpus: string[]
+): string | undefined {
+  const every = new RegExp(limitation.source, "gi");
+  const matching = sentences(text).filter((sentence) => limitation.test(sentence));
+  if (matching.length)
+    return matching.find((sentence) => !limitationsSupported(sentence, every, corpus));
+  // A subject and its verb on two lines: the match is the claim.
+  const match = text.match(limitation);
+  if (!match || FIGURE_OF_SPEECH.test(text.slice((match.index ?? 0) + match[0].length)))
+    return undefined;
+  return limitationBacked(match[0], "", !/\bonly\b/i.test(match[0]), corpus)
+    ? undefined
+    : match[0];
+}
+
+/* ---------- results ---------- */
+
+/** Where a sentence reports a result as fact, not as a condition, a plan or a trigger. */
+function reportedSpans(sentence: string, present: RegExp): [number, number][] {
+  const spans: [number, number][] = [];
   const planned = (before: string) =>
     (CONDITIONAL_OPENING.test(sentence) && !CLAUSE_BREAK.test(before)) ||
     FUTURE_MARKER.test(sameClause(before));
   for (const match of sentence.matchAll(REPORTED_RESULT))
-    if (!planned(sentence.slice(0, match.index))) return true;
+    if (!planned(sentence.slice(0, match.index)))
+      spans.push([match.index, match.index + match[0].length]);
   for (const match of sentence.matchAll(METRIC_MOVEMENT)) {
     const before = sentence.slice(0, match.index);
-    if (!planned(before) && !WATCHED_FOR.test(sameClause(before))) return true;
+    if (!planned(before) && !WATCHED_FOR.test(sameClause(before)))
+      spans.push([match.index, match.index + match[0].length]);
   }
-  return false;
+  for (const match of sentence.matchAll(present)) {
+    const clause = sameClause(sentence.slice(0, match.index));
+    if (
+      !planned(sentence.slice(0, match.index)) &&
+      !WATCHED_FOR.test(clause) &&
+      !NOT_YET_TRUE.test(clause)
+    )
+      spans.push([match.index, match.index + match[0].length]);
+  }
+  return spans;
+}
+
+/** The clause around a span: up to the nearest break or joining word on each side. */
+function clauseAround(sentence: string, [start, end]: [number, number]): string {
+  const before = sentence.slice(0, start);
+  const after = sentence.slice(end);
+  let left = 0;
+  for (const edge of before.matchAll(RESULT_CLAUSE_EDGES))
+    left = edge.index + edge[0].length;
+  const right = after.search(RESULT_CLAUSE_EDGE);
+  return sentence.slice(left, right === -1 ? sentence.length : end + right).trim();
+}
+
+/**
+ * A reported result is verified when a fact shares the sentence's words, as
+ * before, and also states the clause that makes the report: a verified first
+ * half does not carry "and signups doubled".
+ */
+function resultStated(sentence: string, span: [number, number], facts: string[]) {
+  const clause = clauseAround(sentence, span);
+  const corpus = withItsFigures(clause, facts);
+  if (!isSupported(sentence, corpus)) return false;
+  if (clause.length >= sentence.trim().length) return true;
+  const said = new Set(plainWords(clause));
+  if (said.size >= 2) return isSupported(clause, corpus);
+  return corpus.some((source) => {
+    const available = new Set(plainWords(source));
+    return isSupported(sentence, [source]) && [...said].every((w) => available.has(w));
+  });
 }
 
 /** The first sentence that reports a result no verified fact states. */
-function inventedResultSentence(text: string, corpus: string[]): string | undefined {
-  return sentences(text).find(
-    (sentence) => reportsResult(sentence) && !isSupported(sentence, corpus)
+function inventedResultSentence(
+  text: string,
+  corpus: string[],
+  productName: string
+): string | undefined {
+  const present = presentMovement(subjectsOf(productName));
+  return sentences(text).find((sentence) =>
+    reportedSpans(sentence, present).some((span) => !resultStated(sentence, span, corpus))
   );
 }
+
+/* ---------- praise, scarcity, promised savings ---------- */
+
+/**
+ * The first sentence one of these patterns claims in earnest (not asked, not
+ * negated, not hoped for or conditional) and no verified fact states.
+ */
+function unsupportedClaim(
+  text: string,
+  pattern: RegExp,
+  excused: RegExp,
+  stated: (sentence: string, claim: string) => boolean
+): string | undefined {
+  // A text can repeat a claim many times; each wording is settled once.
+  const settled = new Map<string, boolean>();
+  return sentences(text).find((whole) => {
+    // A question claims nothing, but a claim with a question tagged on does.
+    let sentence = whole;
+    if (whole.endsWith("?")) {
+      const claimed = whole.match(TAG_QUESTION)?.[1];
+      if (claimed === undefined || ASKED.test(claimed.trim())) return false;
+      sentence = claimed;
+    }
+    for (const match of sentence.matchAll(pattern)) {
+      const before = sentence.slice(0, match.index);
+      if (CONDITIONAL_OPENING.test(sentence) && !CLAUSE_BREAK.test(before)) continue;
+      if (excused.test(sameClause(before)) || OPENS_A_QUOTE.test(before)) continue;
+      const claim = `${sentence}\n${match[0].toLowerCase()}`;
+      if (!settled.has(claim)) settled.set(claim, stated(sentence, match[0]));
+      if (!settled.get(claim)) return true;
+    }
+    return false;
+  });
+}
+
+/* ---------- absolute promises ---------- */
 
 /** A source that is repeated in this clause: most of its own words appear there. */
 function restated(clause: string, corpus: string[]): boolean {
@@ -339,11 +1430,37 @@ function restated(clause: string, corpus: string[]): boolean {
   });
 }
 
+const JOINING_WORD = /\b(?:and|but|or|plus)\b/gi;
+
+/** The absolute assurances a sentence really makes: not negated, not denied. */
+function assuredIn(sentence: string): RegExpExecArray[] {
+  return [...sentence.matchAll(ABSOLUTE_GUARANTEE)].filter((match) => {
+    const before = sentence.slice(0, match.index);
+    const after = sentence.slice(match.index + match[0].length);
+    return !NEGATED_GUARANTEE.test(before.slice(-80)) && !DENIED_AFTER.test(after);
+  });
+}
+
+/** Which kind of absolute a match is: a fact about uptime does not make it "risk-free". */
+function assuranceKinds(match: string): string[] {
+  const lower = match.toLowerCase();
+  return [
+    /guarant/.test(lower) && "guarantee",
+    /100/.test(lower) && "all",
+    /risk/.test(lower) && "risk",
+    /every\s+time|never|fail/.test(lower) && "always",
+    /fool/.test(lower) && "foolproof",
+  ].filter((kind): kind is string => Boolean(kind));
+}
+
 /**
  * The first absolute assurance that is really promised (not negated, asked as
  * a question, the product's own name or a technical property) and that neither
  * facts nor profile state. Support is judged on the clause that makes the
  * promise, so a long sentence around a verified claim does not dilute it.
+ * When one clause makes several, each needs a fact that makes that kind of
+ * promise about the words beside it, so an approved guarantee cannot carry a
+ * second one.
  */
 function unsupportedGuaranteeSentence(
   text: string,
@@ -357,20 +1474,58 @@ function unsupportedGuaranteeSentence(
     const at = sentence.indexOf(name, Math.max(0, end - name.length));
     return at !== -1 && at <= start && end <= at + name.length;
   };
-  // Only a source that itself makes an absolute claim can support one.
-  const assurances = corpus.filter((source) => STATES_GUARANTEE.test(source));
+  // Only a source that itself makes an absolute claim can support one. A
+  // source that denies it ("is not guaranteed to …") makes none.
+  const assurances = corpus.filter((source) =>
+    sentences(source).some((sentence) => assuredIn(sentence).length > 0)
+  );
   return sentences(text).find((sentence) => {
     if (sentence.endsWith("?")) return false;
-    for (const match of sentence.matchAll(ABSOLUTE_GUARANTEE)) {
+    const promised = assuredIn(sentence).filter((match) => {
+      const end = match.index + match[0].length;
+      if (withinName(sentence, match.index, end)) return false;
+      return !(
+        /^guarantees?$/i.test(match[0]) && TECHNICAL_PROPERTY.test(sentence.slice(end))
+      );
+    });
+    for (const match of promised) {
       const end = match.index + match[0].length;
       const before = sentence.slice(0, match.index);
       const after = sentence.slice(end);
-      if (withinName(sentence, match.index, end)) continue;
-      if (NEGATED_GUARANTEE.test(before.slice(-80)) || DENIED_AFTER.test(after)) continue;
-      if (/^guarantees?$/i.test(match[0]) && TECHNICAL_PROPERTY.test(after)) continue;
-      const clause =
-        (before.split(/[,;:—–]/).pop() ?? "") + match[0] + after.split(/[,;:—–]/)[0];
-      if (!isSupported(clause, assurances) && !restated(clause, assurances)) return true;
+      const lead = before.split(/[,;:—–]/).pop() ?? "";
+      const tail = after.split(/[,;:—–]/)[0];
+      const clause = lead + match[0] + tail;
+      const stating = withItsFigures(clause, assurances);
+      if (!isSupported(clause, stating) && !restated(clause, stating)) return true;
+      const clauseStart = match.index - lead.length;
+      const clauseEnd = end + tail.length;
+      const beside = promised.filter(
+        (other) => other.index >= clauseStart && other.index < clauseEnd
+      );
+      if (beside.length < 2) continue;
+      // This promise's own words: back to the previous promise or joining
+      // word, on to the next one.
+      const at = beside.indexOf(match);
+      const previous = beside[at - 1];
+      const floor = previous ? previous.index + previous[0].length : clauseStart;
+      let from = floor;
+      for (const joint of sentence.slice(floor, match.index).matchAll(JOINING_WORD))
+        from = floor + joint.index + joint[0].length;
+      let until = beside[at + 1]?.index ?? clauseEnd;
+      const joint = sentence.slice(end, until).search(JOINING_WORD);
+      if (joint !== -1) until = end + joint;
+      const own = [...new Set(plainWords(sentence.slice(from, until)).map(stem))];
+      const kinds = assuranceKinds(match[0]);
+      const carried = stating.some((source) => {
+        const made = sentences(source).flatMap((piece) =>
+          assuredIn(piece).flatMap((found) => assuranceKinds(found[0]))
+        );
+        if (!kinds.some((kind) => made.includes(kind))) return false;
+        const available = new Set(plainWords(source).map(stem));
+        const shared = own.filter((word) => available.has(word)).length;
+        return own.length === 0 || shared / own.length >= 0.6;
+      });
+      if (!carried) return true;
     }
     return false;
   });
@@ -468,7 +1623,9 @@ export function auditDraftSafety(
   profile: ProductProfile,
   platformId?: string
 ): DraftSafetyReport {
-  const text = straighten(`${post.hook}\n${post.body}`.trim());
+  const original = `${post.hook}\n${post.body}`.trim();
+  const read = readable(original);
+  const text = read.text;
   const corpus = supportCorpus(facts);
   const issues: DraftSafetyIssue[] = [];
   const add = (next: DraftSafetyIssue) => {
@@ -548,9 +1705,7 @@ export function auditDraftSafety(
   }
 
   const limitation = limitationMatcher(profile);
-  const unsupportedLimitation = firstUnsupported(text, limitation, (sentence) =>
-    limitationsSupported(sentence, limitation, corpus)
-  );
+  const unsupportedLimitation = unsupportedLimitationSentence(text, limitation, corpus);
   if (unsupportedLimitation !== undefined) {
     add(
       issue(
@@ -562,9 +1717,7 @@ export function auditDraftSafety(
     );
   }
 
-  const unsupportedMetric = firstUnsupported(text, UNSUPPORTED_METRIC, (sentence) =>
-    metricsSupported(sentence, corpus)
-  );
+  const unsupportedMetric = unsupportedMetricSentence(text, corpus, profile.name);
   if (unsupportedMetric !== undefined) {
     add(
       issue(
@@ -576,7 +1729,7 @@ export function auditDraftSafety(
     );
   }
 
-  const inventedResult = inventedResultSentence(text, corpus);
+  const inventedResult = inventedResultSentence(text, corpus, profile.name);
   if (inventedResult) {
     add(
       issue(
@@ -621,7 +1774,88 @@ export function auditDraftSafety(
     }
   }
 
-  return { ready: issues.length === 0, issues };
+  // Praise, a short supply and a saving need a fact sentence that affirms it
+  // about this product. The facts are split once, however long the draft is.
+  let affirmed: OwnStatement[] | undefined;
+  const ownStatements = () => (affirmed ??= statementsAboutProduct(corpus, profile.name));
+  const praised = praiseOfProduct(profile.name);
+  const praise = unsupportedClaim(
+    text,
+    socialProof(profile.name),
+    PRAISE_NOT_CLAIMED,
+    // Any verified praise of the product carries it: a review that says "I
+    // love Cronwise". Otherwise a fact that says the same thing in its words.
+    (sentence) =>
+      ownStatements().some((own) => praised.test(own.text)) ||
+      supportedBy(
+        sentence,
+        ownStatements().filter((own) => !SOME_PRAISE.test(own.text))
+      )
+  );
+  if (praise) {
+    add(
+      issue(
+        "unsupported-social-proof",
+        "Praise from users is not in the verified facts",
+        clipExcerpt(praise),
+        "Remove the sentence, or say what the product does. To keep it, confirm what users said as a fact in the Fact Ledger first."
+      )
+    );
+  }
+
+  const scarcity = unsupportedClaim(text, SCARCITY, SCARCITY_NOT_CLAIMED, (sentence) => {
+    const needed = neededFigures(sentence);
+    return supportedBy(
+      sentence,
+      ownStatements().filter((own) => needed.every((figure) => own.figures.has(figure)))
+    );
+  });
+  if (scarcity) {
+    add(
+      issue(
+        "unsupported-scarcity",
+        "Limited-supply claim is not in the verified facts",
+        clipExcerpt(scarcity),
+        "Remove the line about how few are left, or confirm the real limit as a fact in the Fact Ledger first."
+      )
+    );
+  }
+
+  const saving = unsupportedClaim(
+    text,
+    promisedSaving(subjectsOf(profile.name)),
+    SAVING_NOT_PROMISED,
+    (sentence, claim) => {
+      // A fact that states a saving in the same unit ("saves teams 5 hours a week").
+      const unit = stem(claim.match(new RegExp(`${TIME_SAVED}$`, "i"))?.[0] ?? "");
+      return (
+        supportedBy(sentence, ownStatements()) ||
+        ownStatements().some(
+          (own) =>
+            /\bsav(?:e|es|ed|ing)\b/i.test(own.text) &&
+            [...own.plain].some((word) => stem(word) === unit)
+        )
+      );
+    }
+  );
+  if (saving) {
+    add(
+      issue(
+        "unsupported-saving",
+        "Promised saving is not in the verified facts",
+        clipExcerpt(saving),
+        "Say what the product does instead of promising how much it saves, or confirm the saving as a fact in the Fact Ledger first."
+      )
+    );
+  }
+
+  return {
+    ready: issues.length === 0,
+    issues: issues.map((found) => ({
+      ...found,
+      excerpt: ownWords(found.excerpt, read, original),
+    })),
+  };
 }
 
 export function unsafeDraftCount(
