@@ -54,6 +54,11 @@ describe("guest draft edit: a new line under an approved claim", () => {
     [`${NO_STOP}\nThis will save you hours`, "unsupported-saving"],
     [`${NO_STOP} It can't send SMS alerts.`, "unsupported-limitation"],
     [`${NO_STOP} Trusted by 20 users`, "unsupported-metric"],
+    // What a plan allows is not how many use it.
+    [`${NO_STOP}.\n3 users.`, "unsupported-metric"],
+    [`${NO_STOP}.\n\n3 users.`, "unsupported-metric"],
+    [`${NO_STOP}. 3 users.`, "unsupported-metric"],
+    [`${NO_STOP}.\nTrusted by 3 users.`, "unsupported-metric"],
   ])("blocks %j", (body, code) => {
     expect(codes(body)).toContain(code);
   });

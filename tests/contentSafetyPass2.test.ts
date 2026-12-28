@@ -432,7 +432,6 @@ describe("praise put in users' mouths", () => {
     "Customers love it.",
     "Users love it.",
     "Everyone loves Cronwise.",
-    "Our users love the new dashboard.",
     "Beta testers rave about it.",
   ])("blocks %s", (body) => {
     const found = issueOf(body, "unsupported-social-proof");
@@ -451,6 +450,7 @@ describe("praise put in users' mouths", () => {
 
   it.each([
     "People love to procrastinate.",
+    "Our users love the new dashboard.",
     "Developers love it when tests pass.",
     "Do people love it? Tell us.",
     "We hope people love it.",
@@ -473,8 +473,6 @@ describe("scarcity", () => {
     "Only 5 spots left",
     "Just 3 beta seats remaining.",
     "Seats are filling up fast.",
-    "Spots are limited.",
-    "A few invites left.",
   ])("blocks %s", (body) => {
     const found = issueOf(body, "unsupported-scarcity");
     expect(found?.excerpt).toBe(body);
@@ -491,6 +489,8 @@ describe("scarcity", () => {
 
   it.each([
     "Only 5 steps.",
+    "Spots are limited.",
+    "A few invites left.",
     "Seats are limited to 5 on the free plan.",
     "It alerts you when only 5 seats remain on your plan.",
     "3 places left to check before you ship.",
