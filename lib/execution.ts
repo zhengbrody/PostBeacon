@@ -1,11 +1,10 @@
+import { checkpointDueMs } from "./checkpoints";
 import type { Experiment, OutcomeCheckpoint, WorkspaceState } from "./types";
 import {
   completedScheduledVerdict,
   effectiveExperimentVerdict,
   hasHistoricalFinalVerdict,
 } from "./experimentHistory";
-
-const HOUR = 3_600_000;
 
 export type ExecutionStepId = "prepare" | "publish" | "measure" | "learn";
 
@@ -56,7 +55,6 @@ export function formatCountdown(ms: number): string {
 
 /** Pure projection of one manually published experiment into visible workbench state. */
 export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifecycle {
-  const published = new Date(exp.publishedAt).getTime();
   const has24 = exp.outcomes.some((outcome) => outcome.checkpoint === "24h");
   const has72 = exp.outcomes.some((outcome) => outcome.checkpoint === "72h");
   const hasEarly = exp.outcomes.some((outcome) => outcome.checkpoint === "manual");
@@ -96,8 +94,7 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
   }
 
   const checkpoint: "24h" | "72h" = has24 ? "72h" : "24h";
-  const hours = checkpoint === "24h" ? 24 : 72;
-  const dueAtMs = published + hours * HOUR;
+  const dueAtMs = checkpointDueMs(exp.publishedAt, checkpoint);
   const remaining = dueAtMs - now.getTime();
   const due = remaining <= 0;
 

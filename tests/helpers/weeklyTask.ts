@@ -46,6 +46,7 @@ export function idleOutreach(
 /** A round controller with nothing started, for page-level render tests. */
 export function idleRound(): RoundController {
   return {
+    now: new Date(),
     round: undefined,
     archived: [],
     tasks: [],

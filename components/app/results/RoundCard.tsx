@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { publishDestination } from "@/lib/execution";
+import { parseMetric } from "@/lib/coerce";
+import { formatCountdown, publishDestination } from "@/lib/execution";
 import {
   ROUND_AVAILABILITY_LABEL,
   ROUND_LIMITS,
   ROUND_PUBLIC_PLATFORM,
+  roundCheckInStates,
+  roundCheckInSummary,
   roundHandoffLabel,
   roundIsPublic,
   roundIssues,
@@ -15,7 +18,7 @@ import {
   type RoundInvitationField,
 } from "@/lib/round";
 import type { RoundController } from "@/hooks/useRound";
-import type { Round, RoundAvailability } from "@/lib/types";
+import type { Round, RoundAvailability, RoundCheckIn } from "@/lib/types";
 
 const INPUT =
   "w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500";
@@ -447,6 +450,178 @@ function CopyBlock({
   );
 }
 
+const CHECK_IN_LABEL: Record<RoundCheckIn["checkpoint"], string> = {
+  early: "Early note",
+  "24h": "24h check-in",
+  "72h": "72h check-in",
+};
+
+/** The founder enters what they saw. Empty stays unknown; nothing is judged. */
+function CheckInForm({
+  round,
+  checkpoint,
+  opensIn,
+  controller,
+}: {
+  round: Round;
+  checkpoint: RoundCheckIn["checkpoint"];
+  /** For an early note: how long until the 24h check-in opens. */
+  opensIn: string;
+  controller: RoundController;
+}) {
+  const [replies, setReplies] = useState("");
+  const [tried, setTried] = useState("");
+  const [note, setNote] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const id = `round-${round.id}-check`;
+  const record = (seen: { replies?: number; tried?: number }) =>
+    controller.send({
+      type: "record-check-in",
+      checkpoint,
+      ...seen,
+      note,
+      roundId: round.id,
+      revision: round.revision,
+      at: now(),
+    });
+  const counts = [
+    { key: "replies", label: "Replies", value: replies, set: setReplies },
+    { key: "tried", label: "People who tried it", value: tried, set: setTried },
+  ] as const;
+
+  return (
+    <form
+      className="mt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        // Text that is not a number is refused here, never read as zero.
+        const bad = counts.some(
+          ({ value }) => value.trim() && parseMetric(value) === undefined
+        );
+        setInvalid(bad);
+        if (!bad) record({ replies: parseMetric(replies), tried: parseMetric(tried) });
+      }}
+    >
+      <p className="text-xs font-medium text-neutral-200">
+        {checkpoint === "early"
+          ? "Seen something already? Save an early note"
+          : `${CHECK_IN_LABEL[checkpoint]}: what did you see?`}
+      </p>
+      <p className="mt-1 text-xs leading-relaxed text-neutral-500">
+        {checkpoint === "early"
+          ? `It is kept as an early note and does not count as the 24h check-in, which opens in ${opensIn}.`
+          : "Every field is optional. A number you leave empty stays unknown; it is not counted as zero."}
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {counts.map(({ key, label, value, set }) => (
+          <div key={key} className="min-w-0">
+            <label htmlFor={`${id}-${key}`} className={LABEL}>
+              {label}
+            </label>
+            <input
+              id={`${id}-${key}`}
+              className={INPUT}
+              inputMode="numeric"
+              value={value}
+              placeholder="Not entered"
+              onChange={(e) => set(e.target.value)}
+            />
+          </div>
+        ))}
+        <div className="col-span-2">
+          <label htmlFor={`${id}-note`} className={LABEL}>
+            Note (optional)
+          </label>
+          <textarea
+            id={`${id}-note`}
+            className={INPUT}
+            rows={2}
+            maxLength={ROUND_LIMITS.checkInNote}
+            value={note}
+            placeholder="What people said or did, in your own words"
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </div>
+      </div>
+      {invalid && (
+        <p className="mt-1 text-xs text-amber-300" role="alert">
+          Use a number, or leave it empty.
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" type="submit">
+          {checkpoint === "early" ? "Save early note" : "Save check-in"}
+        </Button>
+        <Button
+          size="sm"
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setInvalid(false);
+            record({ replies: 0, tried: 0 });
+          }}
+        >
+          Nothing yet
+        </Button>
+        <span className="min-w-0 text-xs text-neutral-500">
+          &quot;Nothing yet&quot; records that you saw no replies and nobody trying it.
+        </span>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The 24h and 72h check-ins of a round the founder handed over: what is due
+ * and what was entered. No reading of the numbers is offered.
+ */
+function CheckIns({ round, controller }: { round: Round; controller: RoundController }) {
+  const states = roundCheckInStates(round, controller.now);
+  if (!states.length) return null;
+  const entries = round.checkIns ?? [];
+  const due = states.find((item) => item.state === "due");
+  const open = due?.checkpoint ?? (states[0].state === "not-due" ? "early" : undefined);
+  const earlyLeft =
+    ROUND_LIMITS.earlyNotes - entries.filter((e) => e.checkpoint === "early").length;
+
+  return (
+    <div className="mt-3 rounded-lg border border-line/60 px-3 py-3">
+      <p className={LABEL}>What happened after you handed it over</p>
+      <ul className="space-y-1 text-xs text-neutral-400">
+        {entries
+          .filter((entry) => entry.checkpoint === "early")
+          .map((entry, index) => (
+            <li key={`${index}:${entry.recordedAt}`} className="break-words">
+              <span className="text-neutral-200">Early note</span>
+              {" · "}
+              {roundCheckInSummary(entry)}
+            </li>
+          ))}
+        {states.map((item) => (
+          <li key={item.checkpoint} className="break-words">
+            <span className="text-neutral-200">{CHECK_IN_LABEL[item.checkpoint]}</span>
+            {" · "}
+            {item.entry
+              ? roundCheckInSummary(item.entry)
+              : item.state === "due"
+                ? "due now"
+                : `opens in ${formatCountdown(item.msLeft)}`}
+          </li>
+        ))}
+      </ul>
+      {open && (open !== "early" || earlyLeft > 0) && (
+        <CheckInForm
+          key={`${open}:${entries.length}`}
+          round={round}
+          checkpoint={open}
+          opensIn={formatCountdown(states[0].msLeft)}
+          controller={controller}
+        />
+      )}
+    </div>
+  );
+}
+
 function ConfirmedRound({
   round,
   controller,
@@ -455,6 +630,7 @@ function ConfirmedRound({
   controller: RoundController;
 }) {
   const [posted, setPosted] = useState(false);
+  const [sent, setSent] = useState(false);
   const [url, setUrl] = useState("");
   const [opened, setOpened] = useState(false);
   const bound = () => ({ roundId: round.id, revision: round.revision, at: now() });
@@ -462,6 +638,8 @@ function ConfirmedRound({
   if (!invitation) return null;
   const destination = publishDestination(ROUND_PUBLIC_PLATFORM);
   const recorded = round.handoff?.postedAt;
+  // Once posted or sent it is kept as it went out, so it cannot be reopened.
+  const handedOver = Boolean(recorded || round.handoff?.sentAt);
 
   return (
     <>
@@ -558,16 +736,45 @@ function ConfirmedRound({
             )}
           </div>
         )}
-        <CopyBlock label="One-to-one message" text={invitation.directMessage} />
+        <div className="rounded-lg border border-line/60 px-3 py-3">
+          <CopyBlock label="One-to-one message" text={invitation.directMessage} />
+          {round.handoff?.sentAt ? (
+            <p className="mt-3 text-xs text-neutral-400" role="status">
+              You recorded it as sent
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-neutral-300">
+                <input
+                  type="checkbox"
+                  checked={sent}
+                  onChange={(e) => setSent(e.target.checked)}
+                />
+                I sent it myself
+              </label>
+              <Button
+                size="sm"
+                disabled={!sent}
+                onClick={() =>
+                  controller.send({ type: "mark-sent", confirmed: sent, ...bound() })
+                }
+              >
+                Record as sent
+              </Button>
+            </div>
+          )}
+        </div>
         {invitation.followUp && <CopyBlock label="Follow-up" text={invitation.followUp} />}
       </div>
+      <CheckIns round={round} controller={controller} />
       <p className="mt-3 text-xs leading-relaxed text-neutral-500">
         To keep track of who you sent the message to, add them under People to contact.
-        Results are yours to record; PostBeacon does not know what happened after you copied
-        this.
+        {handedOver
+          ? " Only what you enter here is kept; PostBeacon does not know what happened after you copied this."
+          : " Once you record that you posted or sent it, check-ins open here 24 and 72 hours later."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {!recorded && (
+        {!handedOver && (
           <Button
             size="sm"
             variant="outline"
@@ -608,7 +815,9 @@ export function RoundCard({ controller }: { controller: RoundController }) {
             ? "Tell a few people what you just shipped"
             : round.status === "draft"
               ? "Review the invitation before you use it"
-              : "Ready: post and send it yourself"}
+              : round.handoff?.postedAt || round.handoff?.sentAt
+                ? "Handed over: record what you see"
+                : "Ready: post and send it yourself"}
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-neutral-400">
           Say what changed, who should try it and what you want to hear back. You get one
@@ -688,7 +897,10 @@ export function RoundCard({ controller }: { controller: RoundController }) {
                   {" · "}
                   {item.invitation?.publicPost
                     ? roundHandoffLabel(item)
-                    : "One-to-one only"}
+                    : item.handoff?.sentAt
+                      ? "You recorded it as sent"
+                      : "One-to-one only"}
+                  <CheckIns round={item} controller={controller} />
                 </li>
               ))}
             </ul>
