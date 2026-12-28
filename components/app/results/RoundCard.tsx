@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { parseMetric } from "@/lib/coerce";
 import { formatCountdown, publishDestination } from "@/lib/execution";
 import {
   ROUND_AVAILABILITY_LABEL,
   ROUND_LIMITS,
   ROUND_PUBLIC_PLATFORM,
+  parseCheckInCount,
   roundCheckInStates,
   roundCheckInSummary,
   roundHandoffLabel,
@@ -474,12 +474,13 @@ function CheckInForm({
   const [note, setNote] = useState("");
   const [invalid, setInvalid] = useState(false);
   const id = `round-${round.id}-check`;
-  const record = (seen: { replies?: number; tried?: number }) =>
+  const record = (
+    seen: { replies?: number; tried?: number; note?: string } | { notChecked: true }
+  ) =>
     controller.send({
       type: "record-check-in",
       checkpoint,
       ...seen,
-      note,
       roundId: round.id,
       revision: round.revision,
       at: now(),
@@ -494,12 +495,13 @@ function CheckInForm({
       className="mt-3"
       onSubmit={(event) => {
         event.preventDefault();
-        // Text that is not a number is refused here, never read as zero.
-        const bad = counts.some(
-          ({ value }) => value.trim() && parseMetric(value) === undefined
-        );
+        // Anything but a plain whole number is refused here and nothing is
+        // saved: "-5" or "a few" must never become an observed zero.
+        const [seenReplies, seenTried] = [replies, tried].map(parseCheckInCount);
+        const bad = !seenReplies.ok || !seenTried.ok;
         setInvalid(bad);
-        if (!bad) record({ replies: parseMetric(replies), tried: parseMetric(tried) });
+        if (seenReplies.ok && seenTried.ok)
+          record({ replies: seenReplies.value, tried: seenTried.value, note });
       }}
     >
       <p className="text-xs font-medium text-neutral-200">
@@ -545,7 +547,7 @@ function CheckInForm({
       </div>
       {invalid && (
         <p className="mt-1 text-xs text-amber-300" role="alert">
-          Use a number, or leave it empty.
+          Use a whole number such as 0, 12 or 1,200, or leave it empty. Nothing was saved.
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -558,15 +560,31 @@ function CheckInForm({
           variant="outline"
           onClick={() => {
             setInvalid(false);
-            record({ replies: 0, tried: 0 });
+            record({ replies: 0, tried: 0, note });
           }}
         >
           Nothing yet
         </Button>
-        <span className="min-w-0 text-xs text-neutral-500">
-          &quot;Nothing yet&quot; records that you saw no replies and nobody trying it.
-        </span>
+        {checkpoint !== "early" && (
+          <Button
+            size="sm"
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setInvalid(false);
+              record({ notChecked: true });
+            }}
+          >
+            I didn&apos;t check
+          </Button>
+        )}
       </div>
+      <p className="mt-2 text-xs leading-relaxed text-neutral-500">
+        &quot;Nothing yet&quot; records that you looked and saw no replies and nobody trying
+        it.
+        {checkpoint !== "early" &&
+          ' "I didn\'t check" closes this check-in with no numbers, which is not a zero.'}
+      </p>
     </form>
   );
 }
@@ -611,7 +629,9 @@ function CheckIns({ round, controller }: { round: Round; controller: RoundContro
       </ul>
       {open && (open !== "early" || earlyLeft > 0) && (
         <CheckInForm
-          key={`${open}:${entries.length}`}
+          // Reset only by a saved entry. When the clock turns an early note into
+          // the 24h check-in, what is being typed stays.
+          key={entries.length}
           round={round}
           checkpoint={open}
           opensIn={formatCountdown(states[0].msLeft)}

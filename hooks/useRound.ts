@@ -152,10 +152,13 @@ export function useRound(
 
   const rounds = state.workspace.rounds ?? [];
   // A check-in opens with the clock, not with a click, so the time is re-read
-  // for as long as a handed-over round still has one to record.
+  // only while one is still to open. Once every check-in is open or closed
+  // nothing here changes with time, so the timer stops: at the latest 72 hours
+  // after a handoff. An archived round counts for those hours too, because its
+  // form under "Earlier invitations" opens the same way.
   const [now, setNow] = useState(() => new Date());
   const awaitingCheckIn = rounds.some((item) =>
-    roundCheckInStates(item, now).some((checkIn) => !checkIn.entry)
+    roundCheckInStates(item, now).some((checkIn) => checkIn.state === "not-due")
   );
   useEffect(() => {
     if (!awaitingCheckIn) return;

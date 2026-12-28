@@ -98,7 +98,22 @@ const observedCount = (value: unknown): number | undefined =>
     ? value
     : undefined;
 
-type Observation = Pick<RoundCheckIn, "replies" | "tried" | "note">;
+type Observation = Pick<RoundCheckIn, "replies" | "tried" | "note" | "notChecked">;
+
+/**
+ * A count as the founder typed it: plain digits, with commas or spaces between
+ * thousands. A sign, a decimal or any other notation is not a count, and is
+ * refused where it is typed instead of being read as some other number.
+ */
+export function parseCheckInCount(
+  text: string
+): { ok: true; value?: number } | { ok: false } {
+  const typed = text.trim();
+  if (!typed) return { ok: true };
+  if (!/^\d+$|^\d{1,3}(?:[,\s]\d{3})+$/.test(typed)) return { ok: false };
+  const value = observedCount(Number(typed.replace(/[,\s]/g, "")));
+  return value === undefined ? { ok: false } : { ok: true, value };
+}
 
 /** What was entered, or nothing at all when every field is empty. */
 function observation(raw: Record<string, unknown>): Observation | undefined {
@@ -149,7 +164,12 @@ function normalizeCheckIns(raw: unknown, handedOverAt: string | undefined) {
   const kept: RoundCheckIn[] = [];
   if (!handedOverAt) return kept;
   for (const item of asRecordList(raw)) {
-    const seen = observation(item);
+    // "Not checked" is kept only when nothing was entered: an observation wins.
+    const seen =
+      observation(item) ??
+      (item.notChecked === true && item.checkpoint !== "early"
+        ? { notChecked: true as const }
+        : undefined);
     if (
       !seen ||
       !validTime(item.recordedAt) ||
@@ -200,6 +220,8 @@ export function roundCheckInStates(
 
 /** One entry exactly as the founder left it; an empty number reads "not entered". */
 export function roundCheckInSummary(entry: RoundCheckIn): string {
+  // Closed without looking: nothing was observed, which is not the same as zero.
+  if (entry.notChecked) return "Not checked";
   const shown = (value: number | undefined) => value ?? "not entered";
   return [
     `Replies: ${shown(entry.replies)}`,
@@ -453,6 +475,8 @@ export type RoundCommand =
       replies?: number;
       tried?: number;
       note?: string;
+      /** "I didn't check": closes a 24h or 72h check-in with no observation. */
+      notChecked?: boolean;
     } & Bound)
   | ({ type: "archive" } & Bound);
 
@@ -555,6 +579,14 @@ export function applyRoundCommand(
   const NOT_DRAFT = "This invitation is confirmed. Reopen it to change it.";
   const NO_PROFILE =
     "Analyze your product first. The wording is checked against its facts.";
+  // Check-ins count from the first handoff recorded. A second record carrying
+  // an earlier time is kept at that first moment, so the clock never moves back
+  // and no entry already made falls outside its window.
+  const firstHandoff = roundHandedOverAt(current);
+  const handoffTime =
+    firstHandoff && Date.parse(command.at) < Date.parse(firstHandoff)
+      ? firstHandoff
+      : command.at;
 
   switch (command.type) {
     case "edit-inputs": {
@@ -679,7 +711,7 @@ export function applyRoundCommand(
       return replace({
         handoff: {
           ...current.handoff,
-          postedAt: command.at,
+          postedAt: handoffTime,
           postedText: post,
           ...(postUrl ? { postUrl } : {}),
         },
@@ -695,7 +727,7 @@ export function applyRoundCommand(
         (item) => item.field === "directMessage"
       );
       if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
-      return replace({ handoff: { ...current.handoff, sentAt: command.at } });
+      return replace({ handoff: { ...current.handoff, sentAt: handoffTime } });
     }
     case "record-check-in": {
       const handedOverAt = roundHandedOverAt(current);
@@ -714,10 +746,23 @@ export function applyRoundCommand(
       for (const value of [command.replies, command.tried])
         if (value !== undefined && observedCount(value) === undefined)
           return refuse("Use whole numbers, or leave a number empty.");
-      const seen = observation({ ...command });
+      const entered = observation({ ...command });
+      if (command.notChecked) {
+        if (command.checkpoint === "early")
+          return refuse("An early note needs something you saw.");
+        if (entered)
+          return refuse(
+            'You entered what you saw, so save it as the check-in. "I didn\'t check" records no observation.'
+          );
+      }
+      const seen: Observation | undefined = command.notChecked
+        ? { notChecked: true }
+        : entered;
       if (!seen)
         return refuse(
-          'Enter what you saw, or choose "Nothing yet". An empty number stays unknown.'
+          command.checkpoint === "early"
+            ? "Enter what you saw. An empty number stays unknown."
+            : 'Enter what you saw, or choose "Nothing yet" or "I didn\'t check". An empty number stays unknown.'
         );
       // Appended, never replaced: an entry stays as the founder recorded it.
       return replace({

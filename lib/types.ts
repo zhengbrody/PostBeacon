@@ -519,6 +519,8 @@ export interface RoundCheckIn {
   replies?: number;
   tried?: number; // people who tried it
   note?: string;
+  /** The founder closed this check-in without looking. Never set with a number. */
+  notChecked?: true;
 }
 
 /**

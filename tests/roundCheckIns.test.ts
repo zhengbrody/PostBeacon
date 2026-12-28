@@ -9,6 +9,7 @@ import {
   ROUND_LIMITS,
   applyRoundCommand,
   normalizeRounds,
+  parseCheckInCount,
   roundCheckInStates,
   roundCheckInSummary,
   roundHandedOverAt,
@@ -560,15 +561,223 @@ describe("round check-ins: the Today status row", () => {
     expect(status(sentOnly, iso(1)).attention).toBe(true);
   });
 
-  it("shows a due check-in of an archived invitation", () => {
+  it("names an archived invitation's open check-in quietly and never over an open one", () => {
     const archived = ok(handedOver(), { type: "archive" }, iso(1));
     expect(status(archived, iso(2))).toEqual({
       text: "No open invitation",
       attention: false,
     });
     expect(status(archived, iso(24))).toEqual({
-      text: "24h check-in due",
+      text: "No open invitation · 24h check-in open on an earlier one",
+      attention: false,
+    });
+    // A new draft is what the row is about, however long the old check-in waits.
+    const next = applyRoundCommand(
+      archived,
+      {
+        type: "start",
+        id: "r2",
+        at: iso(200),
+        change: "Failed runs can now be retried from the dashboard.",
+        availability: "public",
+        audience: "People who run nightly cron jobs",
+        tryAction: "Retry one failed run",
+        question: "Did the retry do what you expected?",
+      },
+      context
+    );
+    if (!next.ok) throw new Error(next.refusal);
+    expect(status(next.next, iso(201))).toEqual({
+      text: "Wording not written yet",
       attention: true,
     });
+  });
+
+  it("says not checked instead of recorded", () => {
+    const skipped = ok(
+      handedOver(),
+      { type: "record-check-in", checkpoint: "24h", notChecked: true },
+      iso(30)
+    );
+    expect(status(skipped, iso(31))).toEqual({
+      text: "24h not checked · 72h check-in in 1d 17h",
+      attention: false,
+    });
+    const one = ok(
+      skipped,
+      { type: "record-check-in", checkpoint: "72h", replies: 1 },
+      iso(80)
+    );
+    expect(status(one, iso(81)).text).toBe("Check-ins closed · 1 not checked");
+    const neither = ok(
+      skipped,
+      { type: "record-check-in", checkpoint: "72h", notChecked: true },
+      iso(80)
+    );
+    expect(status(neither, iso(81))).toEqual({
+      text: "Check-ins closed · neither checked",
+      attention: false,
+    });
+  });
+});
+
+describe("round check-ins: closing one without an observation", () => {
+  const skip = { type: "record-check-in", checkpoint: "24h", notChecked: true } as const;
+
+  it("records no numbers, so it can never read as zero", () => {
+    const space = ok(handedOver(), skip, iso(30));
+    const [entry] = head(space).checkIns!;
+    expect(entry).toEqual({ checkpoint: "24h", recordedAt: iso(30), notChecked: true });
+    expect(roundCheckInSummary(entry)).toBe("Not checked");
+    expect(states(space, iso(31))).toEqual(["recorded", "not-due"]);
+    expect(normalizeRounds(JSON.parse(JSON.stringify(space.rounds)))).toEqual(space.rounds);
+    const md = toMarkdown({
+      profile: DEMO_PROJECT.profile,
+      workspace: { experiments: [], taskLog: [], rounds: space.rounds },
+    } as unknown as Parameters<typeof toMarkdown>[0]);
+    expect(md).toContain(`- 24h check-in (you recorded it ${iso(30)}): Not checked`);
+    expect(md).not.toContain("Replies: 0");
+    // Closed is closed: it is not rewritten into an observation afterwards.
+    expect(
+      refusal(space, { type: "record-check-in", checkpoint: "24h", replies: 0 }, iso(31))
+    ).toMatch(/already recorded/);
+  });
+
+  it("is only for a check-in that is open, and never mixed with an observation", () => {
+    const space = handedOver();
+    expect(refusal(space, skip, iso(24, -1))).toMatch(/not open yet/);
+    expect(
+      refusal(
+        space,
+        { type: "record-check-in", checkpoint: "early", notChecked: true },
+        iso(2)
+      )
+    ).toMatch(/early note needs something you saw/);
+    expect(refusal(space, { ...skip, replies: 0 }, iso(30))).toMatch(
+      /records no observation/
+    );
+    expect(refusal(space, { ...skip, note: "two replies" }, iso(30))).toMatch(
+      /records no observation/
+    );
+  });
+
+  it("loads hand-edited JSON without inventing or losing an observation", () => {
+    const raw = JSON.parse(JSON.stringify(ok(handedOver(), skip, iso(30)).rounds));
+    raw[0].checkIns = [
+      { checkpoint: "early", recordedAt: iso(1), notChecked: true },
+      { checkpoint: "24h", recordedAt: iso(30), notChecked: true, replies: 2 },
+      { checkpoint: "72h", recordedAt: iso(80), notChecked: "yes" },
+    ];
+    expect(normalizeRounds(raw)[0].checkIns).toEqual([
+      { checkpoint: "24h", recordedAt: iso(30), replies: 2 },
+    ]);
+  });
+});
+
+describe("round check-ins: a typed count", () => {
+  it.each(["-5", "1e3", "0x10", "2.5", "+3", "a few", "1,2", "12 replies", "1000001"])(
+    "refuses %j instead of reading it as some other number",
+    (typed) => expect(parseCheckInCount(typed)).toEqual({ ok: false })
+  );
+
+  it("reads plain whole numbers and leaves empty as not entered", () => {
+    expect(parseCheckInCount("")).toEqual({ ok: true });
+    expect(parseCheckInCount("   ")).toEqual({ ok: true });
+    expect(parseCheckInCount("0")).toEqual({ ok: true, value: 0 });
+    expect(parseCheckInCount(" 12 ")).toEqual({ ok: true, value: 12 });
+    expect(parseCheckInCount("1,200")).toEqual({ ok: true, value: 1200 });
+    expect(parseCheckInCount("1 200")).toEqual({ ok: true, value: 1200 });
+    expect(parseCheckInCount("12000")).toEqual({ ok: true, value: 12000 });
+  });
+});
+
+describe("round check-ins: the clock and the handoff record", () => {
+  it("keeps the first clock when a later record carries an earlier time", () => {
+    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, iso(0));
+    const early = ok(
+      sent,
+      { type: "record-check-in", checkpoint: "early", replies: 1 },
+      iso(2)
+    );
+    const day = ok(
+      early,
+      { type: "record-check-in", checkpoint: "24h", replies: 2 },
+      iso(24)
+    );
+    const posted = ok(day, { type: "mark-posted", confirmed: true }, iso(-5));
+    expect(head(posted).handoff).toMatchObject({ sentAt: iso(0), postedAt: iso(0) });
+    expect(roundHandedOverAt(head(posted))).toBe(iso(0));
+    expect(head(posted).checkIns).toHaveLength(2);
+    expect(normalizeRounds(JSON.parse(JSON.stringify(posted.rounds)))).toEqual(
+      posted.rounds
+    );
+    // The same holds the other way round.
+    const first = ok(confirmed("public"), { type: "mark-posted", confirmed: true }, iso(0));
+    const then = ok(first, { type: "mark-sent", confirmed: true }, iso(-5));
+    expect(head(then).handoff).toMatchObject({ postedAt: iso(0), sentAt: iso(0) });
+  });
+
+  it("adds the sent record to the posted one instead of replacing it", () => {
+    const posted = ok(
+      confirmed("public"),
+      { type: "mark-posted", confirmed: true, url: "https://x.com/me/status/1" },
+      iso(0)
+    );
+    const both = ok(posted, { type: "mark-sent", confirmed: true }, iso(3));
+    expect(head(both).handoff).toEqual({
+      postedAt: iso(0),
+      postedText: POST,
+      postUrl: "https://x.com/me/status/1",
+      sentAt: iso(3),
+    });
+  });
+
+  it("re-reads the one-to-one message against the facts before recording it as sent", () => {
+    const claim = "10k users switched to this dashboard last week.";
+    const supported = {
+      ...context,
+      facts: [
+        ...DEMO_PROJECT.facts,
+        {
+          ...DEMO_PROJECT.facts[0],
+          id: "f-traction",
+          claim,
+          evidence: claim,
+          status: "user-confirmed" as const,
+        },
+      ],
+    };
+    const apply = (space: Space, step: Step, ctx: RoundContext) =>
+      applyRoundCommand(
+        space,
+        {
+          ...step,
+          roundId: head(space).id,
+          revision: head(space).revision,
+          at: iso(0),
+        } as RoundCommand,
+        ctx
+      );
+    const reopened = ok(confirmed("self-checked"), { type: "reopen" }, iso(-1));
+    const edited = apply(
+      reopened,
+      {
+        type: "edit-invitation",
+        field: "directMessage",
+        text: `${claim} Does this view show you the run?`,
+      },
+      supported
+    );
+    if (!edited.ok) throw new Error(edited.refusal);
+    const again = apply(edited.next, { type: "confirm", confirmed: true }, supported);
+    if (!again.ok) throw new Error(again.refusal);
+    // The fact behind the number is gone by the time the founder records it.
+    expect(apply(again.next, { type: "mark-sent", confirmed: true }, context)).toEqual({
+      ok: false,
+      refusal: expect.stringMatching(/^Fix this first: /),
+    });
+    expect(apply(again.next, { type: "mark-sent", confirmed: true }, supported).ok).toBe(
+      true
+    );
   });
 });

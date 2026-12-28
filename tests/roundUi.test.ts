@@ -196,9 +196,15 @@ describe("round card", () => {
     // Before 24h an entry is an early note; text that is no number is not zero.
     await wait(2 * HOUR);
     expect(text()).toContain("does not count as the 24h check-in, which opens in 22h");
-    await type("Replies", "a few");
+    expect(vi.getTimerCount()).toBe(1);
+    await type("Replies", "-5");
     await click("Save early note");
-    expect(text()).toContain("Use a number, or leave it empty.");
+    expect(text()).toContain("Use a whole number such as 0, 12 or 1,200");
+    expect(text()).toContain("Nothing was saved.");
+    expect(round()!.checkIns).toBeUndefined();
+    await type("Replies", "1e3");
+    await click("Save early note");
+    expect(text()).toContain("Nothing was saved.");
     expect(round()!.checkIns).toBeUndefined();
     await type("Replies", "1");
     await click("Save early note");
@@ -207,12 +213,18 @@ describe("round card", () => {
     ]);
     expect(text()).toContain("Early note · Replies: 1 · Tried it: not entered");
 
-    // The check-in opens with the clock. Nothing was clicked.
+    // The check-in opens with the clock. Nothing was clicked, and what was
+    // being typed when it opened is still there.
     await wait(22 * HOUR - 60_000);
     expect(text()).toContain("24h check-in · opens in 1m");
+    await type("Note (optional)", "Half a thought");
     await wait(60_000);
     expect(text()).toContain("24h check-in · due now");
     expect(text()).toContain("24h check-in: what did you see?");
+    const noteField = () =>
+      document.getElementById(labelled("Note (optional)").htmlFor) as HTMLTextAreaElement;
+    expect(noteField().value).toBe("Half a thought");
+    await type("Note (optional)", "");
     expect(status()).toEqual({ text: "24h check-in due", attention: true });
     await click("Save check-in");
     expect(text()).toContain('Enter what you saw, or choose "Nothing yet"');
@@ -229,7 +241,12 @@ describe("round card", () => {
     // Archiving does not close the 72h check-in.
     await click("Archive and start another");
     await wait(48 * HOUR);
-    expect(status()).toEqual({ text: "72h check-in due", attention: true });
+    // An archived invitation is named quietly, and nothing is left to wait for.
+    expect(status()).toEqual({
+      text: "No open invitation · 72h check-in open on an earlier one",
+      attention: false,
+    });
+    expect(vi.getTimerCount()).toBe(0);
     expect(text()).toContain("72h check-in: what did you see?");
     await type("People who tried it", "2");
     await type("Note (optional)", "Both asked for an export button");
@@ -246,6 +263,31 @@ describe("round card", () => {
     expect(status()).toEqual({ text: "No open invitation", attention: false });
     expect(text()).not.toMatch(/verdict|worked|next step/i);
     expect(roundApi).not.toHaveBeenCalled();
+  });
+
+  it("closes a check-in the founder did not look at without recording a zero", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    await mount(project(false));
+    await answer("I checked it myself");
+    await type("One-to-one message", DM);
+    await click("Save");
+    await tick("I read every word");
+    await click("Confirm invitation");
+    await tick("I sent it myself");
+    await click("Record as sent");
+    // An early note is something seen, so it has no such exit.
+    expect(text()).not.toContain("I didn't check");
+    await wait(24 * HOUR);
+    await click("I didn't check");
+    expect(round()!.checkIns).toEqual([
+      { checkpoint: "24h", recordedAt: "2026-12-28T10:00:00.000Z", notChecked: true },
+    ]);
+    expect(text()).toContain("24h check-in · Not checked");
+    expect(text()).not.toContain("Replies: 0");
+    expect(roundStatus(latest.workspace.rounds, new Date()).text).toBe(
+      "24h not checked · 72h check-in in 2d"
+    );
   });
 
   it("offers no public post for a change that is not public", async () => {
