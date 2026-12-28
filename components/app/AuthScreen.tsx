@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
 import { PRODUCT_EVENTS, trackProductEvent } from "@/lib/productAnalytics";
+import { useGuestDraftEdit, type GuestDraftEditState } from "@/hooks/useGuestDraftEdit";
+import { GuestDraftEditor } from "./GuestDraftEditor";
 import { GoogleButton } from "./SignIn";
 
 const PROVIDER_LABEL: Record<Provider, string> = {
@@ -56,10 +58,12 @@ function ProviderReceipt({ preview }: { preview: GuestPreviewResult }) {
 
 function GuestPreviewCard({
   preview,
+  draft,
   stored,
   onClear,
 }: {
   preview: GuestPreviewResult;
+  draft: GuestDraftEditState;
   stored: boolean;
   onClear: () => void;
 }) {
@@ -76,8 +80,14 @@ function GuestPreviewCard({
           <p className="mt-1 text-sm text-neutral-400">{preview.product.valueProp}</p>
           <p className="mt-1 text-xs text-neutral-600">Source: {preview.source.hostname}</p>
         </div>
-        <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-          Truth check passed
+        <span
+          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+            draft.report.ready
+              ? "bg-emerald-500/10 text-emerald-300"
+              : "bg-amber-500/10 text-amber-300"
+          }`}
+        >
+          {draft.report.ready ? "Truth check passed" : "Your edit needs a fix"}
         </span>
       </div>
 
@@ -94,26 +104,13 @@ function GuestPreviewCard({
         <p className="mt-2 text-xs text-neutral-500">Angle: {preview.channel.angle}</p>
       </div>
 
-      <div className="mt-4 rounded-lg border border-line bg-surface-2/60 p-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-          Ready-to-review draft
-        </p>
-        <h3 className="mt-2 font-semibold text-neutral-100">{preview.draft.hook}</h3>
-        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-neutral-300">
-          {preview.draft.body}
-        </p>
-        {preview.draft.caveats && (
-          <p className="mt-3 text-xs leading-relaxed text-amber-300/80">
-            Watch out: {preview.draft.caveats}
-          </p>
-        )}
-      </div>
+      <GuestDraftEditor draft={draft} caveats={preview.draft.caveats} />
 
       <div className="mt-4 space-y-2">
         <ProviderReceipt preview={preview} />
         <p className="text-[11px] leading-relaxed text-neutral-500">
           {stored
-            ? "Kept in this browser for up to 1 hour so you can continue after signing in. It is not written to the project database until you explicitly continue in your account."
+            ? "Kept in this browser, with any edit you make, for up to 1 hour so you can continue after signing in. It is not written to the project database until you explicitly continue in your account."
             : "Browser storage is unavailable. You can use this result in the current tab, but it may not survive sign-in or refresh."}
         </p>
         <button
@@ -143,6 +140,7 @@ export function AuthScreen({ onDemo }: { onDemo?: () => void }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const previewAbort = useRef<AbortController | null>(null);
+  const draftEdit = useGuestDraftEdit(preview);
 
   useEffect(() => {
     api
@@ -352,9 +350,10 @@ export function AuthScreen({ onDemo }: { onDemo?: () => void }) {
         </Card>
       )}
 
-      {preview && (
+      {preview && draftEdit && (
         <GuestPreviewCard
           preview={preview}
+          draft={draftEdit}
           stored={previewStored}
           onClear={() => {
             setPreview(null);

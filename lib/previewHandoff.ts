@@ -1,3 +1,4 @@
+import { normalizeGuestDraftEdit, type GuestDraftText } from "./guestDraftEdit";
 import type { GuestPreviewResult } from "./types";
 
 const KEY = "postbeacon:guest-preview-handoff";
@@ -8,6 +9,9 @@ export interface PreviewHandoff {
   version: 2;
   url: string;
   preview: GuestPreviewResult;
+  /** The visitor's own wording of the draft. Browser-only, like the rest of
+   * this record: same expiry, same clearing, never sent to the server. */
+  edit?: GuestDraftText;
   createdAt: string;
   expiresAt: string;
   authNonce?: string;
@@ -64,7 +68,9 @@ export function parsePreviewHandoff(
   ) {
     return null;
   }
-  return handoff as PreviewHandoff;
+  const { edit: rawEdit, ...rest } = handoff as PreviewHandoff;
+  const edit = normalizeGuestDraftEdit(rawEdit);
+  return edit ? { ...rest, edit } : rest;
 }
 
 /** Keep a guest result through a same-browser OAuth/magic-link round trip.
@@ -99,6 +105,18 @@ export function clearPreviewHandoff(): void {
   } catch {
     // A failed clear must not crash sign-out or account-boundary cleanup.
   }
+}
+
+/** Keep, or with null drop, the visitor's edit on the stored preview. It
+ * changes nothing else: expiry and a pending sign-in nonce stay as they were. */
+export function savePreviewHandoffEdit(
+  edit: GuestDraftText | null,
+  nowMs = Date.now()
+): boolean {
+  const handoff = loadPreviewHandoff(nowMs);
+  if (!handoff) return false;
+  const { edit: _previous, ...rest } = handoff;
+  return savePreviewHandoff(edit ? { ...rest, edit } : rest);
 }
 
 function randomNonce(): string {

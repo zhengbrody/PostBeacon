@@ -7,6 +7,7 @@ export function Field({
   onChange,
   textarea,
   placeholder,
+  rows = 2,
   className = "",
 }: {
   label: string;
@@ -14,6 +15,7 @@ export function Field({
   onChange: (v: string) => void;
   textarea?: boolean;
   placeholder?: string;
+  rows?: number;
   className?: string;
 }) {
   const id = `f-${label.replace(/\s+/g, "-").toLowerCase()}`;
@@ -27,7 +29,7 @@ export function Field({
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          rows={2}
+          rows={rows}
           placeholder={placeholder}
           className={inputClass}
         />
