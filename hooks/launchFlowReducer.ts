@@ -507,8 +507,8 @@ function transition(s: FlowState, a: FlowAction): FlowState {
                 archivedExperiments: s.workspace.archivedExperiments,
               }
             : {}),
-          // People already contacted, invited or marked "don't contact again"
-          // stay on record across a re-analysis; unsent drafts are dropped.
+          // People already contacted, invited, paused or marked "don't contact
+          // again" stay on record across a re-analysis; unsent drafts are dropped.
           ...(!s.demo && outreachAfterReanalysis(s.workspace.outreach ?? []).length
             ? { outreach: outreachAfterReanalysis(s.workspace.outreach ?? []) }
             : {}),

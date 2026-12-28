@@ -31,8 +31,6 @@ const newId = () =>
   `oc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 const now = () => new Date().toISOString();
 
-const day = (iso: string) => iso.slice(0, 10);
-
 /** The founder's own report that this person was invited with a confirmed round. */
 function InvitedLine({
   contact,
@@ -52,8 +50,8 @@ function InvitedLine({
     <div className="mt-3 space-y-2 text-xs leading-relaxed text-neutral-400">
       {invited && (
         <p className="break-words">
-          You recorded inviting them on {day(invited.at)} with: “{invited.change}”.
-          PostBeacon sent nothing.{" "}
+          You recorded inviting them on {new Date(invited.at).toLocaleDateString()} with: “
+          {invited.change}”. PostBeacon sent nothing.{" "}
           <button
             type="button"
             className="underline"
@@ -77,6 +75,10 @@ function InvitedLine({
           >
             I invited them with this update
           </Button>
+          <span className="basis-full text-neutral-500">
+            This notes the person only. It does not record the update itself as posted or
+            sent; do that on the Update to invitation card.
+          </span>
         </div>
       )}
     </div>
@@ -117,8 +119,8 @@ function HeldRow({
       </div>
       <p className="mt-1 break-words text-xs leading-relaxed text-neutral-500">
         {hold === "paused"
-          ? "Left out of drafts until you resume. Nothing was deleted."
-          : "Kept on the list so you do not add them again. No drafts, and nothing can be recorded as sent or invited."}{" "}
+          ? "They stay on the list. This card asks for no draft for them until you resume."
+          : "They stay on the list, marked. This card asks for no draft for them, and nothing can be recorded as sent or invited."}{" "}
         Their need: {contact.need}
       </p>
       <InvitedLine contact={contact} controller={controller} locked />
@@ -188,7 +190,7 @@ function HoldControls({
       </div>
       <p className="mt-2 text-xs leading-relaxed text-neutral-500">
         “Don&apos;t contact again” keeps them on the list, discards a waiting agent draft
-        and stops drafts for them. You can undo it.
+        and this card stops asking the agent to draft for them. You can undo it.
       </p>
     </details>
   );

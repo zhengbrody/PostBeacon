@@ -998,12 +998,67 @@ describe("outreach: paused", () => {
       })
     ).toContain("paused");
     expect(why(paused, { type: "mark-invited", roundId: "round-1" })).toContain("paused");
+    expect(why(paused, { type: "edit-message", message: MESSAGE })).toContain(
+      "Resume it first"
+    );
+    expect(one(paused).message).toBeUndefined();
     expect(why(paused, { type: "pause" })).toContain("Already paused");
 
     const draft = step(drafted(), { type: "pause" });
     expect(one(draft)).toMatchObject({ status: "drafted", message: MESSAGE });
     expect(why(draft, { type: "mark-sent", confirmed: true })).toContain("paused");
     expect(outreachSummary(draft.outreach).toReview).toBe(0);
+  });
+});
+
+describe("outreach: mutants an independent review found alive", () => {
+  it("keeps a pause across a reload", () => {
+    const paused = step(drafted(), { type: "pause", at: later });
+    const stored = JSON.parse(JSON.stringify(paused.outreach));
+    const [loaded] = normalizeOutreach(stored);
+    expect(loaded.pausedAt).toBe(later);
+    expect(loaded).toEqual(stored[0]);
+    expect(outreachModelInput([{ ...loaded, status: "new" }])).toEqual([]);
+  });
+
+  it("invites with the latest confirmed round when a list holds more than one", () => {
+    const space: Space = {
+      ...ok({}, add()),
+      rounds: [round(), round({ id: "round-2", change: "Second update" })],
+    };
+    expect(why(space, { type: "mark-invited", roundId: "round-1" })).toContain(
+      "Confirm an invitation first"
+    );
+    expect(
+      one(step(space, { type: "mark-invited", roundId: "round-2" })).invitedRound?.change
+    ).toBe("Second update");
+  });
+
+  it("copies at most 400 characters of what changed onto the contact", () => {
+    const space: Space = {
+      ...ok({}, add()),
+      rounds: [round({ change: "x".repeat(900) })],
+    };
+    expect(
+      one(step(space, { type: "mark-invited", roundId: "round-1" })).invitedRound?.change
+    ).toHaveLength(400);
+  });
+
+  it("discards an example draft, like an agent draft, on don't contact again", () => {
+    const fresh = ok({}, add());
+    const example = step(fresh, {
+      type: "draft-received",
+      message: MESSAGE,
+      factIds: [],
+      source: "example",
+    });
+    expect(one(example).messageSource).toBe("example");
+    const marked = one(step(example, { type: "stop-contact", confirmed: true }));
+    expect(marked.status).toBe("new");
+    expect(marked.message).toBeUndefined();
+    const [loaded] = normalizeOutreach([{ ...one(example), doNotContactAt: later }]);
+    expect(loaded.status).toBe("new");
+    expect(loaded.message).toBeUndefined();
   });
 });
 
@@ -1196,11 +1251,22 @@ describe("outreach: the new contact state in storage, export and model requests"
       { ...c, pausedAt: later },
       { ...d, status: "sent", message: "Sent words", sentAt: at },
     ]);
-    expect(kept.map((x) => x.id)).toEqual(["a", "b", "d"]);
+    expect(kept.map((x) => x.id)).toEqual(["a", "b", "c", "d"]);
     expect(kept[0]).toMatchObject({ status: "new", invitedRound: { roundId: "round-1" } });
     expect(kept[0].message).toBeUndefined();
+    expect(kept[0].messageSource).toBeUndefined();
     expect(kept[1].doNotContactAt).toBe(later);
-    expect(kept[2]).toMatchObject({ status: "sent", message: "Sent words" });
+    // A pause must not lose the person.
+    expect(kept[2]).toMatchObject({ id: "c", pausedAt: later, status: "new" });
+    // A reset contact gets a new revision; a sent one is left exactly as it was.
+    expect(kept.slice(0, 3).map((x) => x.revision)).toEqual([
+      a.revision + 1,
+      b.revision + 1,
+      c.revision + 1,
+    ]);
+    expect(kept[3]).toEqual({ ...d, status: "sent", message: "Sent words", sentAt: at });
+    // Someone neither contacted, invited nor held is dropped, as before.
+    expect(outreachAfterReanalysis([d])).toEqual([]);
   });
 
   it("applies that rule when the reducer analyses the product again", () => {
@@ -1221,9 +1287,31 @@ describe("outreach: the new contact state in storage, export and model requests"
       facts: [],
       questions: [],
     };
-    const next = flowReducer(load([a, { ...b, doNotContactAt: later }]), again);
-    expect(next.workspace.outreach?.map((c) => c.id)).toEqual(["b"]);
-    expect(next.workspace.outreach?.[0].doNotContactAt).toBe(later);
+    const next = flowReducer(
+      load([
+        a,
+        {
+          ...b,
+          doNotContactAt: later,
+          status: "drafted",
+          message: "My own words here.",
+          messageSource: "founder",
+          factIds: ["f1"],
+        },
+      ]),
+      again
+    );
+    expect(next.workspace.outreach).toHaveLength(1);
+    const kept = next.workspace.outreach![0];
+    expect(kept).toMatchObject({
+      id: "b",
+      doNotContactAt: later,
+      status: "new",
+      revision: b.revision + 1,
+    });
+    expect(kept.message).toBeUndefined();
+    expect(kept.messageSource).toBeUndefined();
+    expect(kept.factIds).toBeUndefined();
     expect(flowReducer(load([a]), again).workspace.outreach).toBeUndefined();
   });
 });

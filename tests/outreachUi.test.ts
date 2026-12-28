@@ -3,7 +3,12 @@ import { act, createElement, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OutreachCard } from "@/components/app/results/OutreachCard";
-import { flowReducer, initialFlowState, type FlowState } from "@/hooks/launchFlowReducer";
+import {
+  flowReducer,
+  initialFlowState,
+  type FlowAction,
+  type FlowState,
+} from "@/hooks/launchFlowReducer";
 import { useOutreach } from "@/hooks/useOutreach";
 import { api } from "@/lib/api";
 import { DEMO_PROJECT } from "@/lib/demo";
@@ -15,11 +20,13 @@ const outreachApi = vi.mocked(api.outreach);
 let container: HTMLDivElement;
 let root: Root;
 let latest: FlowState;
+let send: (action: FlowAction) => void;
 const clipboard = { writeText: vi.fn(async (_text: string) => undefined) };
 
 function Harness({ base, owner }: { base: FlowState; owner: string | null }) {
   const [state, dispatch] = useReducer(flowReducer, base);
   latest = state;
+  send = dispatch;
   return createElement(OutreachCard, {
     controller: useOutreach(state, dispatch, owner, true),
   });
@@ -305,13 +312,18 @@ describe("outreach card", () => {
     expect(text()).toContain(
       "Your confirmed update: “Exports now include the weekly review”"
     );
+    expect(text()).toContain(
+      "This notes the person only. It does not record the update itself as posted or sent"
+    );
     await click("I invited them with this update");
     expect(contacts()[0].invitedRound).toMatchObject({
       roundId: "round-1",
       change: "Exports now include the weekly review",
     });
     expect(contacts()[0].status).toBe("new");
-    expect(text()).toContain("You recorded inviting them on");
+    expect(text()).toContain(
+      `You recorded inviting them on ${new Date(contacts()[0].invitedRound!.at).toLocaleDateString()} with`
+    );
     expect(text()).toContain("PostBeacon sent nothing.");
     expect(() => button("I invited them with this update")).toThrow();
     await click("Undo");
@@ -336,7 +348,8 @@ describe("outreach card", () => {
     expect(contacts()[0].pausedAt).toBeTruthy();
     const row = container.querySelector("ol > li")!;
     expect(row.textContent).toContain("Paused");
-    expect(row.textContent).toContain("Nothing was deleted");
+    expect(row.textContent).toContain("They stay on the list");
+    expect(row.textContent).not.toContain("deleted");
     expect(row.querySelector("textarea")).toBeNull();
     expect(row.textContent).not.toContain("I invited them with this update");
     expect(text()).toContain("1 paused");
@@ -376,7 +389,8 @@ describe("outreach card", () => {
 
     const row = container.querySelector("ol > li")!;
     expect(row.textContent).toContain("Don't contact again");
-    expect(row.textContent).toContain("Kept on the list so you do not add them again");
+    expect(row.textContent).toContain("They stay on the list, marked.");
+    expect(row.textContent).not.toContain("so you do not add them again");
     expect(row.querySelector("textarea")).toBeNull();
     for (const gone of ["Record as sent", "I invited them", "Remove", "Copy message"])
       expect(row.textContent).not.toContain(gone);
@@ -390,5 +404,31 @@ describe("outreach card", () => {
     await click("Allow contact again");
     expect(contacts()[0].doNotContactAt).toBeUndefined();
     expect(button("Draft 1 message")).toBeTruthy();
+  });
+
+  it("refuses a draft that was requested before a re-analysis and arrives after it", async () => {
+    let resolve!: (value: Awaited<ReturnType<typeof api.outreach>>) => void;
+    outreachApi.mockReturnValue(new Promise((done) => (resolve = done)));
+    await mount(project(false, undefined, [confirmedRound]), "owner-1");
+    await addPerson();
+    await click("I invited them with this update");
+    await click("Draft 1 message");
+    expect(outreachApi).toHaveBeenCalledTimes(1);
+
+    await act(async () =>
+      send({ type: "ANALYZED", profile: DEMO_PROJECT.profile, facts: [], questions: [] })
+    );
+    // An invited person stays on the list through the new analysis.
+    expect(contacts()).toHaveLength(1);
+    const before = contacts()[0];
+
+    await act(async () =>
+      resolve({
+        drafts: [{ alias: "c1", message: "Words about the old facts.", factIds: [] }],
+        meta: { provider: "openai", model: "m" },
+      })
+    );
+    expect(contacts()[0]).toEqual(before);
+    expect(contacts()[0].message).toBeUndefined();
   });
 });

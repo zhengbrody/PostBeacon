@@ -45,7 +45,12 @@ export const OUTREACH_HOLD_LABEL: Record<OutreachHold, string> = {
   "do-not-contact": "Don't contact again",
 };
 
-/** Paused or marked "don't contact again": no draft, no send, no invitation. */
+/**
+ * Paused or marked "don't contact again". While it holds, this module leaves
+ * the contact out of the draft request it builds and refuses a draft, an edit
+ * (when paused: until resumed), a send and an invitation. The route receives
+ * only {alias, need} and cannot know about a hold.
+ */
 export function outreachHold(contact: OutreachContact): OutreachHold | undefined {
   return contact.doNotContactAt
     ? "do-not-contact"
@@ -588,13 +593,12 @@ export function applyOutreachCommand(
 
   switch (command.type) {
     case "remove":
-      // Kept on the list so that the same person is not added again by mistake.
+      // Stays on the list, marked, until the founder undoes the mark.
       if (hold === "do-not-contact") return refuse(STOPPED);
       return { ok: true, next: { outreach: list.filter((c) => c.id !== current.id) } };
     case "draft-received":
     case "edit-message": {
-      if (hold === "do-not-contact") return refuse(STOPPED);
-      if (hold && command.type === "draft-received") return refuse(PAUSED);
+      if (hold) return refuse(hold === "paused" ? PAUSED : STOPPED);
       if (!editable)
         return refuse("This message was already recorded as sent. It is kept as sent.");
       const message = command.message.trim();
@@ -722,17 +726,20 @@ export function outreachSummary(list: OutreachContact[] | undefined): OutreachSu
 
 /**
  * What stays on the list when the product is analysed again. A person already
- * contacted, invited or marked "don't contact again" is the founder's record
- * and stays; an unsent message answered the old facts and is dropped.
+ * contacted, invited, paused or marked "don't contact again" is the founder's
+ * record and stays; an unsent message answered the old facts and is dropped.
+ * A kept contact that is reset gets a new revision, so a draft requested
+ * before the new analysis is refused as stale when it arrives.
  */
 export function outreachAfterReanalysis(list: OutreachContact[]): OutreachContact[] {
   return list
-    .filter((c) => c.sentAt || c.invitedRound || c.doNotContactAt)
+    .filter((c) => c.sentAt || c.invitedRound || c.pausedAt || c.doNotContactAt)
     .map((c) =>
       c.sentAt
         ? c
         : {
             ...c,
+            revision: c.revision + 1,
             status: "new",
             message: undefined,
             messageSource: undefined,
