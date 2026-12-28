@@ -490,6 +490,11 @@ function CheckInForm({
     { key: "tried", label: "People who tried it", value: tried, set: setTried },
   ] as const;
 
+  // A shortcut never replaces what was typed: "Nothing yet" would turn a typed
+  // number into 0, and "I didn't check" would drop every field.
+  const typedNumber = Boolean(replies.trim() || tried.trim());
+  const typedAnything = typedNumber || Boolean(note.trim());
+
   return (
     <form
       className="mt-3"
@@ -558,6 +563,7 @@ function CheckInForm({
           size="sm"
           type="button"
           variant="outline"
+          disabled={typedNumber}
           onClick={() => {
             setInvalid(false);
             record({ replies: 0, tried: 0, note });
@@ -570,6 +576,7 @@ function CheckInForm({
             size="sm"
             type="button"
             variant="outline"
+            disabled={typedAnything}
             onClick={() => {
               setInvalid(false);
               record({ notChecked: true });
@@ -584,6 +591,11 @@ function CheckInForm({
         it.
         {checkpoint !== "early" &&
           ' "I didn\'t check" closes this check-in with no numbers, which is not a zero.'}
+        {typedAnything &&
+          (typedNumber
+            ? " You typed a number, so save it as the check-in, or clear it to use a shortcut."
+            : checkpoint !== "early" &&
+              ' You typed a note, so "I didn\'t check" is off: save the note, or clear it.')}
       </p>
     </form>
   );

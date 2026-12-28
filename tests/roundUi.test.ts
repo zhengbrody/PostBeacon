@@ -279,6 +279,21 @@ describe("round card", () => {
     // An early note is something seen, so it has no such exit.
     expect(text()).not.toContain("I didn't check");
     await wait(24 * HOUR);
+    // A shortcut never replaces what was typed.
+    await type("Replies", "4");
+    expect(button("Nothing yet").disabled).toBe(true);
+    expect(button("I didn't check").disabled).toBe(true);
+    expect(text()).toContain("You typed a number, so save it as the check-in");
+    await act(async () => button("Nothing yet").click());
+    await act(async () => button("I didn't check").click());
+    expect(round()!.checkIns).toBeUndefined();
+    await type("Replies", "");
+    await type("Note (optional)", "Someone wrote back");
+    expect(button("Nothing yet").disabled).toBe(false);
+    expect(button("I didn't check").disabled).toBe(true);
+    expect(text()).toContain('You typed a note, so "I didn\'t check" is off');
+    await type("Note (optional)", "");
+    expect(button("I didn't check").disabled).toBe(false);
     await click("I didn't check");
     expect(round()!.checkIns).toEqual([
       { checkpoint: "24h", recordedAt: "2026-12-28T10:00:00.000Z", notChecked: true },

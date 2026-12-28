@@ -593,6 +593,53 @@ describe("round check-ins: the Today status row", () => {
     });
   });
 
+  it("names the newest archived invitation when two have an open check-in", () => {
+    const first = ok(handedOver(), { type: "archive" }, iso(1));
+    const started = applyRoundCommand(
+      first,
+      {
+        type: "start",
+        id: "r2",
+        at: iso(50),
+        change: "Failed runs can now be retried from the dashboard.",
+        availability: "self-checked",
+        audience: "People who run nightly cron jobs",
+        tryAction: "Retry one failed run",
+        question: "Did the retry do what you expected?",
+      },
+      context
+    );
+    if (!started.ok) throw new Error(started.refusal);
+    const written = ok(
+      started.next,
+      { type: "edit-invitation", field: "directMessage", text: DM },
+      iso(50)
+    );
+    const sent = ok(
+      ok(written, { type: "confirm", confirmed: true }, iso(50)),
+      { type: "mark-sent", confirmed: true },
+      iso(50)
+    );
+    const both = ok(sent, { type: "archive" }, iso(51));
+    // Older: 24h and 72h open. Newer: only 24h open. The newer one is named.
+    expect(status(both, iso(100))).toEqual({
+      text: "No open invitation · 24h check-in open on an earlier one",
+      attention: false,
+    });
+    const closed = ok(
+      both,
+      { type: "record-check-in", checkpoint: "24h", notChecked: true },
+      iso(100)
+    );
+    // With the newer one closed, the older invitation's first open check-in shows.
+    expect(status(closed, iso(100)).text).toBe(
+      "No open invitation · 24h check-in open on an earlier one"
+    );
+    expect(status(closed, iso(130)).text).toBe(
+      "No open invitation · 72h check-in open on an earlier one"
+    );
+  });
+
   it("says not checked instead of recorded", () => {
     const skipped = ok(
       handedOver(),
