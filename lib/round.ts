@@ -81,12 +81,38 @@ const validTime = (value: unknown): value is string =>
 /**
  * The moment the founder first recorded handing the round over: posting the
  * public post or sending the one-to-one message, whichever was recorded first.
- * Both check-ins count from here, so a later record never moves the clock.
+ * Both check-ins count from here. A later record never moves the clock forward;
+ * it moves back only when a recorded time turns out to lie in the future (see
+ * `handoffNotAfter`).
  */
 export function roundHandedOverAt(round: Pick<Round, "handoff">): string | undefined {
   return [round.handoff?.postedAt, round.handoff?.sentAt]
     .filter(validTime)
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+}
+
+/**
+ * A handoff cannot have happened after the moment a later record is made. A
+ * time that lies ahead of `at` came from a device whose clock ran ahead, and
+ * would keep both check-ins closed for as long as it did, so it is brought back
+ * to `at`. Times that are not ahead are returned untouched.
+ */
+function handoffNotAfter(handoff: Round["handoff"], at: string): Round["handoff"] {
+  if (!handoff) return handoff;
+  const ahead = (time: string | undefined) =>
+    validTime(time) && Date.parse(time) > Date.parse(at);
+  if (!ahead(handoff.postedAt) && !ahead(handoff.sentAt)) return handoff;
+  return {
+    ...handoff,
+    ...(ahead(handoff.postedAt) ? { postedAt: at } : {}),
+    ...(ahead(handoff.sentAt) ? { sentAt: at } : {}),
+  };
+}
+
+/** True while the recorded handoff lies ahead of the clock the founder has now. */
+export function roundClockAhead(round: Pick<Round, "handoff">, now: Date): boolean {
+  const handedOverAt = roundHandedOverAt(round);
+  return Boolean(handedOverAt) && Date.parse(handedOverAt as string) > now.getTime();
 }
 
 /** A count the founder observed. Anything else is "not entered", never zero. */
@@ -170,10 +196,14 @@ function normalizeCheckIns(raw: unknown, handedOverAt: string | undefined) {
       (item.notChecked === true && item.checkpoint !== "early"
         ? { notChecked: true as const }
         : undefined);
+    if (!seen || !validTime(item.recordedAt)) continue;
+    // An early note is kept whenever it was made: after a handoff time was
+    // corrected, one recorded under the wrong clock can lie past the 24h mark.
+    // It stays labelled early and never counts as a check-in.
     if (
-      !seen ||
-      !validTime(item.recordedAt) ||
-      checkInRefusal(item.checkpoint, item.recordedAt, handedOverAt, kept)
+      item.checkpoint === "early"
+        ? earlyCount(kept) >= ROUND_LIMITS.earlyNotes
+        : checkInRefusal(item.checkpoint, item.recordedAt, handedOverAt, kept)
     )
       continue;
     kept.push({
@@ -569,7 +599,16 @@ export function applyRoundCommand(
     next: {
       rounds: list.map((round) =>
         round.id === current.id
-          ? { ...round, ...patch, revision: round.revision + 1, updatedAt: command.at }
+          ? {
+              ...round,
+              ...patch,
+              revision: round.revision + 1,
+              // A device whose clock is behind never makes the round look older.
+              updatedAt:
+                Date.parse(command.at) < Date.parse(round.updatedAt)
+                  ? round.updatedAt
+                  : command.at,
+            }
           : round
       ),
     },
@@ -579,14 +618,10 @@ export function applyRoundCommand(
   const NOT_DRAFT = "This invitation is confirmed. Reopen it to change it.";
   const NO_PROFILE =
     "Analyze your product first. The wording is checked against its facts.";
-  // Check-ins count from the first handoff recorded. A second record carrying
-  // an earlier time is kept at that first moment, so the clock never moves back
-  // and no entry already made falls outside its window.
-  const firstHandoff = roundHandedOverAt(current);
-  const handoffTime =
-    firstHandoff && Date.parse(command.at) < Date.parse(firstHandoff)
-      ? firstHandoff
-      : command.at;
+  // Check-ins count from the first handoff recorded. Recording a handoff or a
+  // check-in is also the one moment a handoff time that lies in the future is
+  // corrected; entries already made are kept exactly as they were recorded.
+  const handoff = handoffNotAfter(current.handoff, command.at);
 
   switch (command.type) {
     case "edit-inputs": {
@@ -710,8 +745,8 @@ export function applyRoundCommand(
       if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
       return replace({
         handoff: {
-          ...current.handoff,
-          postedAt: handoffTime,
+          ...handoff,
+          postedAt: command.at,
           postedText: post,
           ...(postUrl ? { postUrl } : {}),
         },
@@ -727,10 +762,10 @@ export function applyRoundCommand(
         (item) => item.field === "directMessage"
       );
       if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
-      return replace({ handoff: { ...current.handoff, sentAt: handoffTime } });
+      return replace({ handoff: { ...handoff, sentAt: command.at } });
     }
     case "record-check-in": {
-      const handedOverAt = roundHandedOverAt(current);
+      const handedOverAt = roundHandedOverAt({ handoff });
       if (!handedOverAt)
         return refuse(
           "Record that you posted or sent it first. Check-ins count from that moment."
@@ -766,6 +801,7 @@ export function applyRoundCommand(
         );
       // Appended, never replaced: an entry stays as the founder recorded it.
       return replace({
+        handoff,
         checkIns: [
           ...existing,
           { checkpoint: command.checkpoint, recordedAt: command.at, ...seen },
@@ -800,7 +836,7 @@ export function announceableTasks(
 /** Where the public handoff stands, in the founder's own reported steps. */
 export function roundHandoffLabel(round: Round): string {
   if (round.handoff?.postedAt) return "You recorded it as posted";
-  if (round.handoff?.openedAt) return "Open X clicked, not recorded as posted";
+  if (round.handoff?.openedAt) return "X opened, not recorded as posted";
   if (round.handoff?.copiedAt) return "Copied, not recorded as posted";
   return "Not copied yet";
 }

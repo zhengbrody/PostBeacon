@@ -12,6 +12,7 @@ import {
   parseCheckInCount,
   roundCheckInStates,
   roundCheckInSummary,
+  roundClockAhead,
   roundHandedOverAt,
   type RoundCommand,
   type RoundContext,
@@ -406,14 +407,23 @@ describe("round check-ins: persisted data", () => {
       { checkpoint: "24h", recordedAt: iso(24, -1), replies: 1 }, // before it opened
       { checkpoint: "24h", recordedAt: iso(30), replies: 2 },
       { checkpoint: "24h", recordedAt: iso(31), replies: 3 }, // a second 24h
-      { checkpoint: "early", recordedAt: iso(40), replies: 4 }, // early after 24h
+      // Kept: after a corrected handoff time an early note can lie past 24h.
+      { checkpoint: "early", recordedAt: iso(40), replies: 4 },
       { checkpoint: "week", recordedAt: iso(80), replies: 5 },
       { checkpoint: "72h", recordedAt: "nope", replies: 6 },
       "junk",
     ];
     expect(normalizeRounds(raw)[0].checkIns).toEqual([
       { checkpoint: "24h", recordedAt: iso(30), replies: 2 },
+      { checkpoint: "early", recordedAt: iso(40), replies: 4 },
     ]);
+    // Still at most a few early notes, whenever they were made.
+    raw[0].checkIns = [1, 2, 3, 4, 5].map((replies) => ({
+      checkpoint: "early",
+      recordedAt: iso(40 + replies),
+      replies,
+    }));
+    expect(normalizeRounds(raw)[0].checkIns).toHaveLength(ROUND_LIMITS.earlyNotes);
     raw[0].checkIns = { checkpoint: "24h" };
     expect(normalizeRounds(raw)[0]).not.toHaveProperty("checkIns");
   });
@@ -739,29 +749,83 @@ describe("round check-ins: a typed count", () => {
 });
 
 describe("round check-ins: the clock and the handoff record", () => {
-  it("keeps the first clock when a later record carries an earlier time", () => {
+  it("never moves the clock forward: a later record keeps the first handoff time", () => {
     const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, iso(0));
-    const early = ok(
+    const posted = ok(sent, { type: "mark-posted", confirmed: true }, iso(5));
+    expect(head(posted).handoff).toMatchObject({ sentAt: iso(0), postedAt: iso(5) });
+    expect(roundHandedOverAt(head(posted))).toBe(iso(0));
+  });
+
+  it("corrects a handoff recorded in the future when the other handoff is recorded", () => {
+    // The first record was made by a device whose clock ran three years ahead.
+    const FUTURE = "2029-12-27T10:00:00.000Z";
+    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, FUTURE);
+    const noted = ok(
+      sent,
+      { type: "record-check-in", checkpoint: "early", note: NOTE },
+      "2029-12-27T12:00:00.000Z"
+    );
+    expect(roundCheckInStates(head(noted), new Date(T0 + 30 * HOUR))[0].state).toBe(
+      "not-due"
+    );
+
+    const posted = ok(noted, { type: "mark-posted", confirmed: true }, iso(0));
+    expect(head(posted).handoff).toMatchObject({ sentAt: iso(0), postedAt: iso(0) });
+    expect(roundHandedOverAt(head(posted))).toBe(iso(0));
+    // The entry made under the wrong clock is kept exactly as it was recorded.
+    expect(head(posted).checkIns).toEqual(head(noted).checkIns);
+    expect(roundCheckInStates(head(posted), new Date(T0 + 24 * HOUR))[0].state).toBe("due");
+    const day = ok(
+      posted,
+      { type: "record-check-in", checkpoint: "24h", replies: 2 },
+      iso(24)
+    );
+    // And all of it survives a reload.
+    expect(normalizeRounds(JSON.parse(JSON.stringify(day.rounds)))).toEqual(day.rounds);
+    expect(head(day).checkIns).toHaveLength(2);
+  });
+
+  it("corrects it from an early note too, when there is no second handoff to record", () => {
+    const FUTURE = "2029-12-27T10:00:00.000Z";
+    const sent = ok(
+      confirmed("self-checked"),
+      { type: "mark-sent", confirmed: true },
+      FUTURE
+    );
+    expect(roundClockAhead(head(sent), new Date(T0))).toBe(true);
+    // A check-in that is not open yet is refused and corrects nothing.
+    expect(
+      refusal(sent, { type: "record-check-in", checkpoint: "24h", replies: 1 }, iso(0))
+    ).toMatch(/not open yet/);
+    const noted = ok(
+      sent,
+      { type: "record-check-in", checkpoint: "early", note: NOTE },
+      iso(0)
+    );
+    expect(head(noted).handoff).toEqual({ sentAt: iso(0) });
+    expect(roundClockAhead(head(noted), new Date(T0))).toBe(false);
+    expect(roundCheckInStates(head(noted), new Date(T0 + 24 * HOUR))[0].state).toBe("due");
+    expect(normalizeRounds(JSON.parse(JSON.stringify(noted.rounds)))).toEqual(noted.rounds);
+  });
+
+  it("leaves a handoff time that is not in the future exactly as recorded", () => {
+    const sent = ok(handedOver("self-checked"), { type: "archive" }, iso(1));
+    const noted = ok(
       sent,
       { type: "record-check-in", checkpoint: "early", replies: 1 },
       iso(2)
     );
-    const day = ok(
-      early,
-      { type: "record-check-in", checkpoint: "24h", replies: 2 },
-      iso(24)
-    );
-    const posted = ok(day, { type: "mark-posted", confirmed: true }, iso(-5));
-    expect(head(posted).handoff).toMatchObject({ sentAt: iso(0), postedAt: iso(0) });
-    expect(roundHandedOverAt(head(posted))).toBe(iso(0));
-    expect(head(posted).checkIns).toHaveLength(2);
-    expect(normalizeRounds(JSON.parse(JSON.stringify(posted.rounds)))).toEqual(
-      posted.rounds
-    );
-    // The same holds the other way round.
-    const first = ok(confirmed("public"), { type: "mark-posted", confirmed: true }, iso(0));
-    const then = ok(first, { type: "mark-sent", confirmed: true }, iso(-5));
-    expect(head(then).handoff).toMatchObject({ postedAt: iso(0), sentAt: iso(0) });
+    expect(head(noted).handoff).toEqual({ sentAt: iso(0) });
+  });
+
+  it("never moves updatedAt backwards when a command carries an earlier time", () => {
+    const sent = ok(confirmed("public"), { type: "mark-sent", confirmed: true }, iso(0));
+    const posted = ok(sent, { type: "mark-posted", confirmed: true }, iso(-5));
+    expect(head(posted).updatedAt).toBe(iso(0));
+    expect(head(posted).revision).toBe(head(sent).revision + 1);
+    const later = ok(posted, { type: "archive" }, iso(3));
+    expect(head(later).updatedAt).toBe(iso(3));
+    expect(normalizeRounds(JSON.parse(JSON.stringify(later.rounds)))).toEqual(later.rounds);
   });
 
   it("adds the sent record to the posted one instead of replacing it", () => {

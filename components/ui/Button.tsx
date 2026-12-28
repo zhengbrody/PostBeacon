@@ -18,17 +18,32 @@ const sizes: Record<Size, string> = {
   md: "px-5 py-2.5 text-sm",
 };
 
-function classes(variant: Variant, size: Size, className?: string) {
-  return `${base} ${variants[variant]} ${sizes[size]} ${className ?? ""}`;
+/**
+ * At least 44 px tall below the `sm` breakpoint, where controls are pressed
+ * with a finger; unchanged from `sm` up. Buttons take it through the `touch`
+ * prop, and a label wrapping a checkbox or radio can use the class directly.
+ */
+export const TOUCH_TARGET = "max-sm:min-h-11";
+
+function classes(variant: Variant, size: Size, className?: string, touch?: boolean) {
+  return `${base} ${variants[variant]} ${sizes[size]} ${touch ? TOUCH_TARGET : ""} ${className ?? ""}`;
 }
 
+/**
+ * `type` defaults to "button": inside a `<form>` only a button that says
+ * `type="submit"` submits it.
+ */
 export function Button({
   variant = "primary",
   size = "md",
+  touch,
+  type = "button",
   className,
   ...props
-}: ComponentProps<"button"> & { variant?: Variant; size?: Size }) {
-  return <button className={classes(variant, size, className)} {...props} />;
+}: ComponentProps<"button"> & { variant?: Variant; size?: Size; touch?: boolean }) {
+  return (
+    <button type={type} className={classes(variant, size, className, touch)} {...props} />
+  );
 }
 
 export function ButtonLink({

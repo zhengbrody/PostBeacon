@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, TOUCH_TARGET } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatCountdown, publishDestination } from "@/lib/execution";
+import { openInNewTab } from "@/lib/openTab";
 import {
   ROUND_AVAILABILITY_LABEL,
   ROUND_LIMITS,
@@ -11,6 +12,7 @@ import {
   parseCheckInCount,
   roundCheckInStates,
   roundCheckInSummary,
+  roundClockAhead,
   roundHandoffLabel,
   roundIsPublic,
   roundIssues,
@@ -20,8 +22,10 @@ import {
 import type { RoundController } from "@/hooks/useRound";
 import type { Round, RoundAvailability, RoundCheckIn } from "@/lib/types";
 
-const INPUT =
-  "w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500";
+const INPUT = `w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500 ${TOUCH_TARGET}`;
+/** A checkbox with its sentence: the whole label is the place to press. */
+const CHECK = `flex items-center gap-2 text-xs text-neutral-300 ${TOUCH_TARGET}`;
+const SUMMARY = "cursor-pointer text-xs font-medium max-sm:py-3.5";
 const LABEL = "mb-1 block text-xs font-medium text-neutral-400";
 const AVAILABILITIES = Object.keys(ROUND_AVAILABILITY_LABEL) as RoundAvailability[];
 
@@ -103,7 +107,7 @@ function AnswersForm({
           {AVAILABILITIES.map((value) => (
             <label
               key={value}
-              className="flex min-h-8 items-center gap-2 text-xs text-neutral-300"
+              className={`flex min-h-8 items-center gap-2 text-xs text-neutral-300 ${TOUCH_TARGET}`}
             >
               <input
                 type="radio"
@@ -162,7 +166,7 @@ function AnswersForm({
       </div>
       {children && <div className="sm:col-span-2">{children}</div>}
       <div className="sm:col-span-2">
-        <Button size="sm" type="submit">
+        <Button touch size="sm" type="submit">
           {submitLabel}
         </Button>
       </div>
@@ -252,7 +256,7 @@ function PieceEditor({
       )}
       {dirty && (
         <div className="mt-2">
-          <Button size="sm" onClick={onSave}>
+          <Button touch size="sm" onClick={onSave}>
             Save
           </Button>
         </div>
@@ -287,9 +291,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
     <>
       <Answers round={round} />
       <details className="mt-2">
-        <summary className="cursor-pointer text-xs font-medium text-accent-300">
-          Change these answers
-        </summary>
+        <summary className={`${SUMMARY} text-accent-300`}>Change these answers</summary>
         <AnswersForm
           initial={round}
           idPrefix="round-edit"
@@ -305,7 +307,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
           }}
         >
           {round.invitation && (
-            <label className="flex items-center gap-2 text-xs text-neutral-300">
+            <label className={CHECK}>
               <input
                 type="checkbox"
                 checked={discard}
@@ -320,6 +322,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
       {agentAllowed && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
+            touch
             size="sm"
             variant={round.invitation ? "outline" : "primary"}
             disabled={controller.drafting || !controller.canAskAgent || unsaved}
@@ -369,7 +372,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
 
       {round.invitation && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-neutral-300">
+          <label className={CHECK}>
             <input
               type="checkbox"
               checked={confirmed}
@@ -379,6 +382,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
             I read every word. I am the one sending it.
           </label>
           <Button
+            touch
             size="sm"
             disabled={!confirmed || unsaved || issues.length > 0}
             onClick={() => controller.send({ type: "confirm", confirmed, ...bound() })}
@@ -392,6 +396,7 @@ function DraftRound({ round, controller }: { round: Round; controller: RoundCont
       )}
       <div className="mt-3">
         <Button
+          touch
           size="sm"
           variant="outline"
           onClick={() => controller.send({ type: "archive", ...bound() })}
@@ -421,6 +426,7 @@ function CopyBlock({
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <Button
+          touch
           size="sm"
           variant="outline"
           onClick={async () => {
@@ -556,10 +562,11 @@ function CheckInForm({
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button size="sm" type="submit">
+        <Button touch size="sm" type="submit">
           {checkpoint === "early" ? "Save early note" : "Save check-in"}
         </Button>
         <Button
+          touch
           size="sm"
           type="button"
           variant="outline"
@@ -573,6 +580,7 @@ function CheckInForm({
         </Button>
         {checkpoint !== "early" && (
           <Button
+            touch
             size="sm"
             type="button"
             variant="outline"
@@ -639,6 +647,12 @@ function CheckIns({ round, controller }: { round: Round; controller: RoundContro
           </li>
         ))}
       </ul>
+      {roundClockAhead(round, controller.now) && open === "early" && earlyLeft > 0 && (
+        <p className="mt-2 text-xs leading-relaxed text-amber-300">
+          This was recorded with a clock that was ahead of this device. Saving an early note
+          restarts the 24h and 72h count from now.
+        </p>
+      )}
       {open && (open !== "early" || earlyLeft > 0) && (
         <CheckInForm
           // Reset only by a saved entry. When the clock turns an early note into
@@ -664,7 +678,7 @@ function ConfirmedRound({
   const [posted, setPosted] = useState(false);
   const [sent, setSent] = useState(false);
   const [url, setUrl] = useState("");
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState<"yes" | "blocked" | null>(null);
   const bound = () => ({ roundId: round.id, revision: round.revision, at: now() });
   const invitation = round.invitation;
   if (!invitation) return null;
@@ -705,22 +719,28 @@ function ConfirmedRound({
                 {destination && (
                   <div className="mt-2 flex flex-wrap items-center gap-3">
                     <Button
+                      touch
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        // With noopener the handle is always null, so a blocked popup
-                        // cannot be told apart: the record is the click, nothing more.
-                        window.open(destination, "_blank", "noopener,noreferrer");
-                        setOpened(true);
+                        // Recorded only when the browser really opened a tab.
+                        if (!openInNewTab(destination)) return setOpened("blocked");
+                        setOpened("yes");
                         controller.send({ type: "mark-opened", ...bound() });
                       }}
                     >
                       Open X
                     </Button>
-                    {opened && (
+                    {opened === "yes" && (
                       <span className="text-xs text-neutral-500" role="status">
-                        If a new tab opened, paste the post there yourself. Opening X posts
-                        nothing.
+                        X opened in a new tab. Paste the post there yourself. Opening X
+                        posts nothing.
+                      </span>
+                    )}
+                    {opened === "blocked" && (
+                      <span className="text-xs text-amber-300" role="status">
+                        Your browser blocked the new tab. Copy the post and open X manually.
+                        Nothing was recorded as opened or posted.
                       </span>
                     )}
                   </div>
@@ -740,7 +760,7 @@ function ConfirmedRound({
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2 text-xs text-neutral-300">
+                    <label className={CHECK}>
                       <input
                         type="checkbox"
                         checked={posted}
@@ -749,6 +769,7 @@ function ConfirmedRound({
                       I posted it myself
                     </label>
                     <Button
+                      touch
                       size="sm"
                       disabled={!posted}
                       onClick={() =>
@@ -776,7 +797,7 @@ function ConfirmedRound({
             </p>
           ) : (
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-xs text-neutral-300">
+              <label className={CHECK}>
                 <input
                   type="checkbox"
                   checked={sent}
@@ -785,6 +806,7 @@ function ConfirmedRound({
                 I sent it myself
               </label>
               <Button
+                touch
                 size="sm"
                 disabled={!sent}
                 onClick={() =>
@@ -808,6 +830,7 @@ function ConfirmedRound({
       <div className="mt-3 flex flex-wrap gap-2">
         {!handedOver && (
           <Button
+            touch
             size="sm"
             variant="outline"
             onClick={() => controller.send({ type: "reopen", ...bound() })}
@@ -816,6 +839,7 @@ function ConfirmedRound({
           </Button>
         )}
         <Button
+          touch
           size="sm"
           variant="outline"
           onClick={() => controller.send({ type: "archive", ...bound() })}
@@ -909,7 +933,11 @@ export function RoundCard({ controller }: { controller: RoundController }) {
         {controller.message && (
           <p className="mt-3 text-xs leading-relaxed text-amber-300" role="alert">
             {controller.message}{" "}
-            <button type="button" className="underline" onClick={controller.dismissMessage}>
+            <button
+              type="button"
+              className={`inline-flex items-center underline ${TOUCH_TARGET}`}
+              onClick={controller.dismissMessage}
+            >
               Dismiss
             </button>
           </p>
@@ -917,7 +945,7 @@ export function RoundCard({ controller }: { controller: RoundController }) {
 
         {archived.length > 0 && (
           <details className="mt-4">
-            <summary className="cursor-pointer text-xs font-medium text-neutral-400">
+            <summary className={`${SUMMARY} text-neutral-400`}>
               Earlier invitations ({archived.length})
             </summary>
             <ul className="mt-2 space-y-2">

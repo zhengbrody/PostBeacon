@@ -615,6 +615,90 @@ describe("round: boundaries around the machine", () => {
     expect(md).toContain("not recorded as posted");
   });
 
+  it("exports the wording of an invitation, and says when it is not confirmed", () => {
+    const markdown = (space: Space) =>
+      toMarkdown({
+        profile: DEMO_PROJECT.profile,
+        workspace: { experiments: [], taskLog: [], rounds: space.rounds },
+      } as unknown as Parameters<typeof toMarkdown>[0]);
+    const draft = markdown(drafted());
+    expect(draft).toContain(
+      "  - Public post: not recorded as posted; draft wording, not confirmed:"
+    );
+    expect(draft).not.toContain("wording you confirmed");
+    const md = markdown(confirmed());
+    expect(md).toContain(
+      [
+        "  - Public post: not recorded as posted; wording you confirmed:",
+        "",
+        "    ```text",
+        `    ${POST}`,
+        "    ```",
+        "",
+        "  - One-to-one message: not recorded as sent; wording you confirmed:",
+        "",
+        "    ```text",
+        `    ${DM}`,
+        "    ```",
+        "",
+        "  - Follow-up: wording you confirmed:",
+        "",
+        "    ```text",
+        "    Thanks for trying it. What was missing?",
+        "    ```",
+      ].join("\n")
+    );
+    expect(md).not.toContain("not confirmed");
+    // A round with no public post names none.
+    const quiet = markdown(
+      ok(start({ availability: "self-checked" }), {
+        type: "edit-invitation",
+        field: "directMessage",
+        text: DM,
+        ...bound(start()),
+      })
+    );
+    expect(quiet).toContain("  - Public post: not recorded as posted\n");
+  });
+
+  it("keeps founder-typed wording from breaking the exported document", () => {
+    const hostile = [
+      "# Not a heading",
+      "```",
+      "## Still not a heading",
+      "````",
+      "",
+      "- not a list of mine",
+      "~~~",
+    ].join("\n");
+    const space = ok(start({ change: "The dashboard shows failed jobs.\n# Injected" }), {
+      type: "edit-invitation",
+      field: "directMessage",
+      text: hostile,
+      ...bound(start()),
+    });
+    const md = toMarkdown({
+      profile: DEMO_PROJECT.profile,
+      workspace: { experiments: [], taskLog: [], rounds: space.rounds },
+    } as unknown as Parameters<typeof toMarkdown>[0]);
+    const lines = md.split("\n");
+    const from = lines.indexOf("## Invitations");
+    const section = lines.slice(from + 1);
+    // No line of the section starts a heading, and the fence outlasts the text.
+    expect(section.filter((line) => /^#/.test(line))).toEqual([]);
+    expect(md).toContain("- **The dashboard shows failed jobs. # Injected** (Draft;");
+    const open = section.indexOf("    `````text");
+    const close = section.indexOf("    `````", open + 1);
+    expect(open).toBeGreaterThan(-1);
+    expect(section.slice(open + 1, close)).toEqual(
+      hostile.split("\n").map((line) => `    ${line}`)
+    );
+    // Everything the founder typed sits inside the fence, indented.
+    expect(section.slice(open, close + 1).every((line) => line.startsWith("    "))).toBe(
+      true
+    );
+  });
+
   it("applies commands through the reducer only for the open project", () => {
     const loaded = {
       ...initialFlowState,

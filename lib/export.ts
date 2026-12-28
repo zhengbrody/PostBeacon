@@ -29,6 +29,26 @@ export interface ExportSnapshot {
   memory?: ProductMemory;
 }
 
+/** Founder-typed text on one line, so a line break cannot start a new block. */
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * Founder-typed wording exactly as written, as a fenced block under a list
+ * item. The fence is longer than any run of backticks in the text and every
+ * line is indented, so nothing inside can close it or start a heading.
+ */
+function verbatimBlock(text: string, indent: string): string[] {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return [
+    "",
+    `${indent}${fence}text`,
+    ...text.split(/\r\n?|\n/).map((line) => `${indent}${line}`),
+    `${indent}${fence}`,
+    "",
+  ];
+}
+
 export function toJson(snap: ExportSnapshot): string {
   return JSON.stringify(snap, null, 2);
 }
@@ -113,23 +133,42 @@ export function toMarkdown(snap: ExportSnapshot): string {
   if (workspace?.rounds?.length) {
     out.push("## Invitations", "");
     for (const round of workspace.rounds) {
+      // A draft's wording is not something the founder agreed to send.
+      const wording =
+        round.status === "draft" ? "draft wording, not confirmed" : "wording you confirmed";
+      const piece = (label: string, text: string | undefined, record?: string) => {
+        out.push(
+          `  - ${label}: ${[record, text ? `${wording}:` : ""].filter(Boolean).join("; ")}`
+        );
+        if (text) out.push(...verbatimBlock(text, "    "));
+      };
       const posted = round.handoff?.postedAt;
-      out.push(
-        `- **${round.change}** (${ROUND_STATUS_LABEL[round.status]}; ${ROUND_AVAILABILITY_LABEL[round.availability]})`,
-        `  - For: ${round.audience}. To try: ${round.tryAction}. Question: ${round.question}`,
-        `  - Public post: ${posted ? `you recorded it as posted ${posted}${round.handoff?.postUrl ? ` (${round.handoff.postUrl})` : ""}` : "not recorded as posted"}`
-      );
       const sent = round.handoff?.sentAt;
       out.push(
-        `  - One-to-one message: ${sent ? `you recorded it as sent ${sent}` : "not recorded as sent"}`
+        `- **${oneLine(round.change)}** (${ROUND_STATUS_LABEL[round.status]}; ${ROUND_AVAILABILITY_LABEL[round.availability]})`,
+        `  - For: ${oneLine(round.audience)}. To try: ${oneLine(round.tryAction)}. Question: ${oneLine(round.question)}`
       );
+      piece(
+        "Public post",
+        // Once posted, the record is the post exactly as it went out.
+        round.handoff?.postedText ?? round.invitation?.publicPost,
+        posted
+          ? `you recorded it as posted ${posted}${round.handoff?.postUrl ? ` (${round.handoff.postUrl})` : ""}`
+          : "not recorded as posted"
+      );
+      piece(
+        "One-to-one message",
+        round.invitation?.directMessage,
+        sent ? `you recorded it as sent ${sent}` : "not recorded as sent"
+      );
+      if (round.invitation?.followUp) piece("Follow-up", round.invitation.followUp);
       // What the founder entered, as entered: no reading of it is added.
       for (const entry of round.checkIns ?? [])
         out.push(
           `  - ${entry.checkpoint === "early" ? "Early note" : `${entry.checkpoint} check-in`} (you recorded it ${entry.recordedAt}): ${roundCheckInSummary(entry)}`
         );
       if (round.origin)
-        out.push(`  - Announces your verified task: ${round.origin.taskTitle}`);
+        out.push(`  - Announces your verified task: ${oneLine(round.origin.taskTitle)}`);
     }
     out.push("");
   }
