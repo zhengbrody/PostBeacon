@@ -6,6 +6,7 @@ import {
   applyOutreachCommand,
   exampleOutreachMessage,
   invitableRound,
+  outreachHold,
   outreachModelInput,
   outreachSuggestions,
   outreachSummary,
@@ -64,15 +65,22 @@ export function useOutreach(
 
   /**
    * The founder's explicit yes that they sent the confirmed update's one-to-one
-   * message themselves. It is the round's own `mark-sent` command, so the round
-   * machine decides and its refusal sentence comes back unchanged.
+   * message to this person themselves. The person must be on the list, invited
+   * with that update and not on hold. The record itself is the round's own
+   * `mark-sent` command, so the round machine decides and its refusal sentence
+   * comes back unchanged.
    */
   const recordRoundSent = useCallback(
-    (confirmed: boolean): string | null => {
+    (contactId: string, confirmed: boolean): string | null => {
       const current = live.current.state;
       const round = invitableRound(current.workspace.rounds);
       if (!round)
         return "Confirm an invitation first. Only a confirmed one can be recorded.";
+      const contact = current.workspace.outreach?.find((c) => c.id === contactId);
+      if (!contact || contact.invitedRound?.roundId !== round.id)
+        return "Record this person as invited with this update first.";
+      if (outreachHold(contact))
+        return "This person is paused or marked don't contact again, so nothing is recorded from here.";
       const command = {
         type: "mark-sent" as const,
         confirmed,

@@ -16,7 +16,7 @@ import type { OutreachController } from "@/hooks/useOutreach";
 import type { OutreachContact, Round } from "@/lib/types";
 
 const INPUT =
-  "w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500";
+  "w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500 max-sm:min-h-11";
 const LABEL = "mb-1 block text-xs font-medium text-neutral-400";
 
 const TONE: Record<OutreachContact["status"], string> = {
@@ -63,13 +63,16 @@ function InvitedLine({
   controller: OutreachController;
   locked: boolean;
 }) {
-  const [sentMyself, setSentMyself] = useState(false);
+  // The yes covers one wording: the update as it reads at this revision.
+  const [ticked, setTicked] = useState("");
   const [refusal, setRefusal] = useState("");
   const bound = { contactId: contact.id, revision: contact.revision, at: now() };
   const { round } = controller;
   const invited = contact.invitedRound;
   const canInvite = !locked && round && invited?.roundId !== round.id;
   const recorded = round ? roundRecord(round) : "";
+  const wording = round ? `${round.id}:${round.revision}` : "";
+  const sentMyself = Boolean(wording) && ticked === wording;
   // Offered only for the update this person was invited with, and only while
   // that update has no posted or sent record of its own.
   const canRecordRound = !locked && round && invited?.roundId === round.id && !recorded;
@@ -102,7 +105,7 @@ function InvitedLine({
                 type="checkbox"
                 checked={sentMyself}
                 onChange={(e) => {
-                  setSentMyself(e.target.checked);
+                  setTicked(e.target.checked ? wording : "");
                   setRefusal("");
                 }}
               />
@@ -113,7 +116,9 @@ function InvitedLine({
               variant="outline"
               className={TAP}
               disabled={!sentMyself}
-              onClick={() => setRefusal(controller.recordRoundSent(sentMyself) ?? "")}
+              onClick={() =>
+                setRefusal(controller.recordRoundSent(contact.id, sentMyself) ?? "")
+              }
             >
               Record the update as sent
             </Button>

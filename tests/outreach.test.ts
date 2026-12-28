@@ -1324,12 +1324,12 @@ describe("outreach: the same person is not added twice", () => {
   const URL_A = "https://forum.example/u/Ada";
   const SAME = [
     "https://forum.example/u/Ada/",
-    "https://forum.example/u/Ada?x=1",
+    "https://forum.example/u/Ada?utm_source=x",
     "https://forum.example/u/Ada#a",
     "http://forum.example/u/Ada",
     "https://www.forum.example/u/Ada",
     "https://FORUM.Example/u/Ada",
-    "HTTP://WWW.FORUM.EXAMPLE/u/Ada/?utm=1#top",
+    "HTTP://WWW.FORUM.EXAMPLE/u/Ada/?utm_campaign=1#top",
   ];
   const marked = (extra: Partial<OutreachCommand & { type: "add" }> = {}): Space =>
     step(ok({}, add("a", { label: "Ada from the forum", url: URL_A, ...extra })), {
@@ -1337,22 +1337,68 @@ describe("outreach: the same person is not added twice", () => {
       confirmed: true,
     });
 
-  it("compares links by host and path, keeping the path's letter case", () => {
-    for (const link of SAME)
-      expect(outreachLinkKey(link, "page")).toBe("forum.example/u/Ada");
-    expect(outreachLinkKey("https://forum.example/u/ada", "page")).toBe(
-      "forum.example/u/ada"
-    );
-    expect(outreachLinkKey("https://forum.example/", "page")).toBe("forum.example");
-    expect(outreachLinkKey("https://forum.example:8443/u", "page")).toBe(
-      "forum.example:8443/u"
-    );
-    // Two threads on one page address stay two links for an ordinary contact.
+  it("compares links by host, path and the parameters that name the page", () => {
+    for (const link of SAME) expect(outreachLinkKey(link)).toBe("forum.example/u/Ada");
+    expect(outreachLinkKey("https://forum.example/u/ada")).toBe("forum.example/u/ada");
+    expect(outreachLinkKey("https://forum.example/")).toBe("forum.example");
+    expect(outreachLinkKey("https://forum.example:8443/u")).toBe("forum.example:8443/u");
     expect(outreachLinkKey("https://news.example/item?id=1#c")).toBe(
       "news.example/item?id=1"
     );
+    // Tracking parameters go, the rest are sorted.
+    expect(
+      outreachLinkKey("https://x.example/p?b=2&utm_source=share&a=1&fbclid=z&si=q&ref=tw")
+    ).toBe("x.example/p?a=1&b=2");
     expect(outreachLinkKey("not a link")).toBeUndefined();
     expect(outreachLinkKey(undefined)).toBeUndefined();
+  });
+
+  it("keeps two people apart when only a query parameter names them, marked or not", () => {
+    const pairs = [
+      [
+        "https://news.ycombinator.com/item?id=41000001",
+        "https://news.ycombinator.com/item?id=42999999",
+      ],
+      [
+        "https://news.ycombinator.com/user?id=ann",
+        "https://news.ycombinator.com/user?id=bob",
+      ],
+      ["https://youtube.com/watch?v=AAA", "https://youtube.com/watch?v=BBB"],
+      [
+        "https://social.example/profile.php?id=1",
+        "https://social.example/profile.php?id=2",
+      ],
+      [
+        "https://board.example/viewtopic.php?t=10",
+        "https://board.example/viewtopic.php?t=11",
+      ],
+      ["https://blog.example/?p=7", "https://blog.example/?p=8"],
+      ["https://app.example/thread?commentId=5", "https://app.example/thread?commentId=6"],
+    ];
+    for (const [first, second] of pairs) {
+      const plain = ok({}, add("a", { url: first }));
+      expect(ok(plain, add("b", { url: second })).outreach).toHaveLength(2);
+      const space = step(plain, { type: "stop-contact", confirmed: true });
+      expect(ok(space, add("b", { url: second })).outreach).toHaveLength(2);
+      // The same person again, with a share parameter and the fragment, is refused.
+      expect(refusal(space, add("c", { url: `${first}&utm_source=share#x` }))).toContain(
+        "this is the same link"
+      );
+      expect(refusal(plain, add("c", { url: `${first}&utm_source=share#x` }))).toBe(
+        "That link is already on the list."
+      );
+    }
+  });
+
+  it("recognises a marked profile link shared with tracking parameters", () => {
+    const space = marked({ url: "https://linkedin.com/in/ann" });
+    for (const url of [
+      "https://www.linkedin.com/in/ann?utm_source=share",
+      "https://linkedin.com/in/ann/?utm_medium=member_desktop&ref=x&si=abc",
+    ])
+      expect(refusal(space, add("again", { url }))).toContain(
+        `You marked "Ada from the forum" as don't contact again, and this is the same link`
+      );
   });
 
   it("refuses every obvious spelling of a don't-contact-again link, naming the mark and the undo", () => {
@@ -1399,21 +1445,36 @@ describe("outreach: the same person is not added twice", () => {
     ).toHaveLength(2);
   });
 
-  it("refuses the same link for an ordinary contact, but not another thread on the same page", () => {
+  it("refuses the same link for an ordinary contact under the same rule", () => {
     const space = ok({}, add("a", { url: "https://news.example/item?id=1" }));
     for (const url of [
       "http://www.news.example/item/?id=1#comment",
       "https://NEWS.example/item?id=1",
     ])
       expect(refusal(space, add("b", { url }))).toBe("That link is already on the list.");
-    expect(
-      ok(space, add("b", { url: "https://news.example/item?id=2" })).outreach
-    ).toHaveLength(2);
-    // Marked, the page alone decides: the check errs towards refusing.
-    const stoppedSpace = step(space, { type: "stop-contact", confirmed: true });
-    expect(
-      refusal(stoppedSpace, add("b", { url: "https://news.example/item?id=2" }))
-    ).toContain("this is the same link");
+  });
+
+  it("keeps a line break in a label or need inside its Markdown bullet", () => {
+    for (const br of ["\n", "\r\n", "\r", "\u2028"]) {
+      const contact = {
+        ...one(ok({}, add("a"))),
+        label: `Ada${br}# H`,
+        need: `Needs help${br}# H2`,
+        invitedRound: { roundId: "r", change: `Changed${br}# H3`, at: later },
+      } as OutreachContact;
+      const md = toMarkdown({
+        profile: DEMO_PROJECT.profile,
+        strategy: null,
+        result: null,
+        workspace: { experiments: [], taskLog: [], outreach: [contact] },
+      } as unknown as Parameters<typeof toMarkdown>[0]);
+      expect(md).toContain("- **Ada # H** (");
+      expect(md).toContain("  - Their need: Needs help # H2");
+      expect(md).toContain("with: Changed # H3");
+      expect(md.split(/\r\n|[\r\n\u2028]/).some((line) => line.startsWith("# H"))).toBe(
+        false
+      );
+    }
   });
 });
 
