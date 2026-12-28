@@ -92,6 +92,27 @@ export function outreachUrl(raw: unknown): string | undefined {
   }
 }
 
+/**
+ * What two links to the same place have in common. `http`/`https`, a leading
+ * `www.`, trailing slashes, the fragment and the host's letter case are
+ * ignored; the path's case is kept. The query is kept unless `page` is asked
+ * for: `item?id=1` and `item?id=2` are two threads, so only the "don't contact
+ * again" check, which errs towards refusing, compares the page alone.
+ */
+export function outreachLinkKey(
+  raw: string | undefined,
+  scope: "link" | "page" = "link"
+): string | undefined {
+  const link = outreachUrl(raw);
+  if (!link) return undefined;
+  const url = new URL(link);
+  const host = url.host.toLowerCase().replace(/^www\./, "");
+  const path = url.pathname.replace(/\/+$/, "");
+  return `${host}${path}${scope === "link" ? url.search : ""}`;
+}
+
+const labelKey = (label: string) => label.trim().toLowerCase();
+
 /* ---------- promises about the person's own problem ---------- */
 
 const OUTCOME = "fix|solve|resolve|prevent|stop|avoid|end|eliminate";
@@ -436,6 +457,8 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
       Boolean(doNotContactAt) && status === "drafted" && notFounderDraft(messageSource);
     if (discarded) status = "new";
     const message = discarded ? "" : storedMessage;
+    const closedAt =
+      status === "replied" || status === "no-reply" ? isoTime(item.closedAt) : undefined;
     const invited = asRecord(item.invitedRound);
     const invitedRound = {
       roundId: clipString(invited.roundId, 80).trim(),
@@ -468,6 +491,7 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
         ? createdAt
         : asString(item.updatedAt),
       ...(sent && status !== "new" && status !== "drafted" ? { sentAt } : {}),
+      ...(closedAt ? { closedAt } : {}),
       ...(invitedRound.roundId && invitedRound.change && invitedRound.at
         ? { invitedRound }
         : {}),
@@ -549,11 +573,31 @@ export function applyOutreachCommand(
         `The list holds ${OUTREACH_LIMITS.contacts} people. Remove one before adding another.`
       );
     if (list.some((c) => c.id === command.id)) return refuse(STALE);
-    const listed = list.find(
-      (c) => (command.sourceId && c.sourceId === command.sourceId) || (url && c.url === url)
+    const page = outreachLinkKey(url, "page");
+    const stopped = list.find(
+      (c) =>
+        c.doNotContactAt &&
+        ((command.sourceId && c.sourceId === command.sourceId) ||
+          (page
+            ? outreachLinkKey(c.url, "page") === page
+            : labelKey(c.label) === labelKey(label)))
     );
-    if (listed?.doNotContactAt)
-      return refuse("That person is on the list, marked as don't contact again.");
+    if (stopped)
+      return refuse(
+        `You marked "${stopped.label}" as don't contact again, and this is the same ${
+          command.sourceId && stopped.sourceId === command.sourceId
+            ? "source"
+            : page
+              ? "link"
+              : "label"
+        }. To add them, tick "Yes, I may contact this person again" on their entry first.`
+      );
+    const link = outreachLinkKey(url);
+    const listed = list.find(
+      (c) =>
+        (command.sourceId && c.sourceId === command.sourceId) ||
+        (link && outreachLinkKey(c.url) === link)
+    );
     if (listed)
       return refuse(
         command.sourceId && listed.sourceId === command.sourceId

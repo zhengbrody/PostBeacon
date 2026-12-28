@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { boundedCopilotRequest } from "@/lib/api";
 import { DEMO_PROJECT } from "@/lib/demo";
 import {
+  outreachLinkKey,
   OUTREACH_LIMITS,
   applyOutreachCommand,
   asOutreachDrafts,
@@ -1139,7 +1140,7 @@ describe("outreach: don't contact again", () => {
   it("stays on the list, counts toward the cap and stops the same person being added again", () => {
     let space: Space = stopped(ok({}, add("a")));
     expect(refusal(space, add("again", { url: one(space).url }))).toContain(
-      "marked as don't contact again"
+      "as don't contact again, and this is the same link"
     );
     for (let i = 1; i < OUTREACH_LIMITS.contacts; i += 1) space = ok(space, add(`c${i}`));
     expect(space.outreach).toHaveLength(OUTREACH_LIMITS.contacts);
@@ -1223,7 +1224,8 @@ describe("outreach: the new contact state in storage, export and model requests"
     } as unknown as Parameters<typeof toMarkdown>[0];
     const md = toMarkdown(snap);
     expect(md).toContain("## People to contact");
-    expect(md).toContain(`You recorded inviting them ${later} with: ${CHANGE}`);
+    expect(md).toContain(`You recorded inviting them on 2026-12-27 with: ${CHANGE}`);
+    expect(md).not.toContain(later);
     expect(md).toContain("(Needs a message; Paused)");
     expect(md).toContain("(Needs a message; Don't contact again)");
     const json = JSON.parse(toJson(snap));
@@ -1313,5 +1315,133 @@ describe("outreach: the new contact state in storage, export and model requests"
     expect(kept.messageSource).toBeUndefined();
     expect(kept.factIds).toBeUndefined();
     expect(flowReducer(load([a]), again).workspace.outreach).toBeUndefined();
+  });
+});
+
+/* ---------- M28.1 follow-ups: the same link, the close time ---------- */
+
+describe("outreach: the same person is not added twice", () => {
+  const URL_A = "https://forum.example/u/Ada";
+  const SAME = [
+    "https://forum.example/u/Ada/",
+    "https://forum.example/u/Ada?x=1",
+    "https://forum.example/u/Ada#a",
+    "http://forum.example/u/Ada",
+    "https://www.forum.example/u/Ada",
+    "https://FORUM.Example/u/Ada",
+    "HTTP://WWW.FORUM.EXAMPLE/u/Ada/?utm=1#top",
+  ];
+  const marked = (extra: Partial<OutreachCommand & { type: "add" }> = {}): Space =>
+    step(ok({}, add("a", { label: "Ada from the forum", url: URL_A, ...extra })), {
+      type: "stop-contact",
+      confirmed: true,
+    });
+
+  it("compares links by host and path, keeping the path's letter case", () => {
+    for (const link of SAME)
+      expect(outreachLinkKey(link, "page")).toBe("forum.example/u/Ada");
+    expect(outreachLinkKey("https://forum.example/u/ada", "page")).toBe(
+      "forum.example/u/ada"
+    );
+    expect(outreachLinkKey("https://forum.example/", "page")).toBe("forum.example");
+    expect(outreachLinkKey("https://forum.example:8443/u", "page")).toBe(
+      "forum.example:8443/u"
+    );
+    // Two threads on one page address stay two links for an ordinary contact.
+    expect(outreachLinkKey("https://news.example/item?id=1#c")).toBe(
+      "news.example/item?id=1"
+    );
+    expect(outreachLinkKey("not a link")).toBeUndefined();
+    expect(outreachLinkKey(undefined)).toBeUndefined();
+  });
+
+  it("refuses every obvious spelling of a don't-contact-again link, naming the mark and the undo", () => {
+    const space = marked();
+    for (const [index, url] of SAME.entries()) {
+      const said = refusal(space, add(`again-${index}`, { label: "Someone new", url }));
+      expect(said).toContain(`You marked "Ada from the forum" as don't contact again`);
+      expect(said).toContain("this is the same link");
+      expect(said).toContain('tick "Yes, I may contact this person again"');
+    }
+    // A different path, or the same path in another letter case, is another link.
+    for (const url of ["https://forum.example/u/Bea", "https://forum.example/u/ada"])
+      expect(ok(space, add("other", { url })).outreach).toHaveLength(2);
+  });
+
+  it("refuses a re-add with no link and the same label, and only then", () => {
+    for (const space of [marked(), marked({ url: undefined })]) {
+      for (const label of ["Ada from the forum", "  ada FROM the forum  "]) {
+        const said = refusal(space, add("again", { label, url: undefined }));
+        expect(said).toContain("as don't contact again, and this is the same label");
+        expect(said).toContain('tick "Yes, I may contact this person again"');
+      }
+      expect(
+        ok(space, add("b", { label: "Ada from the forums", url: undefined })).outreach
+      ).toHaveLength(2);
+    }
+    // The label is compared only when the new entry has no link of its own.
+    expect(
+      ok(
+        marked(),
+        add("b", { label: "Ada from the forum", url: "https://other.example/a" })
+      ).outreach
+    ).toHaveLength(2);
+    // Two ordinary people may share a label.
+    const plain = ok({}, add("a", { url: undefined }));
+    expect(ok(plain, add("b", { url: undefined })).outreach).toHaveLength(2);
+  });
+
+  it("lets the person be added again once the mark is undone", () => {
+    const space = marked({ url: undefined });
+    const allowed = step(space, { type: "allow-contact", confirmed: true });
+    expect(
+      ok(allowed, add("b", { label: "Ada from the forum", url: undefined })).outreach
+    ).toHaveLength(2);
+  });
+
+  it("refuses the same link for an ordinary contact, but not another thread on the same page", () => {
+    const space = ok({}, add("a", { url: "https://news.example/item?id=1" }));
+    for (const url of [
+      "http://www.news.example/item/?id=1#comment",
+      "https://NEWS.example/item?id=1",
+    ])
+      expect(refusal(space, add("b", { url }))).toBe("That link is already on the list.");
+    expect(
+      ok(space, add("b", { url: "https://news.example/item?id=2" })).outreach
+    ).toHaveLength(2);
+    // Marked, the page alone decides: the check errs towards refusing.
+    const stoppedSpace = step(space, { type: "stop-contact", confirmed: true });
+    expect(
+      refusal(stoppedSpace, add("b", { url: "https://news.example/item?id=2" }))
+    ).toContain("this is the same link");
+  });
+});
+
+describe("outreach: when a contact was closed", () => {
+  const sent = () => step(drafted(), { type: "mark-sent", confirmed: true });
+
+  it("keeps the close time of a replied and a no-reply contact across a reload", () => {
+    for (const command of [
+      { type: "record-reply", reply: "They asked about pricing", at: later },
+      { type: "mark-no-reply", at: later },
+    ]) {
+      const closed = step(sent(), command);
+      expect(one(closed).closedAt).toBe(later);
+      const stored = JSON.parse(JSON.stringify(closed.outreach));
+      expect(normalizeOutreach(stored)).toEqual(stored);
+      expect(normalizeOutreach(stored)[0].closedAt).toBe(later);
+    }
+  });
+
+  it("drops a close time that is not a date, or that sits on an open contact", () => {
+    const closed = JSON.parse(
+      JSON.stringify(step(sent(), { type: "mark-no-reply", at: later }).outreach)
+    );
+    for (const closedAt of ["soon", 7, null, ""])
+      expect(normalizeOutreach([{ ...closed[0], closedAt }])[0].closedAt).toBeUndefined();
+    const open = JSON.parse(JSON.stringify(sent().outreach));
+    expect(
+      normalizeOutreach([{ ...open[0], closedAt: later }])[0].closedAt
+    ).toBeUndefined();
   });
 });

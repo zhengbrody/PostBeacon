@@ -13,7 +13,7 @@ import {
   outreachMessageIssues,
 } from "@/lib/outreach";
 import type { OutreachController } from "@/hooks/useOutreach";
-import type { OutreachContact } from "@/lib/types";
+import type { OutreachContact, Round } from "@/lib/types";
 
 const INPUT =
   "w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500";
@@ -26,6 +26,28 @@ const TONE: Record<OutreachContact["status"], string> = {
   replied: "border-emerald-700/60 text-emerald-300",
   "no-reply": "border-line text-neutral-500",
 };
+
+/**
+ * Below the `sm` breakpoint every control on this card is at least 44 px tall;
+ * from `sm` up the classes fall away and the desktop look is unchanged.
+ */
+const TAP = "max-sm:min-h-11";
+const TAP_LINK = `${TAP} max-sm:inline-flex max-sm:items-center max-sm:px-1 underline`;
+const TICK = `flex items-center gap-2 text-xs ${TAP} max-sm:[&>input]:size-5 max-sm:[&>input]:shrink-0`;
+/** A summary keeps its marker, so it grows by padding: 16 px line + 2 × 14 px. */
+const SUMMARY = "cursor-pointer text-xs max-sm:py-3.5";
+
+/** What the founder recorded about the update itself, in the words the card uses. */
+function roundRecord(round: Round): string {
+  const { postedAt, sentAt } = round.handoff ?? {};
+  return postedAt && sentAt
+    ? "posted and sent"
+    : postedAt
+      ? "posted"
+      : sentAt
+        ? "sent"
+        : "";
+}
 
 const newId = () =>
   `oc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -41,10 +63,16 @@ function InvitedLine({
   controller: OutreachController;
   locked: boolean;
 }) {
+  const [sentMyself, setSentMyself] = useState(false);
+  const [refusal, setRefusal] = useState("");
   const bound = { contactId: contact.id, revision: contact.revision, at: now() };
   const { round } = controller;
   const invited = contact.invitedRound;
   const canInvite = !locked && round && invited?.roundId !== round.id;
+  const recorded = round ? roundRecord(round) : "";
+  // Offered only for the update this person was invited with, and only while
+  // that update has no posted or sent record of its own.
+  const canRecordRound = !locked && round && invited?.roundId === round.id && !recorded;
   if (!invited && !canInvite) return null;
   return (
     <div className="mt-3 space-y-2 text-xs leading-relaxed text-neutral-400">
@@ -54,11 +82,53 @@ function InvitedLine({
           {invited.change}”. PostBeacon sent nothing.{" "}
           <button
             type="button"
-            className="underline"
+            className={TAP_LINK}
             onClick={() => controller.send({ type: "undo-invited", ...bound })}
           >
             Undo
           </button>
+        </p>
+      )}
+      {canRecordRound && (
+        <div className="rounded-lg border border-line/60 px-3 py-2.5">
+          <p className="break-words">
+            The update itself has no record yet, so its 24-hour and 72-hour check-ins have
+            not started. If you sent its one-to-one message to this person yourself, you can
+            record that here. It is the same record as on the Update to invitation card.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <label className={`${TICK} text-neutral-300`}>
+              <input
+                type="checkbox"
+                checked={sentMyself}
+                onChange={(e) => {
+                  setSentMyself(e.target.checked);
+                  setRefusal("");
+                }}
+              />
+              I sent this update&apos;s message myself: record the update as sent
+            </label>
+            <Button
+              size="sm"
+              variant="outline"
+              className={TAP}
+              disabled={!sentMyself}
+              onClick={() => setRefusal(controller.recordRoundSent(sentMyself) ?? "")}
+            >
+              Record the update as sent
+            </Button>
+          </div>
+          {refusal && (
+            <p className="mt-2 break-words text-amber-300" role="alert">
+              {refusal}
+            </p>
+          )}
+        </div>
+      )}
+      {invited && round && invited.roundId === round.id && recorded && (
+        <p className="break-words text-neutral-500">
+          The update itself is recorded as {recorded}. Its check-ins are on the Update to
+          invitation card.
         </p>
       )}
       {canInvite && (
@@ -69,6 +139,7 @@ function InvitedLine({
           <Button
             size="sm"
             variant="outline"
+            className={TAP}
             onClick={() =>
               controller.send({ type: "mark-invited", roundId: round.id, ...bound })
             }
@@ -76,8 +147,9 @@ function InvitedLine({
             I invited them with this update
           </Button>
           <span className="basis-full text-neutral-500">
-            This notes the person only. It does not record the update itself as posted or
-            sent; do that on the Update to invitation card.
+            {recorded
+              ? `This notes the person only. The update itself is already recorded as ${recorded}.`
+              : "This notes the person only. It does not record the update itself as posted or sent; you are asked about that separately, right after."}
           </span>
         </div>
       )}
@@ -110,6 +182,7 @@ function HeldRow({
         {hold === "paused" && (
           <Button
             size="sm"
+            className={TAP}
             variant="outline"
             onClick={() => controller.send({ type: "resume", ...bound })}
           >
@@ -126,7 +199,7 @@ function HeldRow({
       <InvitedLine contact={contact} controller={controller} locked />
       {hold === "do-not-contact" && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-neutral-400">
+          <label className={`${TICK} text-neutral-400`}>
             <input
               type="checkbox"
               checked={confirmed}
@@ -136,6 +209,7 @@ function HeldRow({
           </label>
           <Button
             size="sm"
+            className={TAP}
             variant="outline"
             disabled={!confirmed}
             onClick={() => controller.send({ type: "allow-contact", confirmed, ...bound })}
@@ -160,18 +234,19 @@ function HoldControls({
   const bound = { contactId: contact.id, revision: contact.revision, at: now() };
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-xs text-neutral-500">
+      <summary className={`${SUMMARY} text-neutral-500`}>
         Not now, or don&apos;t contact again
       </summary>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <Button
           size="sm"
+          className={TAP}
           variant="outline"
           onClick={() => controller.send({ type: "pause", ...bound })}
         >
           Not now
         </Button>
-        <label className="flex items-center gap-2 text-xs text-neutral-300">
+        <label className={`${TICK} text-neutral-300`}>
           <input
             type="checkbox"
             checked={confirmed}
@@ -181,6 +256,7 @@ function HoldControls({
         </label>
         <Button
           size="sm"
+          className={TAP}
           variant="outline"
           disabled={!confirmed}
           onClick={() => controller.send({ type: "stop-contact", confirmed, ...bound })}
@@ -190,7 +266,9 @@ function HoldControls({
       </div>
       <p className="mt-2 text-xs leading-relaxed text-neutral-500">
         “Don&apos;t contact again” keeps them on the list, discards a waiting agent draft
-        and this card stops asking the agent to draft for them. You can undo it.
+        and this card stops asking the agent to draft for them. You can undo it. While the
+        mark stands, adding the same link again, or the same label with no link, is refused.
+        The same person under a different link or name is not recognised.
       </p>
     </details>
   );
@@ -255,7 +333,7 @@ function ContactRow({
           href={contact.url}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="mt-1 inline-block break-all text-xs font-medium text-accent-300 hover:text-accent-200"
+          className={`mt-1 inline-block break-all text-xs font-medium text-accent-300 hover:text-accent-200 max-sm:inline-flex max-sm:items-center ${TAP}`}
         >
           Open where you will reply
         </a>
@@ -300,6 +378,7 @@ function ContactRow({
             {dirty && (
               <Button
                 size="sm"
+                className={TAP}
                 disabled={!text.trim()}
                 onClick={() =>
                   controller.send({ type: "edit-message", message: text, ...bound })
@@ -309,12 +388,13 @@ function ContactRow({
               </Button>
             )}
             {!dirty && contact.message && issues.length === 0 && (
-              <Button size="sm" variant="outline" onClick={copy}>
+              <Button size="sm" variant="outline" className={TAP} onClick={copy}>
                 Copy message
               </Button>
             )}
             <Button
               size="sm"
+              className={TAP}
               variant="outline"
               onClick={() => controller.send({ type: "remove", ...bound })}
             >
@@ -333,7 +413,7 @@ function ContactRow({
           </div>
           {!dirty && contact.message && issues.length === 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-xs text-neutral-300">
+              <label className={`${TICK} text-neutral-300`}>
                 <input
                   type="checkbox"
                   checked={confirmed}
@@ -343,6 +423,7 @@ function ContactRow({
               </label>
               <Button
                 size="sm"
+                className={TAP}
                 disabled={!confirmed}
                 onClick={() => controller.send({ type: "mark-sent", confirmed, ...bound })}
               >
@@ -377,6 +458,7 @@ function ContactRow({
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button
                   size="sm"
+                  className={TAP}
                   disabled={reply.trim().length < 3}
                   onClick={() => controller.send({ type: "record-reply", reply, ...bound })}
                 >
@@ -385,6 +467,7 @@ function ContactRow({
                 {contact.status === "sent" && (
                   <Button
                     size="sm"
+                    className={TAP}
                     variant="outline"
                     onClick={() => controller.send({ type: "mark-no-reply", ...bound })}
                   >
@@ -470,6 +553,7 @@ export function OutreachCard({ controller }: { controller: OutreachController })
                   </span>
                   <Button
                     size="sm"
+                    className={TAP}
                     variant="outline"
                     onClick={() =>
                       controller.send({
@@ -508,6 +592,7 @@ export function OutreachCard({ controller }: { controller: OutreachController })
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button
               size="sm"
+              className={TAP}
               disabled={controller.drafting || !controller.canAskAgent}
               onClick={() => void controller.draft()}
             >
@@ -528,7 +613,7 @@ export function OutreachCard({ controller }: { controller: OutreachController })
         {controller.message && (
           <p className="mt-3 text-xs leading-relaxed text-amber-300" role="alert">
             {controller.message}{" "}
-            <button type="button" className="underline" onClick={controller.dismissMessage}>
+            <button type="button" className={TAP_LINK} onClick={controller.dismissMessage}>
               Dismiss
             </button>
           </p>
@@ -536,7 +621,7 @@ export function OutreachCard({ controller }: { controller: OutreachController })
 
         {!full && (
           <details className="mt-4" open={contacts.length === 0 || undefined}>
-            <summary className="cursor-pointer text-xs font-medium text-accent-300">
+            <summary className={`${SUMMARY} font-medium text-accent-300`}>
               Add a person
             </summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -583,7 +668,7 @@ export function OutreachCard({ controller }: { controller: OutreachController })
               </div>
             </div>
             <div className="mt-3">
-              <Button size="sm" variant="outline" onClick={add}>
+              <Button size="sm" variant="outline" className={TAP} onClick={add}>
                 Add to list
               </Button>
             </div>

@@ -143,7 +143,7 @@ export function toMarkdown(snap: ExportSnapshot): string {
       );
       if (contact.invitedRound)
         out.push(
-          `  - You recorded inviting them ${contact.invitedRound.at} with: ${contact.invitedRound.change}`
+          `  - You recorded inviting them on ${new Date(contact.invitedRound.at).toISOString().slice(0, 10)} with: ${contact.invitedRound.change}`
         );
     }
     out.push("");

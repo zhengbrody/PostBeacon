@@ -11,7 +11,8 @@ import {
   outreachSummary,
   type OutreachCommand,
 } from "@/lib/outreach";
-import type { FlowAction, FlowState } from "./launchFlowReducer";
+import { applyRoundCommand } from "@/lib/round";
+import { roundContext, type FlowAction, type FlowState } from "./launchFlowReducer";
 
 export const OUTREACH_DRAFT_TIMEOUT_MS = 45_000;
 
@@ -56,6 +57,32 @@ export function useOutreach(
       }
       setMessage(null);
       dispatch({ type: "OUTREACH_COMMAND", projectId: current.projectId, command });
+      return null;
+    },
+    [dispatch]
+  );
+
+  /**
+   * The founder's explicit yes that they sent the confirmed update's one-to-one
+   * message themselves. It is the round's own `mark-sent` command, so the round
+   * machine decides and its refusal sentence comes back unchanged.
+   */
+  const recordRoundSent = useCallback(
+    (confirmed: boolean): string | null => {
+      const current = live.current.state;
+      const round = invitableRound(current.workspace.rounds);
+      if (!round)
+        return "Confirm an invitation first. Only a confirmed one can be recorded.";
+      const command = {
+        type: "mark-sent" as const,
+        confirmed,
+        roundId: round.id,
+        revision: round.revision,
+        at: new Date().toISOString(),
+      };
+      const applied = applyRoundCommand(current.workspace, command, roundContext(current));
+      if (!applied.ok) return applied.refusal;
+      dispatch({ type: "ROUND_COMMAND", projectId: current.projectId, command });
       return null;
     },
     [dispatch]
@@ -181,6 +208,7 @@ export function useOutreach(
     message: message?.scope === scope ? message.text : "",
     canAskAgent: state.demo || (Boolean(ownerId) && openaiAvailable),
     send,
+    recordRoundSent,
     draft,
     dismissMessage: () => setMessage(null),
   };
