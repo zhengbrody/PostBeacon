@@ -28,8 +28,17 @@ export function idleOutreach(
 ): OutreachController {
   return {
     contacts: [],
-    summary: { total: 0, toReview: 0, sent: 0, awaiting: 0, replied: 0 },
+    summary: {
+      total: 0,
+      toReview: 0,
+      sent: 0,
+      awaiting: 0,
+      replied: 0,
+      paused: 0,
+      stopped: 0,
+    },
     suggestions: [],
+    round: undefined,
     facts: [],
     profile: null,
     demo: false,
@@ -46,6 +55,7 @@ export function idleOutreach(
 /** A round controller with nothing started, for page-level render tests. */
 export function idleRound(): RoundController {
   return {
+    now: new Date(),
     round: undefined,
     archived: [],
     tasks: [],

@@ -91,18 +91,22 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
+const HOUR = 3_600_000;
+/** Lets the card's clock pass without a click, as it does on a page left open. */
+const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
 describe("round card", () => {
   it("takes a signed-out founder from five answers to a recorded post with no model call", async () => {
     await mount(project(false));
     expect(text()).toContain("PostBeacon posts nothing, sends nothing and looks nobody up");
-    expect(roundStatus(latest.workspace.rounds).text).toBe("Not started");
+    expect(roundStatus(latest.workspace.rounds, new Date()).text).toBe("Not started");
     await answer();
     expect(round()).toMatchObject({ status: "draft", availability: "public" });
     expect(text()).toContain("Sign in to have the agent draft it");
     expect(button("Draft the invitation").disabled).toBe(true);
-    expect(roundStatus(latest.workspace.rounds)).toEqual({
+    expect(roundStatus(latest.workspace.rounds, new Date())).toEqual({
       text: "Wording not written yet",
       attention: true,
     });
@@ -163,6 +167,144 @@ describe("round card", () => {
     expect(text()).toContain("Start invitation");
   });
 
+  it("opens the 24h and 72h check-ins of a one-to-one round and keeps empty as unknown", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    const status = () => roundStatus(latest.workspace.rounds, new Date());
+    await mount(project(false));
+    await answer("I checked it myself");
+    await type("One-to-one message", DM);
+    await click("Save");
+    await tick("I read every word");
+    await click("Confirm invitation");
+    expect(text()).toContain("check-ins open here 24 and 72 hours later");
+    expect(text()).not.toContain("What happened after you handed it over");
+
+    expect(button("Record as sent").disabled).toBe(true);
+    await tick("I sent it myself");
+    await click("Record as sent");
+    expect(round()!.handoff).toEqual({ sentAt: "2026-12-27T10:00:00.000Z" });
+    expect(text()).toContain("You recorded it as sent");
+    expect(text()).not.toContain("Reopen to edit");
+    expect(text()).toContain("24h check-in · opens in 1d");
+    expect(text()).toContain("72h check-in · opens in 3d");
+    expect(status()).toEqual({
+      text: "Sent by you · 24h check-in in 1d",
+      attention: false,
+    });
+
+    // Before 24h an entry is an early note; text that is no number is not zero.
+    await wait(2 * HOUR);
+    expect(text()).toContain("does not count as the 24h check-in, which opens in 22h");
+    expect(vi.getTimerCount()).toBe(1);
+    await type("Replies", "-5");
+    await click("Save early note");
+    expect(text()).toContain("Use a whole number such as 0, 12 or 1,200");
+    expect(text()).toContain("Nothing was saved.");
+    expect(round()!.checkIns).toBeUndefined();
+    await type("Replies", "1e3");
+    await click("Save early note");
+    expect(text()).toContain("Nothing was saved.");
+    expect(round()!.checkIns).toBeUndefined();
+    await type("Replies", "1");
+    await click("Save early note");
+    expect(round()!.checkIns).toEqual([
+      { checkpoint: "early", recordedAt: "2026-12-27T12:00:00.000Z", replies: 1 },
+    ]);
+    expect(text()).toContain("Early note · Replies: 1 · Tried it: not entered");
+
+    // The check-in opens with the clock. Nothing was clicked, and what was
+    // being typed when it opened is still there.
+    await wait(22 * HOUR - 60_000);
+    expect(text()).toContain("24h check-in · opens in 1m");
+    await type("Note (optional)", "Half a thought");
+    await wait(60_000);
+    expect(text()).toContain("24h check-in · due now");
+    expect(text()).toContain("24h check-in: what did you see?");
+    const noteField = () =>
+      document.getElementById(labelled("Note (optional)").htmlFor) as HTMLTextAreaElement;
+    expect(noteField().value).toBe("Half a thought");
+    await type("Note (optional)", "");
+    expect(status()).toEqual({ text: "24h check-in due", attention: true });
+    await click("Save check-in");
+    expect(text()).toContain('Enter what you saw, or choose "Nothing yet"');
+    await click("Nothing yet");
+    expect(round()!.checkIns![1]).toEqual({
+      checkpoint: "24h",
+      recordedAt: "2026-12-28T10:00:00.000Z",
+      replies: 0,
+      tried: 0,
+    });
+    expect(text()).toContain("24h check-in · Replies: 0 · Tried it: 0");
+    expect(text()).not.toContain("what did you see?");
+
+    // Archiving does not close the 72h check-in.
+    await click("Archive and start another");
+    await wait(48 * HOUR);
+    // An archived invitation is named quietly, and nothing is left to wait for.
+    expect(status()).toEqual({
+      text: "No open invitation · 72h check-in open on an earlier one",
+      attention: false,
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(text()).toContain("72h check-in: what did you see?");
+    await type("People who tried it", "2");
+    await type("Note (optional)", "Both asked for an export button");
+    await click("Save check-in");
+    expect(latest.workspace.rounds![0].checkIns![2]).toEqual({
+      checkpoint: "72h",
+      recordedAt: "2026-12-30T10:00:00.000Z",
+      tried: 2,
+      note: "Both asked for an export button",
+    });
+    expect(text()).toContain(
+      "72h check-in · Replies: not entered · Tried it: 2 · Note: Both asked for an export button"
+    );
+    expect(status()).toEqual({ text: "No open invitation", attention: false });
+    expect(text()).not.toMatch(/verdict|worked|next step/i);
+    expect(roundApi).not.toHaveBeenCalled();
+  });
+
+  it("closes a check-in the founder did not look at without recording a zero", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    await mount(project(false));
+    await answer("I checked it myself");
+    await type("One-to-one message", DM);
+    await click("Save");
+    await tick("I read every word");
+    await click("Confirm invitation");
+    await tick("I sent it myself");
+    await click("Record as sent");
+    // An early note is something seen, so it has no such exit.
+    expect(text()).not.toContain("I didn't check");
+    await wait(24 * HOUR);
+    // A shortcut never replaces what was typed.
+    await type("Replies", "4");
+    expect(button("Nothing yet").disabled).toBe(true);
+    expect(button("I didn't check").disabled).toBe(true);
+    expect(text()).toContain("You typed a number, so save it as the check-in");
+    await act(async () => button("Nothing yet").click());
+    await act(async () => button("I didn't check").click());
+    expect(round()!.checkIns).toBeUndefined();
+    await type("Replies", "");
+    await type("Note (optional)", "Someone wrote back");
+    expect(button("Nothing yet").disabled).toBe(false);
+    expect(button("I didn't check").disabled).toBe(true);
+    expect(text()).toContain('You typed a note, so "I didn\'t check" is off');
+    await type("Note (optional)", "");
+    expect(button("I didn't check").disabled).toBe(false);
+    await click("I didn't check");
+    expect(round()!.checkIns).toEqual([
+      { checkpoint: "24h", recordedAt: "2026-12-28T10:00:00.000Z", notChecked: true },
+    ]);
+    expect(text()).toContain("24h check-in · Not checked");
+    expect(text()).not.toContain("Replies: 0");
+    expect(roundStatus(latest.workspace.rounds, new Date()).text).toBe(
+      "24h not checked · 72h check-in in 2d"
+    );
+  });
+
   it("offers no public post for a change that is not public", async () => {
     await mount(project(false));
     await answer("I checked it myself");
@@ -206,7 +348,9 @@ describe("round card", () => {
     );
     expect(round()!.invitation).toMatchObject({ source: "agent", directMessage: DM });
     expect(text()).toContain("drafted by the agent, edit freely");
-    expect(roundStatus(latest.workspace.rounds).text).toBe("Waiting for your review");
+    expect(roundStatus(latest.workspace.rounds, new Date()).text).toBe(
+      "Waiting for your review"
+    );
   });
 
   it("expires the read-every-word yes when the wording is replaced", async () => {

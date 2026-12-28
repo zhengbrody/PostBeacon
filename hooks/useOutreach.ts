@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import {
   applyOutreachCommand,
   exampleOutreachMessage,
+  invitableRound,
   outreachModelInput,
   outreachSuggestions,
   outreachSummary,
@@ -109,7 +110,6 @@ export function useOutreach(
             provider: "openai",
             profile: source.profile,
             facts: source.facts,
-            successContract: source.workspace.successContract,
             ...(source.url.trim() ? { productUrl: source.url.trim() } : {}),
             people: people.map(({ alias, need }) => ({ alias, need })),
             bannedClaims: source.memory.bannedClaims,
@@ -172,6 +172,8 @@ export function useOutreach(
     contacts,
     summary: outreachSummary(contacts),
     suggestions: outreachSuggestions(state.workspace.opportunityResearch, contacts),
+    /** The confirmed invitation a contact can be recorded as invited with. */
+    round: invitableRound(state.workspace.rounds),
     facts: state.facts,
     profile: state.profile,
     demo: state.demo,

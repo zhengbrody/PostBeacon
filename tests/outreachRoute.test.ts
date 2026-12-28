@@ -59,14 +59,7 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     expect(call.maxTokens).toBe(OUTREACH_BUDGET.maxTokens);
     const sent = JSON.parse(call.user);
     expect(Object.keys(sent).sort()).toEqual(
-      [
-        "claimsNeverToUse",
-        "goal",
-        "people",
-        "product",
-        "productUrl",
-        "verifiedFacts",
-      ].sort()
+      ["claimsNeverToUse", "people", "product", "productUrl", "verifiedFacts"].sort()
     );
     expect(sent.people).toEqual([
       { id: "c1", need: "Cannot tell which channel to try first" },
@@ -156,7 +149,7 @@ describe("outreach route: spend, identity and privacy boundary", () => {
     );
   });
 
-  it("never sends the goal's target number or window to the model", async () => {
+  it("asks about the person's own words, and never sends the goal, its signal or its target", async () => {
     await POST(
       request(
         body({
@@ -169,8 +162,11 @@ describe("outreach route: spend, identity and privacy boundary", () => {
         })
       )
     );
-    const sent = JSON.parse(seams.llm.mock.calls[0][0].user);
-    expect(sent.goal).toEqual({ goal: "Get replies from founders", signal: "replies" });
+    const call = seams.llm.mock.calls[0][0];
+    expect(call.user).not.toContain("Get replies from founders");
+    expect(call.user).not.toMatch(/goal|signal|successContract|minimumResult/i);
+    expect(call.system).not.toMatch(/signal|goal/i);
+    expect(call.system).toContain("asks about what they said and not about the product");
   });
 
   it("requires a signed-in owner and spends nothing otherwise", async () => {

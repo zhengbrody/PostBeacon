@@ -1,4 +1,5 @@
 import { PLATFORMS } from "./platforms";
+import { HOUR, SCHEDULED_CHECKPOINTS, checkpointDueMs } from "./checkpoints";
 import { clipString } from "./coerce";
 import { growthMode, type GrowthMode } from "./growth";
 import { completedScheduledVerdict, effectiveExperimentVerdict } from "./experimentHistory";
@@ -121,17 +122,13 @@ export function activationProgress(workspace: WorkspaceState): ActivationProgres
   };
 }
 
-const HOUR = 3_600_000;
-
 /** Check-ins that are due and unrecorded for a live/analyzed experiment. */
 export function dueCheckpoints(exp: Experiment, now: Date): ("24h" | "72h")[] {
   if (exp.status === "stopped") return [];
-  const age = now.getTime() - new Date(exp.publishedAt).getTime();
   const has = (cp: OutcomeCheckpoint) => exp.outcomes.some((o) => o.checkpoint === cp);
-  const due: ("24h" | "72h")[] = [];
-  if (age >= 24 * HOUR && !has("24h")) due.push("24h");
-  if (age >= 72 * HOUR && !has("72h")) due.push("72h");
-  return due;
+  return SCHEDULED_CHECKPOINTS.filter(
+    (cp) => now.getTime() >= checkpointDueMs(exp.publishedAt, cp) && !has(cp)
+  );
 }
 
 /** Days since launch day (day 1 = launch day itself); null without a date. */
@@ -163,7 +160,7 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       dueCheckpoints(exp, now).map((cp) => ({
         exp,
         cp,
-        dueAt: new Date(exp.publishedAt).getTime() + (cp === "24h" ? 24 : 72) * HOUR,
+        dueAt: checkpointDueMs(exp.publishedAt, cp),
       }))
     )
     .filter(({ exp, cp }) => !acted.has(recordTaskId(exp.id, cp)))

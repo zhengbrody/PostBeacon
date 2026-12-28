@@ -512,6 +512,21 @@ export interface RoundInvitation {
 }
 
 /**
+ * What the founder saw after handing a round over. Entered by hand, never
+ * judged. A number that is absent was not observed; 0 means the founder saw none.
+ */
+export interface RoundCheckIn {
+  /** "early" was saved before the 24h check-in opened and never counts as it. */
+  checkpoint: "early" | "24h" | "72h";
+  recordedAt: string;
+  replies?: number;
+  tried?: number; // people who tried it
+  note?: string;
+  /** The founder closed this check-in without looking. Never set with a number. */
+  notChecked?: true;
+}
+
+/**
  * One shipped change, one group of people, one thing to try and one question.
  * PostBeacon posts and sends nothing: every time below is the founder's report.
  * A round names no third party; the people it is sent to stay in `outreach`.
@@ -531,14 +546,20 @@ export interface Round {
   frozenFacts?: { id: string; claim: string }[];
   /** The verified weekly task this round announces, with a copy of its title. */
   origin?: { kind: "weekly-task"; taskId: string; taskTitle: string };
-  /** The founder's own report of the public handoff. Only `postedAt` means posted. */
+  /**
+   * The founder's own report of the handoff. Only `postedAt` means the public
+   * post was posted and only `sentAt` means the one-to-one message was sent.
+   */
   handoff?: {
     copiedAt?: string;
     openedAt?: string;
     postedAt?: string;
     postUrl?: string;
     postedText?: string; // the post exactly as it was when recorded
+    sentAt?: string;
   };
+  /** At most one 24h and one 72h check-in, plus a few early notes. Never rewritten. */
+  checkIns?: RoundCheckIn[];
   createdAt: string;
   updatedAt: string;
   confirmedAt?: string;
@@ -570,6 +591,15 @@ export interface OutreachContact {
   updatedAt: string;
   sentAt?: string;
   closedAt?: string;
+  /**
+   * The founder's report that this person was invited with a confirmed round.
+   * `change` is a copy of the round's sentence, kept after the round is dropped.
+   */
+  invitedRound?: { roundId: string; change: string; at: string };
+  /** "Not now": left out of draft requests until the founder resumes. */
+  pausedAt?: string;
+  /** While set, the card builds no draft request for them and code refuses sent and invited. */
+  doNotContactAt?: string;
   example?: boolean; // fictional demo data; never saved into a real project
 }
 

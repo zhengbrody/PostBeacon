@@ -1,4 +1,5 @@
-import { ROUND_AVAILABILITY_LABEL, ROUND_STATUS_LABEL } from "./round";
+import { OUTREACH_HOLD_LABEL, OUTREACH_STATUS_LABEL, outreachHold } from "./outreach";
+import { ROUND_AVAILABILITY_LABEL, ROUND_STATUS_LABEL, roundCheckInSummary } from "./round";
 import type {
   Experiment,
   Fact,
@@ -118,8 +119,32 @@ export function toMarkdown(snap: ExportSnapshot): string {
         `  - For: ${round.audience}. To try: ${round.tryAction}. Question: ${round.question}`,
         `  - Public post: ${posted ? `you recorded it as posted ${posted}${round.handoff?.postUrl ? ` (${round.handoff.postUrl})` : ""}` : "not recorded as posted"}`
       );
+      const sent = round.handoff?.sentAt;
+      out.push(
+        `  - One-to-one message: ${sent ? `you recorded it as sent ${sent}` : "not recorded as sent"}`
+      );
+      // What the founder entered, as entered: no reading of it is added.
+      for (const entry of round.checkIns ?? [])
+        out.push(
+          `  - ${entry.checkpoint === "early" ? "Early note" : `${entry.checkpoint} check-in`} (you recorded it ${entry.recordedAt}): ${roundCheckInSummary(entry)}`
+        );
       if (round.origin)
         out.push(`  - Announces your verified task: ${round.origin.taskTitle}`);
+    }
+    out.push("");
+  }
+  if (workspace?.outreach?.length) {
+    out.push("## People to contact", "");
+    for (const contact of workspace.outreach) {
+      const hold = outreachHold(contact);
+      out.push(
+        `- **${contact.label}** (${OUTREACH_STATUS_LABEL[contact.status]}${hold ? `; ${OUTREACH_HOLD_LABEL[hold]}` : ""})${contact.url ? ` ${contact.url}` : ""}`,
+        `  - Their need: ${contact.need}`
+      );
+      if (contact.invitedRound)
+        out.push(
+          `  - You recorded inviting them ${contact.invitedRound.at} with: ${contact.invitedRound.change}`
+        );
     }
     out.push("");
   }
