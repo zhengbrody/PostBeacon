@@ -1,3 +1,8 @@
+import {
+  SCHEDULED_CHECKPOINTS,
+  checkpointDueMs,
+  type ScheduledCheckpoint,
+} from "./checkpoints";
 import { asRecord, asRecordList, asString, clipString } from "./coerce";
 import { auditDraftSafety, platformCharLimit, type DraftSafetyCode } from "./contentSafety";
 import { OUTREACH_LIMITS, outreachMessageIssues } from "./outreach";
@@ -7,6 +12,7 @@ import type {
   ProductProfile,
   Round,
   RoundAvailability,
+  RoundCheckIn,
   RoundInvitation,
   RoundStatus,
   WorkspaceState,
@@ -18,8 +24,10 @@ import type {
  * normalization, the checks an invitation must clear, and the state machine.
  * A model may only supply the wording; every transition is made here.
  *
- * PostBeacon posts and sends nothing. "Copied", "opened" and "posted" are the
- * founder's own report, and only "posted" keeps a snapshot of the text.
+ * PostBeacon posts and sends nothing. "Copied", "opened", "posted" and "sent"
+ * are the founder's own report, and only "posted" keeps a snapshot of the text.
+ * What happened afterwards is also only what the founder enters at the 24h and
+ * 72h check-ins: it is shown as entered and never judged here.
  */
 
 /** The public post is written for one platform, so its length rule is exact. */
@@ -35,6 +43,9 @@ export const ROUND_LIMITS = {
   directMessage: OUTREACH_LIMITS.message,
   followUp: OUTREACH_LIMITS.message,
   factIds: 6,
+  earlyNotes: 3,
+  checkInNote: 500,
+  checkInCount: 1_000_000,
 } as const;
 
 export const ROUND_AVAILABILITY_LABEL: Record<RoundAvailability, string> = {
@@ -64,6 +75,160 @@ export function roundIsPublic(availability: RoundAvailability): boolean {
 
 const validTime = (value: unknown): value is string =>
   typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/* -------------------------------- check-ins -------------------------------- */
+
+/**
+ * The moment the founder first recorded handing the round over: posting the
+ * public post or sending the one-to-one message, whichever was recorded first.
+ * Both check-ins count from here, so a later record never moves the clock.
+ */
+export function roundHandedOverAt(round: Pick<Round, "handoff">): string | undefined {
+  return [round.handoff?.postedAt, round.handoff?.sentAt]
+    .filter(validTime)
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+}
+
+/** A count the founder observed. Anything else is "not entered", never zero. */
+const observedCount = (value: unknown): number | undefined =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= ROUND_LIMITS.checkInCount
+    ? value
+    : undefined;
+
+type Observation = Pick<RoundCheckIn, "replies" | "tried" | "note" | "notChecked">;
+
+/**
+ * A count as the founder typed it: plain digits, with commas or spaces between
+ * thousands. A sign, a decimal or any other notation is not a count, and is
+ * refused where it is typed instead of being read as some other number.
+ */
+export function parseCheckInCount(
+  text: string
+): { ok: true; value?: number } | { ok: false } {
+  const typed = text.trim();
+  if (!typed) return { ok: true };
+  if (!/^\d+$|^\d{1,3}(?:[,\s]\d{3})+$/.test(typed)) return { ok: false };
+  const value = observedCount(Number(typed.replace(/[,\s]/g, "")));
+  return value === undefined ? { ok: false } : { ok: true, value };
+}
+
+/** What was entered, or nothing at all when every field is empty. */
+function observation(raw: Record<string, unknown>): Observation | undefined {
+  const replies = observedCount(raw.replies);
+  const tried = observedCount(raw.tried);
+  const note = clipString(raw.note, ROUND_LIMITS.checkInNote);
+  if (replies === undefined && tried === undefined && !note) return undefined;
+  return {
+    ...(replies === undefined ? {} : { replies }),
+    ...(tried === undefined ? {} : { tried }),
+    ...(note ? { note } : {}),
+  };
+}
+
+const earlyCount = (checkIns: RoundCheckIn[]) =>
+  checkIns.filter((entry) => entry.checkpoint === "early").length;
+
+/**
+ * Why an entry may not be added at `at`, or "" when it may. One rule for the
+ * command and for loading, so saved JSON holds only what the machine allows.
+ */
+function checkInRefusal(
+  checkpoint: unknown,
+  at: string,
+  handedOverAt: string,
+  existing: RoundCheckIn[]
+): string {
+  const when = Date.parse(at);
+  if (checkpoint === "early") {
+    if (when >= checkpointDueMs(handedOverAt, "24h"))
+      return "The 24h check-in is open now. Record what you saw there.";
+    if (earlyCount(existing) >= ROUND_LIMITS.earlyNotes)
+      return `You saved ${ROUND_LIMITS.earlyNotes} early notes. The next entry is the 24h check-in.`;
+    return "";
+  }
+  const scheduled = SCHEDULED_CHECKPOINTS.find((value) => value === checkpoint);
+  if (!scheduled) return STALE;
+  if (existing.some((entry) => entry.checkpoint === scheduled))
+    return `The ${scheduled} check-in is already recorded. It is kept as you entered it.`;
+  if (when < checkpointDueMs(handedOverAt, scheduled))
+    return scheduled === "24h"
+      ? "The 24h check-in is not open yet. Until then you can save an early note."
+      : "The 72h check-in is not open yet.";
+  return "";
+}
+
+function normalizeCheckIns(raw: unknown, handedOverAt: string | undefined) {
+  const kept: RoundCheckIn[] = [];
+  if (!handedOverAt) return kept;
+  for (const item of asRecordList(raw)) {
+    // "Not checked" is kept only when nothing was entered: an observation wins.
+    const seen =
+      observation(item) ??
+      (item.notChecked === true && item.checkpoint !== "early"
+        ? { notChecked: true as const }
+        : undefined);
+    if (
+      !seen ||
+      !validTime(item.recordedAt) ||
+      checkInRefusal(item.checkpoint, item.recordedAt, handedOverAt, kept)
+    )
+      continue;
+    kept.push({
+      checkpoint: item.checkpoint as RoundCheckIn["checkpoint"],
+      recordedAt: item.recordedAt,
+      ...seen,
+    });
+  }
+  return kept;
+}
+
+export interface RoundCheckInState {
+  checkpoint: ScheduledCheckpoint;
+  state: "not-due" | "due" | "recorded";
+  dueAt: string;
+  /** Milliseconds until it opens; 0 once it has. */
+  msLeft: number;
+  entry?: RoundCheckIn;
+}
+
+/**
+ * Where the 24h and 72h check-ins stand at `now`. Empty until the founder
+ * recorded handing the round over: there is no clock before that.
+ */
+export function roundCheckInStates(
+  round: Pick<Round, "handoff" | "checkIns">,
+  now: Date
+): RoundCheckInState[] {
+  const handedOverAt = roundHandedOverAt(round);
+  if (!handedOverAt) return [];
+  return SCHEDULED_CHECKPOINTS.map((checkpoint) => {
+    const dueMs = checkpointDueMs(handedOverAt, checkpoint);
+    const entry = round.checkIns?.find((item) => item.checkpoint === checkpoint);
+    const msLeft = Math.max(0, dueMs - now.getTime());
+    return {
+      checkpoint,
+      state: entry ? "recorded" : msLeft > 0 ? "not-due" : "due",
+      dueAt: new Date(dueMs).toISOString(),
+      msLeft,
+      ...(entry ? { entry } : {}),
+    };
+  });
+}
+
+/** One entry exactly as the founder left it; an empty number reads "not entered". */
+export function roundCheckInSummary(entry: RoundCheckIn): string {
+  // Closed without looking: nothing was observed, which is not the same as zero.
+  if (entry.notChecked) return "Not checked";
+  const shown = (value: number | undefined) => value ?? "not entered";
+  return [
+    `Replies: ${shown(entry.replies)}`,
+    `Tried it: ${shown(entry.tried)}`,
+    ...(entry.note ? [`Note: ${entry.note.replace(/\s+/g, " ")}`] : []),
+  ].join(" · ");
+}
 
 /* ------------------------------ normalization ------------------------------ */
 
@@ -143,8 +308,10 @@ export function normalizeRounds(raw: unknown): Round[] {
                   ...(postUrl ? { postUrl } : {}),
                 }
               : {}),
+            ...(validTime(handoffRaw.sentAt) ? { sentAt: handoffRaw.sentAt } : {}),
           }
         : {};
+    const checkIns = normalizeCheckIns(item.checkIns, roundHandedOverAt({ handoff }));
     const origin = asRecord(item.origin);
     const taskId = clipString(origin.taskId, 80).trim();
     const taskTitle = clipString(origin.taskTitle, 240).trim();
@@ -178,6 +345,7 @@ export function normalizeRounds(raw: unknown): Round[] {
         ? { origin: { kind: "weekly-task" as const, taskId, taskTitle } }
         : {}),
       ...(Object.keys(handoff).length ? { handoff } : {}),
+      ...(checkIns.length ? { checkIns } : {}),
       createdAt: item.createdAt as string,
       updatedAt: validTime(item.updatedAt) ? item.updatedAt : (item.createdAt as string),
       ...(status !== "draft" && wasConfirmed
@@ -298,6 +466,18 @@ export type RoundCommand =
   | ({ type: "mark-copied" } & Bound)
   | ({ type: "mark-opened" } & Bound)
   | ({ type: "mark-posted"; confirmed: boolean; url?: string } & Bound)
+  /** The founder's yes that they sent the one-to-one message themselves. */
+  | ({ type: "mark-sent"; confirmed: boolean } & Bound)
+  /** What the founder saw. An absent number is "not entered"; 0 is an observed zero. */
+  | ({
+      type: "record-check-in";
+      checkpoint: RoundCheckIn["checkpoint"];
+      replies?: number;
+      tried?: number;
+      note?: string;
+      /** "I didn't check": closes a 24h or 72h check-in with no observation. */
+      notChecked?: boolean;
+    } & Bound)
   | ({ type: "archive" } & Bound);
 
 export interface RoundContext {
@@ -380,7 +560,10 @@ export function applyRoundCommand(
 
   const current = list.find((round) => round.id === command.roundId);
   if (!current || current.revision !== command.revision) return refuse(STALE);
-  if (current.status === "archived") return refuse("This invitation is archived.");
+  // What happened after an invitation went out can still be recorded once it is
+  // archived; nothing else about an archived invitation changes.
+  if (current.status === "archived" && command.type !== "record-check-in")
+    return refuse("This invitation is archived.");
   const replace = (patch: Partial<Round>): RoundResult => ({
     ok: true,
     next: {
@@ -396,6 +579,14 @@ export function applyRoundCommand(
   const NOT_DRAFT = "This invitation is confirmed. Reopen it to change it.";
   const NO_PROFILE =
     "Analyze your product first. The wording is checked against its facts.";
+  // Check-ins count from the first handoff recorded. A second record carrying
+  // an earlier time is kept at that first moment, so the clock never moves back
+  // and no entry already made falls outside its window.
+  const firstHandoff = roundHandedOverAt(current);
+  const handoffTime =
+    firstHandoff && Date.parse(command.at) < Date.parse(firstHandoff)
+      ? firstHandoff
+      : command.at;
 
   switch (command.type) {
     case "edit-inputs": {
@@ -485,6 +676,8 @@ export function applyRoundCommand(
       if (draft) return refuse("This invitation is already open for changes.");
       if (posted)
         return refuse("This was recorded as posted. It is kept as it was posted.");
+      if (current.handoff?.sentAt)
+        return refuse("This was recorded as sent. It is kept as it was sent.");
       return replace({
         status: "draft",
         confirmedAt: undefined,
@@ -518,10 +711,65 @@ export function applyRoundCommand(
       return replace({
         handoff: {
           ...current.handoff,
-          postedAt: command.at,
+          postedAt: handoffTime,
           postedText: post,
           ...(postUrl ? { postUrl } : {}),
         },
+      });
+    }
+    case "mark-sent": {
+      if (draft) return refuse("Confirm the invitation before you record it as sent.");
+      if (current.handoff?.sentAt) return refuse("This is already recorded as sent.");
+      if (!command.confirmed)
+        return refuse("Confirm that you sent it yourself. PostBeacon sends nothing.");
+      if (!context.profile) return refuse(NO_PROFILE);
+      const issues = roundIssues(current, context.facts, context.profile).filter(
+        (item) => item.field === "directMessage"
+      );
+      if (issues.length) return refuse(`Fix this first: ${issues[0].issue}`);
+      return replace({ handoff: { ...current.handoff, sentAt: handoffTime } });
+    }
+    case "record-check-in": {
+      const handedOverAt = roundHandedOverAt(current);
+      if (!handedOverAt)
+        return refuse(
+          "Record that you posted or sent it first. Check-ins count from that moment."
+        );
+      const existing = current.checkIns ?? [];
+      const blocked = checkInRefusal(
+        command.checkpoint,
+        command.at,
+        handedOverAt,
+        existing
+      );
+      if (blocked) return refuse(blocked);
+      for (const value of [command.replies, command.tried])
+        if (value !== undefined && observedCount(value) === undefined)
+          return refuse("Use whole numbers, or leave a number empty.");
+      const entered = observation({ ...command });
+      if (command.notChecked) {
+        if (command.checkpoint === "early")
+          return refuse("An early note needs something you saw.");
+        if (entered)
+          return refuse(
+            'You entered what you saw, so save it as the check-in. "I didn\'t check" records no observation.'
+          );
+      }
+      const seen: Observation | undefined = command.notChecked
+        ? { notChecked: true }
+        : entered;
+      if (!seen)
+        return refuse(
+          command.checkpoint === "early"
+            ? "Enter what you saw. An empty number stays unknown."
+            : 'Enter what you saw, or choose "Nothing yet" or "I didn\'t check". An empty number stays unknown.'
+        );
+      // Appended, never replaced: an entry stays as the founder recorded it.
+      return replace({
+        checkIns: [
+          ...existing,
+          { checkpoint: command.checkpoint, recordedAt: command.at, ...seen },
+        ],
       });
     }
     case "archive":

@@ -685,7 +685,7 @@ export function ResultsView({
           {profile && (
             <ToolDisclosure
               title="Update to invitation"
-              status={roundStatus(workspace.rounds)}
+              status={roundStatus(workspace.rounds, round.now)}
             >
               <RoundCard controller={round} />
             </ToolDisclosure>

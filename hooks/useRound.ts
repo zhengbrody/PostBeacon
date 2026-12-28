@@ -7,11 +7,14 @@ import {
   announceableTasks,
   applyRoundCommand,
   exampleRoundInvitation,
+  roundCheckInStates,
   type RoundCommand,
 } from "@/lib/round";
 import { roundContext, type FlowAction, type FlowState } from "./launchFlowReducer";
 
 export const ROUND_DRAFT_TIMEOUT_MS = 45_000;
+/** How often the clock is re-read while a check-in is still to come. */
+const CHECK_IN_TICK_MS = 30_000;
 
 /**
  * Async edge of a round. The round lives in the flow reducer; this hook owns
@@ -148,7 +151,24 @@ export function useRound(
   }, [ownerId, openaiAvailable, send]);
 
   const rounds = state.workspace.rounds ?? [];
+  // A check-in opens with the clock, not with a click, so the time is re-read
+  // only while one is still to open. Once every check-in is open or closed
+  // nothing here changes with time, so the timer stops: at the latest 72 hours
+  // after a handoff. An archived round counts for those hours too, because its
+  // form under "Earlier invitations" opens the same way.
+  const [now, setNow] = useState(() => new Date());
+  const awaitingCheckIn = rounds.some((item) =>
+    roundCheckInStates(item, now).some((checkIn) => checkIn.state === "not-due")
+  );
+  useEffect(() => {
+    if (!awaitingCheckIn) return;
+    setNow(new Date());
+    const timer = setInterval(() => setNow(new Date()), CHECK_IN_TICK_MS);
+    return () => clearInterval(timer);
+  }, [awaitingCheckIn]);
+
   return {
+    now,
     round: activeRound(rounds),
     archived: rounds.filter((item) => item.status === "archived"),
     tasks: announceableTasks(state.workspace),
