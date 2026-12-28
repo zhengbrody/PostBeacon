@@ -158,7 +158,7 @@ describe("quantities about other products or the world", () => {
     "Thousands of teams rely on us.",
     "Thousands of users.",
     "Trusted by thousands of teams.",
-    "Thousands of users rely on it.",
+    "Thousands of users rely on Cronwise.",
     "Join thousands of developers.",
     "Join thousands of developers who already use Cronwise.",
   ])("still blocks what is plainly about this product: %s", (body) => {

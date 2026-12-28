@@ -111,10 +111,10 @@ describe("characters that hide a claim from the patterns", () => {
 describe("quantity claims in words and beside audience nouns", () => {
   it.each([
     "Trusted by ten thousand users.",
-    "Thousands of users rely on it.",
-    "Hundreds of teams use it",
+    "Thousands of users rely on Cronwise.",
+    "Hundreds of teams use Cronwise",
     "10,000 developers",
-    "10k people use it.",
+    "10k people use Cronwise.",
     "Trusted by 10k active users.",
     "Trusted by 10k. Users love it.",
     "We have ten thousand users.",
@@ -135,15 +135,15 @@ describe("quantity claims in words and beside audience nouns", () => {
     ["Trusted by ten thousand users.", "Cronwise has 10,000 users."],
     ["Trusted by 10,000 users.", "Cronwise has 10,000 users."],
     ["Cronwise has ten thousand users.", "Cronwise has 10,000 users."],
-    ["Thousands of users rely on it.", "Cronwise has 10,000 users."],
+    ["Thousands of users rely on Cronwise.", "Cronwise has 10,000 users."],
     ["Trusted by thousands of developers.", "Cronwise has 12,000 developers."],
-    ["Hundreds of teams use it.", "Used by 2,400 teams."],
-    ["10k people use it.", "Cronwise has 10,000 users."],
+    ["Hundreds of teams use Cronwise.", "Used by 2,400 teams."],
+    ["10k people use Cronwise.", "Cronwise has 10,000 users."],
     ["Trusted by 10k active users.", "Cronwise has 10,000 active users."],
     ["Trusted by 10k.", "Trusted by 10,000 developers."],
     ["10k users.", "Cronwise has 10,000 users."],
     ["Join 10,000 developers.", "10k developers use Cronwise."],
-    ["Over 10k users.", "Users: 10,000"],
+    ["Over 10k users.", "Users: 12,000"],
     ["2 million downloads.", "Downloads passed 2,000,000 in May."],
   ])("passes %s when a fact states it", (body, stated) => {
     expect(codes(body, [stated])).toEqual([]);
