@@ -1,5 +1,5 @@
 import { OUTREACH_HOLD_LABEL, OUTREACH_STATUS_LABEL, outreachHold } from "./outreach";
-import { ROUND_AVAILABILITY_LABEL, ROUND_STATUS_LABEL } from "./round";
+import { ROUND_AVAILABILITY_LABEL, ROUND_STATUS_LABEL, roundCheckInSummary } from "./round";
 import type {
   Experiment,
   Fact,
@@ -119,6 +119,15 @@ export function toMarkdown(snap: ExportSnapshot): string {
         `  - For: ${round.audience}. To try: ${round.tryAction}. Question: ${round.question}`,
         `  - Public post: ${posted ? `you recorded it as posted ${posted}${round.handoff?.postUrl ? ` (${round.handoff.postUrl})` : ""}` : "not recorded as posted"}`
       );
+      const sent = round.handoff?.sentAt;
+      out.push(
+        `  - One-to-one message: ${sent ? `you recorded it as sent ${sent}` : "not recorded as sent"}`
+      );
+      // What the founder entered, as entered: no reading of it is added.
+      for (const entry of round.checkIns ?? [])
+        out.push(
+          `  - ${entry.checkpoint === "early" ? "Early note" : `${entry.checkpoint} check-in`} (you recorded it ${entry.recordedAt}): ${roundCheckInSummary(entry)}`
+        );
       if (round.origin)
         out.push(`  - Announces your verified task: ${round.origin.taskTitle}`);
     }

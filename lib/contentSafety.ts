@@ -44,6 +44,7 @@ const WRITER_DISCLAIMER = String.raw`(?!(?:we|i)\s+can(?:not|'t)\s+(?:promise|gu
 // invented traction ("10k users", "$50k in revenue", "40% of teams").
 const UNSUPPORTED_METRIC =
   /(?:\$\s*)?\b\d[\d,.]*\s*(?:[kmb]\b)?\+?\s*%?\s*(?:of\s+|in\s+)?(?:users?|customers?|signups?|downloads?|installs?|revenue|mrr|arr|hours? saved|countries|teams?)\b/i;
+const FIGURE = /\b\d[\d,.]*(?:\s*[kmb]\b)?(?:\s*%)?/gi;
 // A draft is written before anything is posted, so a sentence that reports
 // what a test, experiment or launch produced is invented unless a verified
 // fact says the same thing. Each pattern is past-tense, possessive or a
@@ -241,6 +242,67 @@ const straighten = (value: string): string =>
 /** The words right before a match that belong to its own clause (bounded). */
 const sameClause = (before: string): string =>
   (before.split(CLAUSE_BREAK).pop() ?? "").slice(-200);
+
+/**
+ * The first sentence that makes a claim of this kind and fails the support
+ * rule. Every matching sentence is checked: a verified sentence earlier in the
+ * draft says nothing about a later one. A match that only exists across a
+ * sentence break keeps the excerpt (and the verdict) it always had.
+ */
+function firstUnsupported(
+  text: string,
+  pattern: RegExp,
+  supported: (sentence: string) => boolean
+): string | undefined {
+  const claims = sentences(text).filter((sentence) => pattern.test(sentence));
+  if (claims.length) return claims.find((sentence) => !supported(sentence));
+  const excerpt = text.match(pattern)?.[0];
+  return excerpt === undefined || supported(excerpt) ? undefined : excerpt;
+}
+
+/** The figures a text states, written one way: "10k", "$1,000" -> "1000", "40%". */
+function figures(value: string): string[] {
+  return [...value.matchAll(FIGURE)].map((match) =>
+    match[0].toLowerCase().replace(/[\s,]|\.(?!\d)/g, "")
+  );
+}
+
+/**
+ * One metric in a sentence is judged as before: the sentence (as the excerpt
+ * shows it, clipped) must share its words with a verified fact. With several, each one needs a fact that both
+ * supports the sentence and states that same figure, so a verified number
+ * cannot carry an invented one sitting beside it.
+ */
+function metricsSupported(sentence: string, corpus: string[]): boolean {
+  const claims = [...sentence.matchAll(new RegExp(UNSUPPORTED_METRIC.source, "gi"))];
+  if (claims.length < 2) return isSupported(clipExcerpt(sentence), corpus);
+  return claims.every((claim) => {
+    const [figure] = figures(claim[0]);
+    return corpus.some(
+      (source) => figures(source).includes(figure) && isSupported(sentence, [source])
+    );
+  });
+}
+
+/**
+ * One limitation in a sentence is judged as before, on the whole sentence.
+ * With several, each is judged on its own stretch of the sentence (up to the
+ * next limitation); a stretch too short to compare falls back to the sentence.
+ */
+function limitationsSupported(
+  sentence: string,
+  limitation: RegExp,
+  corpus: string[]
+): boolean {
+  const starts = [...sentence.matchAll(new RegExp(limitation.source, "gi"))].map(
+    (match) => match.index
+  );
+  if (starts.length < 2) return isSupported(clipExcerpt(sentence), corpus);
+  return starts.every((start, at) => {
+    const stretch = sentence.slice(at === 0 ? 0 : start, starts[at + 1]);
+    return isSupported(new Set(words(stretch)).size < 2 ? sentence : stretch, corpus);
+  });
+}
 
 /** A sentence that reports a result as fact, not as a condition, a plan or a trigger. */
 function reportsResult(sentence: string): boolean {
@@ -486,32 +548,32 @@ export function auditDraftSafety(
   }
 
   const limitation = limitationMatcher(profile);
-  if (limitation.test(text)) {
-    const excerpt = sentenceFor(text, limitation);
-    if (!isSupported(excerpt, corpus)) {
-      add(
-        issue(
-          "unsupported-limitation",
-          "Product limitation is not in the verified facts",
-          excerpt,
-          "Confirm the limitation in the Fact Ledger or remove it."
-        )
-      );
-    }
+  const unsupportedLimitation = firstUnsupported(text, limitation, (sentence) =>
+    limitationsSupported(sentence, limitation, corpus)
+  );
+  if (unsupportedLimitation !== undefined) {
+    add(
+      issue(
+        "unsupported-limitation",
+        "Product limitation is not in the verified facts",
+        clipExcerpt(unsupportedLimitation),
+        "Confirm the limitation in the Fact Ledger or remove it."
+      )
+    );
   }
 
-  if (UNSUPPORTED_METRIC.test(text)) {
-    const excerpt = sentenceFor(text, UNSUPPORTED_METRIC);
-    if (!isSupported(excerpt, corpus)) {
-      add(
-        issue(
-          "unsupported-metric",
-          "Performance or traction number is unsupported",
-          excerpt,
-          "Use a verified number from the product profile or remove it."
-        )
-      );
-    }
+  const unsupportedMetric = firstUnsupported(text, UNSUPPORTED_METRIC, (sentence) =>
+    metricsSupported(sentence, corpus)
+  );
+  if (unsupportedMetric !== undefined) {
+    add(
+      issue(
+        "unsupported-metric",
+        "Performance or traction number is unsupported",
+        clipExcerpt(unsupportedMetric),
+        "Use a verified number from the product profile or remove it."
+      )
+    );
   }
 
   const inventedResult = inventedResultSentence(text, corpus);
