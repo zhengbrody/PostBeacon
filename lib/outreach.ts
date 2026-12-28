@@ -8,6 +8,7 @@ import type {
   OutreachContact,
   OutreachStatus,
   ProductProfile,
+  Round,
   WorkspaceState,
 } from "./types";
 
@@ -27,6 +28,7 @@ export const OUTREACH_LIMITS = {
   need: 400,
   message: 700,
   reply: 400,
+  roundChange: 400, // a round's "what changed" sentence, copied onto the contact
 } as const;
 
 export const OUTREACH_STATUS_LABEL: Record<OutreachStatus, string> = {
@@ -36,6 +38,37 @@ export const OUTREACH_STATUS_LABEL: Record<OutreachStatus, string> = {
   replied: "Replied",
   "no-reply": "No reply",
 };
+
+export type OutreachHold = "do-not-contact" | "paused";
+export const OUTREACH_HOLD_LABEL: Record<OutreachHold, string> = {
+  paused: "Paused",
+  "do-not-contact": "Don't contact again",
+};
+
+/** Paused or marked "don't contact again": no draft, no send, no invitation. */
+export function outreachHold(contact: OutreachContact): OutreachHold | undefined {
+  return contact.doNotContactAt
+    ? "do-not-contact"
+    : contact.pausedAt
+      ? "paused"
+      : undefined;
+}
+
+/** A contact the agent may draft for: no message yet and not on hold. */
+/** A waiting draft the founder did not write: the agent's, or the example's. */
+const notFounderDraft = (source: OutreachContact["messageSource"]): boolean =>
+  source === "agent" || source === "example";
+
+export const awaitsDraft = (contact: OutreachContact): boolean =>
+  contact.status === "new" && !outreachHold(contact);
+
+/**
+ * The round a contact can be marked as invited with: the confirmed one. At most
+ * one round is not archived, so there is at most one of these.
+ */
+export function invitableRound(rounds: Round[] | undefined): Round | undefined {
+  return rounds?.findLast((round) => round.status === "confirmed");
+}
 
 const STATUSES = Object.keys(OUTREACH_STATUS_LABEL) as OutreachStatus[];
 const PLACEHOLDER = /\[[^\]\n]{1,40}\]|\{\{?[^}\n]{1,40}\}?\}|<(name|first ?name|handle)>/i;
@@ -359,6 +392,11 @@ export function outreachMessageHints(
   return hints;
 }
 
+const isoTime = (raw: unknown): string | undefined => {
+  const value = asString(raw);
+  return Number.isNaN(Date.parse(value)) ? undefined : value;
+};
+
 export function normalizeOutreach(raw: unknown): OutreachContact[] {
   const seen = new Set<string>();
   const contacts: OutreachContact[] = [];
@@ -370,14 +408,14 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
     if (!id || seen.has(id) || !label || !need || Number.isNaN(Date.parse(createdAt)))
       continue;
     seen.add(id);
-    const message = clipString(item.message, OUTREACH_LIMITS.message).trim();
+    const storedMessage = clipString(item.message, OUTREACH_LIMITS.message).trim();
     const sentAt = asString(item.sentAt);
     const sent = !Number.isNaN(Date.parse(sentAt));
     let status = STATUSES.includes(item.status as OutreachStatus)
       ? (item.status as OutreachStatus)
       : "new";
     // A state the machine could not have produced is downgraded, never trusted.
-    if (status !== "new" && !message) status = "new";
+    if (status !== "new" && !storedMessage) status = "new";
     if (status !== "new" && status !== "drafted" && !sent) status = "drafted";
     const url = outreachUrl(item.url);
     const reply = clipString(item.reply, OUTREACH_LIMITS.reply).trim();
@@ -386,6 +424,19 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
     )
       ? (item.messageSource as OutreachContact["messageSource"])
       : undefined;
+    const doNotContactAt = isoTime(item.doNotContactAt);
+    const pausedAt = doNotContactAt ? undefined : isoTime(item.pausedAt);
+    // "Don't contact again" discards a waiting agent draft; one found here is dropped too.
+    const discarded =
+      Boolean(doNotContactAt) && status === "drafted" && notFounderDraft(messageSource);
+    if (discarded) status = "new";
+    const message = discarded ? "" : storedMessage;
+    const invited = asRecord(item.invitedRound);
+    const invitedRound = {
+      roundId: clipString(invited.roundId, 80).trim(),
+      change: clipString(invited.change, OUTREACH_LIMITS.roundChange).trim(),
+      at: isoTime(invited.at) ?? "",
+    };
     contacts.push({
       id,
       revision:
@@ -412,6 +463,11 @@ export function normalizeOutreach(raw: unknown): OutreachContact[] {
         ? createdAt
         : asString(item.updatedAt),
       ...(sent && status !== "new" && status !== "drafted" ? { sentAt } : {}),
+      ...(invitedRound.roundId && invitedRound.change && invitedRound.at
+        ? { invitedRound }
+        : {}),
+      ...(pausedAt ? { pausedAt } : {}),
+      ...(doNotContactAt ? { doNotContactAt } : {}),
       ...(item.example === true ? { example: true } : {}),
     });
     if (contacts.length >= OUTREACH_LIMITS.contacts) break;
@@ -444,7 +500,14 @@ export type OutreachCommand =
   | ({ type: "edit-message"; message: string } & Bound)
   | ({ type: "mark-sent"; confirmed: boolean } & Bound)
   | ({ type: "record-reply"; reply: string } & Bound)
-  | ({ type: "mark-no-reply" } & Bound);
+  | ({ type: "mark-no-reply" } & Bound)
+  /** The founder's report that they invited this person with a confirmed round. */
+  | ({ type: "mark-invited"; roundId: string } & Bound)
+  | ({ type: "undo-invited" } & Bound)
+  | ({ type: "pause" } & Bound)
+  | ({ type: "resume" } & Bound)
+  | ({ type: "stop-contact"; confirmed: boolean } & Bound)
+  | ({ type: "allow-contact"; confirmed: boolean } & Bound);
 
 export interface OutreachContext {
   facts: Fact[];
@@ -457,9 +520,11 @@ export type OutreachResult =
 const refuse = (refusal: string): OutreachResult => ({ ok: false, refusal });
 const STALE =
   "This contact changed since that action was started. Review it and try again.";
+const STOPPED = "You marked this person as don't contact again. Undo that first.";
+const PAUSED = "This contact is paused. Resume it first.";
 
 export function applyOutreachCommand(
-  workspace: Pick<WorkspaceState, "outreach">,
+  workspace: Pick<WorkspaceState, "outreach" | "rounds">,
   command: OutreachCommand,
   context: OutreachContext
 ): OutreachResult {
@@ -479,10 +544,17 @@ export function applyOutreachCommand(
         `The list holds ${OUTREACH_LIMITS.contacts} people. Remove one before adding another.`
       );
     if (list.some((c) => c.id === command.id)) return refuse(STALE);
-    if (command.sourceId && list.some((c) => c.sourceId === command.sourceId))
-      return refuse("That source is already on the list.");
-    if (url && list.some((c) => c.url === url))
-      return refuse("That link is already on the list.");
+    const listed = list.find(
+      (c) => (command.sourceId && c.sourceId === command.sourceId) || (url && c.url === url)
+    );
+    if (listed?.doNotContactAt)
+      return refuse("That person is on the list, marked as don't contact again.");
+    if (listed)
+      return refuse(
+        command.sourceId && listed.sourceId === command.sourceId
+          ? "That source is already on the list."
+          : "That link is already on the list."
+      );
     const contact: OutreachContact = {
       id: command.id,
       revision: 0,
@@ -512,12 +584,17 @@ export function applyOutreachCommand(
     },
   });
   const editable = current.status === "new" || current.status === "drafted";
+  const hold = outreachHold(current);
 
   switch (command.type) {
     case "remove":
+      // Kept on the list so that the same person is not added again by mistake.
+      if (hold === "do-not-contact") return refuse(STOPPED);
       return { ok: true, next: { outreach: list.filter((c) => c.id !== current.id) } };
     case "draft-received":
     case "edit-message": {
+      if (hold === "do-not-contact") return refuse(STOPPED);
+      if (hold && command.type === "draft-received") return refuse(PAUSED);
       if (!editable)
         return refuse("This message was already recorded as sent. It is kept as sent.");
       const message = command.message.trim();
@@ -538,6 +615,7 @@ export function applyOutreachCommand(
       });
     }
     case "mark-sent": {
+      if (hold) return refuse(hold === "paused" ? PAUSED : STOPPED);
       if (current.status !== "drafted" || !current.message)
         return refuse("There is no reviewed message to record as sent.");
       if (!command.confirmed)
@@ -557,6 +635,58 @@ export function applyOutreachCommand(
       if (current.status !== "sent")
         return refuse("Only a sent message can be closed as no reply.");
       return replace({ status: "no-reply", closedAt: command.at });
+    case "mark-invited": {
+      if (hold) return refuse(hold === "paused" ? PAUSED : STOPPED);
+      const round = invitableRound(workspace.rounds);
+      if (!round || round.id !== command.roundId)
+        return refuse("Confirm an invitation first. Only a confirmed one can be recorded.");
+      if (current.invitedRound?.roundId === round.id)
+        return refuse("You already recorded this person as invited with this update.");
+      return replace({
+        invitedRound: {
+          roundId: round.id,
+          change: round.change.slice(0, OUTREACH_LIMITS.roundChange),
+          at: command.at,
+        },
+      });
+    }
+    case "undo-invited":
+      if (!current.invitedRound)
+        return refuse("No invitation is recorded for this person.");
+      return replace({ invitedRound: undefined });
+    case "pause":
+      if (hold) return refuse(hold === "paused" ? "Already paused." : STOPPED);
+      return replace({ pausedAt: command.at });
+    case "resume":
+      if (hold !== "paused") return refuse("This contact is not paused.");
+      return replace({ pausedAt: undefined });
+    case "stop-contact": {
+      if (hold === "do-not-contact")
+        return refuse("Already marked as don't contact again.");
+      if (!command.confirmed)
+        return refuse("Confirm that you do not want to contact this person again.");
+      // A waiting agent draft is discarded; words the founder wrote are kept.
+      const discard =
+        current.status === "drafted" && notFounderDraft(current.messageSource);
+      return replace({
+        doNotContactAt: command.at,
+        pausedAt: undefined,
+        ...(discard
+          ? {
+              status: "new",
+              message: undefined,
+              messageSource: undefined,
+              factIds: undefined,
+            }
+          : {}),
+      });
+    }
+    case "allow-contact":
+      if (hold !== "do-not-contact")
+        return refuse("This person is not marked as don't contact again.");
+      if (!command.confirmed)
+        return refuse("Confirm that you want to contact this person again.");
+      return replace({ doNotContactAt: undefined });
   }
 }
 
@@ -568,19 +698,47 @@ export interface OutreachSummary {
   sent: number; // sent, replied or no-reply
   awaiting: number; // sent, not closed
   replied: number;
+  paused: number;
+  stopped: number; // marked "don't contact again"
 }
 
 export function outreachSummary(list: OutreachContact[] | undefined): OutreachSummary {
   const contacts = list ?? [];
   const count = (...s: OutreachStatus[]) =>
     contacts.filter((c) => s.includes(c.status)).length;
+  // A contact on hold is not waiting for the founder, whatever its status.
+  const open = (...s: OutreachStatus[]) =>
+    contacts.filter((c) => s.includes(c.status) && !outreachHold(c)).length;
   return {
     total: contacts.length,
-    toReview: count("new", "drafted"),
+    toReview: open("new", "drafted"),
     sent: count("sent", "replied", "no-reply"),
-    awaiting: count("sent"),
+    awaiting: open("sent"),
     replied: count("replied"),
+    paused: contacts.filter((c) => outreachHold(c) === "paused").length,
+    stopped: contacts.filter((c) => outreachHold(c) === "do-not-contact").length,
   };
+}
+
+/**
+ * What stays on the list when the product is analysed again. A person already
+ * contacted, invited or marked "don't contact again" is the founder's record
+ * and stays; an unsent message answered the old facts and is dropped.
+ */
+export function outreachAfterReanalysis(list: OutreachContact[]): OutreachContact[] {
+  return list
+    .filter((c) => c.sentAt || c.invitedRound || c.doNotContactAt)
+    .map((c) =>
+      c.sentAt
+        ? c
+        : {
+            ...c,
+            status: "new",
+            message: undefined,
+            messageSource: undefined,
+            factIds: undefined,
+          }
+    );
 }
 
 /** Research sources with a real quote that are not on the list yet. */
@@ -616,7 +774,7 @@ export function outreachModelInput(
   contacts: OutreachContact[]
 ): { alias: string; contactId: string; revision: number; need: string }[] {
   return contacts
-    .filter((c) => c.status === "new" && !c.example)
+    .filter((c) => awaitsDraft(c) && !c.example)
     .slice(0, OUTREACH_LIMITS.draftBatch)
     .map((c, index) => ({
       alias: `c${index + 1}`,

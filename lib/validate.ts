@@ -192,7 +192,6 @@ export const outreachBodySchema = z.object({
   provider: z.literal("openai"),
   profile: profileSchema,
   facts: z.array(factSchema).max(60),
-  successContract: successContractSchema.optional(),
   productUrl: s(2048).optional(),
   people: z
     .array(z.object({ alias: z.string().regex(/^c[1-5]$/), need: s(400).min(8) }))

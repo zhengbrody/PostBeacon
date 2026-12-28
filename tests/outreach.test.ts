@@ -7,6 +7,7 @@ import {
   asOutreachDrafts,
   exampleOutreachMessage,
   normalizeOutreach,
+  outreachAfterReanalysis,
   outreachMessageHints,
   withProductLink,
   outreachMessageIssues,
@@ -21,12 +22,16 @@ import type {
   Fact,
   OpportunityResearch,
   OutreachContact,
+  Round,
   WorkspaceState,
 } from "@/lib/types";
+import { toJson, toMarkdown } from "@/lib/export";
+import { flowReducer, initialFlowState, type FlowAction } from "@/hooks/launchFlowReducer";
+import { migrateWorkspaceHistory } from "@/lib/experimentHistory";
 
 const at = "2026-11-28T10:00:00.000Z";
 const context = { facts: DEMO_PROJECT.facts, profile: DEMO_PROJECT.profile };
-type Space = Pick<WorkspaceState, "outreach">;
+type Space = Pick<WorkspaceState, "outreach" | "rounds">;
 const run = (space: Space, command: OutreachCommand) =>
   applyOutreachCommand(space, command, context);
 const ok = (space: Space, command: OutreachCommand): Space => {
@@ -189,6 +194,8 @@ describe("outreach: the founder sends, the code decides state", () => {
       sent: 1,
       awaiting: 0,
       replied: 1,
+      paused: 0,
+      stopped: 0,
     });
   });
 });
@@ -799,5 +806,424 @@ describe("promises that used to slip through (M27.3 follow-up)", () => {
     "It will stop your scheduled job when you pause it.",
   ])("passes %s", (message) => {
     expect(issues(message), message).toEqual([]);
+  });
+});
+
+/* ---------- M28.1: invited in a round, paused, don't contact again ---------- */
+
+const CHANGE = "Exports now include the weekly review";
+const round = (extra: Partial<Round> = {}): Round => ({
+  id: "round-1",
+  revision: 3,
+  status: "confirmed",
+  change: CHANGE,
+  availability: "public",
+  audience: "Founders who export their plan",
+  tryAction: "Export a plan",
+  question: "Was anything missing?",
+  invitation: { directMessage: "Exports changed.", source: "founder", factIds: [] },
+  createdAt: at,
+  updatedAt: at,
+  confirmedAt: at,
+  ...extra,
+});
+const later = "2026-12-27T09:00:00.000Z";
+const act = (space: Space, command: Record<string, unknown>) =>
+  ({ ...bound(space), ...command }) as OutreachCommand;
+/** The same command on the next state: `rounds` is not part of what a command returns. */
+const step = (space: Space, command: Record<string, unknown>): Space => ({
+  ...space,
+  ...ok(space, act(space, command)),
+});
+const why = (space: Space, command: Record<string, unknown>) =>
+  refusal(space, act(space, command));
+
+describe("outreach: a contact invited with a confirmed round", () => {
+  const withRound = (r: Round = round()): Space => ({ ...ok({}, add()), rounds: [r] });
+
+  it("records the founder's report with the round id and a frozen copy of what changed", () => {
+    const space = step(withRound(), {
+      type: "mark-invited",
+      roundId: "round-1",
+      at: later,
+    });
+    expect(one(space).invitedRound).toEqual({
+      roundId: "round-1",
+      change: CHANGE,
+      at: later,
+    });
+    // It is a report, not a send: the message state is untouched.
+    expect(one(space)).toMatchObject({ status: "new", revision: 1 });
+    expect(one(space).sentAt).toBeUndefined();
+  });
+
+  it("refuses without a confirmed round, for another round and twice for the same one", () => {
+    const need = "Confirm an invitation first";
+    expect(why(ok({}, add()), { type: "mark-invited", roundId: "round-1" })).toContain(
+      need
+    );
+    for (const status of ["draft", "archived"] as const)
+      expect(
+        why(withRound(round({ status })), { type: "mark-invited", roundId: "round-1" })
+      ).toContain(need);
+    expect(why(withRound(), { type: "mark-invited", roundId: "other" })).toContain(need);
+    const invited = step(withRound(), { type: "mark-invited", roundId: "round-1" });
+    expect(why(invited, { type: "mark-invited", roundId: "round-1" })).toContain(
+      "already recorded"
+    );
+  });
+
+  it("can be undone, and a later round replaces the earlier record", () => {
+    const invited = step(withRound(), { type: "mark-invited", roundId: "round-1" });
+    const undone = step(invited, { type: "undo-invited" });
+    expect(one(undone).invitedRound).toBeUndefined();
+    expect(why(undone, { type: "undo-invited" })).toContain("No invitation is recorded");
+
+    const next: Space = {
+      ...invited,
+      rounds: [
+        round({ status: "archived" }),
+        round({ id: "round-2", change: "Second update" }),
+      ],
+    };
+    const again = step(next, { type: "mark-invited", roundId: "round-2" });
+    expect(one(again).invitedRound).toMatchObject({
+      roundId: "round-2",
+      change: "Second update",
+    });
+  });
+
+  it("keeps the copy when the round is gone, and drops a record that is not whole", () => {
+    const invited = step(withRound(), { type: "mark-invited", roundId: "round-1" });
+    const stored = JSON.parse(JSON.stringify(invited.outreach));
+    expect(normalizeOutreach(stored)[0].invitedRound).toEqual(one(invited).invitedRound);
+    const loaded = migrateWorkspaceHistory({
+      experiments: [],
+      taskLog: [],
+      outreach: stored,
+      rounds: [],
+    });
+    expect(loaded.outreach![0].invitedRound?.change).toBe(CHANGE);
+    for (const broken of [
+      { roundId: "round-1", change: CHANGE },
+      { roundId: "round-1", change: "", at },
+      { roundId: "", change: CHANGE, at },
+      { roundId: "round-1", change: CHANGE, at: "yesterday" },
+      "round-1",
+    ])
+      expect(
+        normalizeOutreach([{ ...stored[0], invitedRound: broken }])[0].invitedRound
+      ).toBeUndefined();
+    expect(
+      normalizeOutreach([
+        { ...stored[0], invitedRound: { roundId: "r", change: "x".repeat(900), at } },
+      ])[0].invitedRound?.change
+    ).toHaveLength(OUTREACH_LIMITS.roundChange);
+  });
+
+  it("goes through the reducer, and needs no model", () => {
+    const loaded = flowReducer(initialFlowState, {
+      type: "PROJECT_LOADED",
+      project: {
+        ...DEMO_PROJECT,
+        id: "project-a",
+        workspace: { experiments: [], taskLog: [], ...withRound() },
+      },
+      demo: false,
+    });
+    const contact = loaded.workspace.outreach![0];
+    const command: OutreachCommand = {
+      type: "mark-invited",
+      roundId: "round-1",
+      contactId: contact.id,
+      revision: contact.revision,
+      at: later,
+    };
+    const next = flowReducer(loaded, {
+      type: "OUTREACH_COMMAND",
+      projectId: "project-a",
+      command,
+    });
+    expect(next.workspace.outreach![0].invitedRound?.roundId).toBe("round-1");
+    expect(next.workspace.rounds).toEqual(loaded.workspace.rounds);
+    // Another project's command changes nothing.
+    expect(
+      flowReducer(loaded, { type: "OUTREACH_COMMAND", projectId: "other", command })
+    ).toBe(loaded);
+  });
+});
+
+describe("outreach: paused", () => {
+  it("leaves a paused contact out of draft requests and deletes nothing", () => {
+    const two = ok(ok({}, add("a")), add("b"));
+    const paused = step(two, { type: "pause", at: later });
+    expect(one(paused)).toMatchObject({
+      pausedAt: later,
+      status: "new",
+      label: one(two).label,
+    });
+    expect(outreachModelInput(paused.outreach!).map((p) => p.contactId)).toEqual(["b"]);
+    expect(outreachSummary(paused.outreach)).toMatchObject({
+      total: 2,
+      toReview: 1,
+      paused: 1,
+      stopped: 0,
+    });
+    const resumed = step(paused, { type: "resume" });
+    expect(one(resumed).pausedAt).toBeUndefined();
+    expect(outreachModelInput(resumed.outreach!)).toHaveLength(2);
+    expect(why(resumed, { type: "resume" })).toContain("not paused");
+  });
+
+  it("refuses a late draft, a send and an invitation while paused, and keeps the message", () => {
+    const base = ok({}, add());
+    const stale = bound(base);
+    const paused: Space = { ...step(base, { type: "pause" }), rounds: [round()] };
+    // The request that was in flight carries the old revision.
+    expect(
+      refusal(paused, {
+        type: "draft-received",
+        message: MESSAGE,
+        factIds: [],
+        source: "agent",
+        ...stale,
+      })
+    ).toContain("changed since");
+    expect(
+      why(paused, {
+        type: "draft-received",
+        message: MESSAGE,
+        factIds: [],
+        source: "agent",
+      })
+    ).toContain("paused");
+    expect(why(paused, { type: "mark-invited", roundId: "round-1" })).toContain("paused");
+    expect(why(paused, { type: "pause" })).toContain("Already paused");
+
+    const draft = step(drafted(), { type: "pause" });
+    expect(one(draft)).toMatchObject({ status: "drafted", message: MESSAGE });
+    expect(why(draft, { type: "mark-sent", confirmed: true })).toContain("paused");
+    expect(outreachSummary(draft.outreach).toReview).toBe(0);
+  });
+});
+
+describe("outreach: don't contact again", () => {
+  const stopped = (space: Space = drafted()) =>
+    step(space, { type: "stop-contact", confirmed: true, at: later });
+
+  it("needs an explicit yes, both to set and to undo", () => {
+    expect(why(drafted(), { type: "stop-contact", confirmed: false })).toContain("Confirm");
+    const space = stopped();
+    expect(one(space).doNotContactAt).toBe(later);
+    expect(why(space, { type: "stop-contact", confirmed: true })).toContain("Already");
+    expect(why(space, { type: "allow-contact", confirmed: false })).toContain("Confirm");
+    const undone = step(space, { type: "allow-contact", confirmed: true });
+    expect(one(undone).doNotContactAt).toBeUndefined();
+    expect(why(undone, { type: "allow-contact", confirmed: true })).toContain("not marked");
+  });
+
+  it("discards a waiting agent draft and keeps words the founder wrote", () => {
+    const agent = one(stopped());
+    expect(agent).toMatchObject({ status: "new" });
+    expect(agent.message).toBeUndefined();
+    expect(agent.messageSource).toBeUndefined();
+    expect(agent.factIds).toBeUndefined();
+    // Undoing does not bring the discarded draft back.
+    const undone = step(stopped(), { type: "allow-contact", confirmed: true });
+    expect(one(undone).message).toBeUndefined();
+
+    const own = step(drafted(), { type: "edit-message", message: "My own words here." });
+    expect(one(stopped(own))).toMatchObject({
+      status: "drafted",
+      message: "My own words here.",
+      messageSource: "founder",
+    });
+  });
+
+  it("is never drafted for, sent, invited, edited or removed", () => {
+    const fresh = ok(ok({}, add("a")), add("b"));
+    const space: Space = { ...stopped(fresh), rounds: [round()] };
+    expect(outreachModelInput(space.outreach!).map((p) => p.contactId)).toEqual(["b"]);
+    const marked = "don't contact again";
+    expect(
+      why(space, { type: "draft-received", message: MESSAGE, factIds: [], source: "agent" })
+    ).toContain(marked);
+    expect(why(space, { type: "edit-message", message: MESSAGE })).toContain(marked);
+    expect(why(space, { type: "mark-invited", roundId: "round-1" })).toContain(marked);
+    expect(why(space, { type: "pause" })).toContain(marked);
+    expect(why(space, { type: "remove" })).toContain(marked);
+    expect(space.outreach).toHaveLength(2);
+
+    const own = stopped(
+      step(drafted(), { type: "edit-message", message: "My own words here." })
+    );
+    expect(why(own, { type: "mark-sent", confirmed: true })).toContain(marked);
+    expect(one(own).status).toBe("drafted");
+  });
+
+  it("clears a pause, keeps a sent record, and leaves the summary quiet", () => {
+    const paused = step(ok({}, add()), { type: "pause" });
+    expect(one(stopped(paused)).pausedAt).toBeUndefined();
+
+    const sent = step(drafted(), { type: "mark-sent", confirmed: true });
+    const closed = stopped(sent);
+    expect(one(closed)).toMatchObject({ status: "sent", message: MESSAGE });
+    expect(outreachSummary(closed.outreach)).toMatchObject({
+      total: 1,
+      toReview: 0,
+      sent: 1,
+      awaiting: 0,
+      stopped: 1,
+    });
+    // What they answered can still be written down.
+    expect(
+      one(step(closed, { type: "record-reply", reply: "Please stop writing to me" })).status
+    ).toBe("replied");
+  });
+
+  it("stays on the list, counts toward the cap and stops the same person being added again", () => {
+    let space: Space = stopped(ok({}, add("a")));
+    expect(refusal(space, add("again", { url: one(space).url }))).toContain(
+      "marked as don't contact again"
+    );
+    for (let i = 1; i < OUTREACH_LIMITS.contacts; i += 1) space = ok(space, add(`c${i}`));
+    expect(space.outreach).toHaveLength(OUTREACH_LIMITS.contacts);
+    expect(refusal(space, add("overflow"))).toContain("holds 20");
+  });
+
+  it("survives a reload, and a stored agent draft beside the mark is dropped", () => {
+    const space = stopped();
+    expect(normalizeOutreach(JSON.parse(JSON.stringify(space.outreach)))).toEqual(
+      JSON.parse(JSON.stringify(space.outreach))
+    );
+    const [edited, both, junk] = normalizeOutreach([
+      { ...one(drafted()), doNotContactAt: later },
+      { ...one(ok({}, add("b"))), doNotContactAt: later, pausedAt: later },
+      { ...one(ok({}, add("c"))), doNotContactAt: "never", pausedAt: 7 },
+    ]);
+    expect(edited).toMatchObject({ status: "new", doNotContactAt: later });
+    expect(edited.message).toBeUndefined();
+    expect(both.pausedAt).toBeUndefined();
+    expect(junk.doNotContactAt).toBeUndefined();
+    expect(junk.pausedAt).toBeUndefined();
+  });
+});
+
+describe("outreach: the new contact state in storage, export and model requests", () => {
+  it("loads a contact saved before these fields exactly as it was", () => {
+    const old = JSON.parse(
+      JSON.stringify([
+        one(drafted()),
+        one(step(drafted(), { type: "mark-sent", confirmed: true })),
+      ])
+    );
+    old[1].id = "b";
+    const loaded = normalizeOutreach(old);
+    expect(loaded).toEqual(old);
+    for (const contact of loaded)
+      expect(Object.keys(contact)).not.toEqual(
+        expect.arrayContaining(["invitedRound", "pausedAt", "doNotContactAt"])
+      );
+  });
+
+  it("never sends the round link, a pause or the mark to a model", () => {
+    const base: Space = { ...ok(ok({}, add("a")), add("b")), rounds: [round()] };
+    const invited = step(base, { type: "mark-invited", roundId: "round-1" });
+    const input = outreachModelInput(invited.outreach!);
+    expect(input).toHaveLength(2);
+    for (const person of input)
+      expect(Object.keys(person).sort()).toEqual([
+        "alias",
+        "contactId",
+        "need",
+        "revision",
+      ]);
+    expect(JSON.stringify(input)).not.toContain(CHANGE);
+    expect(JSON.stringify(input)).not.toContain("round-1");
+    const bounded = boundedCopilotRequest({
+      workspace: { experiments: [], taskLog: [], ...invited },
+    } as unknown as CopilotRequest);
+    expect(JSON.stringify(bounded)).not.toContain(CHANGE);
+    expect(bounded.workspace?.outreach).toBeUndefined();
+    expect(bounded.workspace?.rounds).toBeUndefined();
+  });
+
+  it("carries the contact state in the JSON and Markdown exports", () => {
+    let space: Space = {
+      ...ok(ok(ok({}, add("a")), add("b")), add("c")),
+      rounds: [round()],
+    };
+    space = step(space, { type: "mark-invited", roundId: "round-1", at: later });
+    const [a, b, c] = space.outreach!;
+    const outreach = [
+      a,
+      { ...b, pausedAt: later },
+      { ...c, doNotContactAt: later },
+    ] as OutreachContact[];
+    const snap = {
+      profile: DEMO_PROJECT.profile,
+      strategy: null,
+      result: null,
+      workspace: { experiments: [], taskLog: [], outreach },
+    } as unknown as Parameters<typeof toMarkdown>[0];
+    const md = toMarkdown(snap);
+    expect(md).toContain("## People to contact");
+    expect(md).toContain(`You recorded inviting them ${later} with: ${CHANGE}`);
+    expect(md).toContain("(Needs a message; Paused)");
+    expect(md).toContain("(Needs a message; Don't contact again)");
+    const json = JSON.parse(toJson(snap));
+    expect(json.workspace.outreach.map((x: OutreachContact) => x.pausedAt)).toEqual([
+      undefined,
+      later,
+      undefined,
+    ]);
+    expect(json.workspace.outreach[0].invitedRound.change).toBe(CHANGE);
+    expect(json.workspace.outreach[2].doNotContactAt).toBe(later);
+    expect(
+      toMarkdown({ ...snap, workspace: { experiments: [], taskLog: [] } })
+    ).not.toContain("People to contact");
+  });
+
+  it("keeps invited and don't-contact people across a re-analysis, without their unsent drafts", () => {
+    const base: Space = {
+      ...ok(ok(ok(ok({}, add("a")), add("b")), add("c")), add("d")),
+      rounds: [round()],
+    };
+    const [a, b, c, d] = step(base, { type: "mark-invited", roundId: "round-1" }).outreach!;
+    const kept = outreachAfterReanalysis([
+      { ...a, status: "drafted", message: "Old words", messageSource: "founder" },
+      { ...b, doNotContactAt: later },
+      { ...c, pausedAt: later },
+      { ...d, status: "sent", message: "Sent words", sentAt: at },
+    ]);
+    expect(kept.map((x) => x.id)).toEqual(["a", "b", "d"]);
+    expect(kept[0]).toMatchObject({ status: "new", invitedRound: { roundId: "round-1" } });
+    expect(kept[0].message).toBeUndefined();
+    expect(kept[1].doNotContactAt).toBe(later);
+    expect(kept[2]).toMatchObject({ status: "sent", message: "Sent words" });
+  });
+
+  it("applies that rule when the reducer analyses the product again", () => {
+    const [a, b] = ok(ok({}, add("a")), add("b")).outreach!;
+    const load = (outreach: OutreachContact[]) =>
+      flowReducer(initialFlowState, {
+        type: "PROJECT_LOADED",
+        project: {
+          ...DEMO_PROJECT,
+          id: "project-a",
+          workspace: { experiments: [], taskLog: [], outreach },
+        },
+        demo: false,
+      });
+    const again: FlowAction = {
+      type: "ANALYZED",
+      profile: DEMO_PROJECT.profile,
+      facts: [],
+      questions: [],
+    };
+    const next = flowReducer(load([a, { ...b, doNotContactAt: later }]), again);
+    expect(next.workspace.outreach?.map((c) => c.id)).toEqual(["b"]);
+    expect(next.workspace.outreach?.[0].doNotContactAt).toBe(later);
+    expect(flowReducer(load([a]), again).workspace.outreach).toBeUndefined();
   });
 });

@@ -336,7 +336,6 @@ export const api = {
       provider: "openai";
       profile: ProductProfile;
       facts: Fact[];
-      successContract?: SuccessContract;
       productUrl?: string;
       people: { alias: string; need: string }[];
       bannedClaims?: string[];

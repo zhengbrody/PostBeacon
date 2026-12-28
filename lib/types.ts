@@ -567,6 +567,15 @@ export interface OutreachContact {
   updatedAt: string;
   sentAt?: string;
   closedAt?: string;
+  /**
+   * The founder's report that this person was invited with a confirmed round.
+   * `change` is a copy of the round's sentence, kept after the round is dropped.
+   */
+  invitedRound?: { roundId: string; change: string; at: string };
+  /** "Not now": left out of draft requests until the founder resumes. */
+  pausedAt?: string;
+  /** Never drafted for, marked sent or invited again until the founder undoes it. */
+  doNotContactAt?: string;
   example?: boolean; // fictional demo data; never saved into a real project
 }
 

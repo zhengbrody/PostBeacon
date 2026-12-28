@@ -4,7 +4,11 @@ import {
   type WeeklyTaskCommand,
   type WeeklyTaskContext,
 } from "@/lib/weeklyTask";
-import { applyOutreachCommand, type OutreachCommand } from "@/lib/outreach";
+import {
+  applyOutreachCommand,
+  outreachAfterReanalysis,
+  type OutreachCommand,
+} from "@/lib/outreach";
 import { applyRoundCommand, type RoundCommand, type RoundContext } from "@/lib/round";
 import { PLATFORMS } from "@/lib/platforms";
 import {
@@ -503,10 +507,10 @@ function transition(s: FlowState, a: FlowAction): FlowState {
                 archivedExperiments: s.workspace.archivedExperiments,
               }
             : {}),
-          // People already contacted stay on record across a re-analysis;
-          // unsent drafts answered the old facts and are dropped.
-          ...(!s.demo && s.workspace.outreach?.some((c) => c.sentAt)
-            ? { outreach: s.workspace.outreach.filter((c) => c.sentAt) }
+          // People already contacted, invited or marked "don't contact again"
+          // stay on record across a re-analysis; unsent drafts are dropped.
+          ...(!s.demo && outreachAfterReanalysis(s.workspace.outreach ?? []).length
+            ? { outreach: outreachAfterReanalysis(s.workspace.outreach ?? []) }
             : {}),
           // An invitation is the founder's own record of what they said and
           // posted; a new reading of the page does not change it.
