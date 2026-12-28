@@ -518,7 +518,7 @@ describe("outreach card", () => {
         .click()
     );
     await type("Who (your own label)", "Someone else");
-    await type("Public link", "http://www.forum.example/thread/1/?ref=x#top");
+    await type("Public link", "http://www.forum.example/thread/1/?utm_source=x#top");
     await type("What they said they need", "Cannot tell which channel to try first");
     await click("Add to list");
     expect(contacts()).toHaveLength(1);
