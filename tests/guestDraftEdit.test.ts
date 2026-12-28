@@ -381,3 +381,135 @@ describe("guest draft edit: handoff and analytics boundary", () => {
     ).toEqual({ mode: "guest" });
   });
 });
+
+describe("guest draft edit: a line above cannot excuse a claim below", () => {
+  const shown: GuestPreviewResult = {
+    ...preview,
+    channel: { ...preview.channel, platformId: "reddit" },
+    draft: {
+      ...preview.draft,
+      hook: "Cronwise watches your cron jobs.",
+      body: "It alerts you when a job fails.",
+    },
+  };
+  const profile = {
+    name: shown.product.name,
+    tagline: shown.product.tagline,
+    valueProp: shown.product.valueProp,
+    audience: shown.product.audience,
+    differentiators: [],
+    features: [],
+    tone: "",
+    category: "",
+  };
+  const guest = (added: string) =>
+    auditGuestDraftEdit(shown, {
+      hook: shown.draft.hook,
+      body: `${shown.draft.body}\n${added}`,
+    });
+
+  it.each([
+    ["Cron is not simple\nGuaranteed results every time", "unsupported-guarantee"],
+    ["Not another dashboard\n100% uptime", "unsupported-guarantee"],
+    ["We will share more soon\nSignups doubled last week", "invented-result"],
+    ["If you run cron\nOur test showed a 40% lift", "invented-result"],
+    ["- never miss a run\n- guaranteed results", "unsupported-guarantee"],
+    ["Nothing to install\nRisk-free", "unsupported-guarantee"],
+    ["No setup\n\nGuaranteed results", "unsupported-guarantee"],
+    ["Don't babysit cron\nGuaranteed results", "unsupported-guarantee"],
+    ["You will like this\nWe got 40 replies in a day", "invented-result"],
+    ["Guaranteed results every time", "unsupported-guarantee"],
+  ])("blocks %j", (added, code) => {
+    expect(guest(added).issues.map((item) => item.code)).toContain(code);
+  });
+
+  it("blocks whenever the shared gate blocks the claim line alone", () => {
+    const leadIns = [
+      "Cron is not simple",
+      "Not another dashboard",
+      "We will share more soon",
+      "If you run cron",
+      "- never miss a run",
+      "Nothing to install",
+      "No setup",
+      "Don't babysit cron",
+      "You will like this",
+      "We can't promise anything",
+      "When it ships",
+      "Never again",
+    ];
+    const claimLines = [
+      "Guaranteed results every time",
+      "100% uptime",
+      "Risk-free",
+      "- guaranteed results",
+      "Signups doubled last week",
+      "Our test showed a 40% lift",
+      "We got 40 replies in a day",
+      "Early results are promising",
+      "It never fails",
+    ];
+    let blockedAlone = 0;
+    for (const claim of claimLines) {
+      if (auditDraftSafety({ hook: claim, body: "" }, [], profile).ready) continue;
+      blockedAlone++;
+      for (const lead of leadIns) {
+        for (const gap of ["\n", "\n\n"]) {
+          expect(guest(`${lead}${gap}${claim}`).ready, `${lead} / ${claim}`).toBe(false);
+        }
+      }
+    }
+    expect(blockedAlone).toBeGreaterThanOrEqual(6);
+  });
+
+  it("an approved promise wrapped across lines stays approved", () => {
+    const promised: GuestPreviewResult = {
+      ...shown,
+      draft: {
+        ...shown.draft,
+        body: "Cronwise is guaranteed to alert you within one minute.",
+      },
+    };
+    expect(
+      auditGuestDraftEdit(promised, {
+        hook: "A new first line.",
+        body: "Cronwise is guaranteed to alert you\nwithin one minute.",
+      }).ready
+    ).toBe(true);
+  });
+});
+
+describe("guest draft edit: small rules worth pinning", () => {
+  it("any run of white space is layout, not only a line break", () => {
+    const short: GuestPreviewResult = {
+      ...preview,
+      draft: { ...preview.draft, body: "By 12 teams." },
+    };
+    expect(
+      auditGuestDraftEdit(short, { hook: "A new first line.", body: "By 12\t teams." })
+        .ready
+    ).toBe(true);
+  });
+
+  it("only a literal true switches the high-risk rule on", () => {
+    const truthy = {
+      ...preview,
+      product: { ...preview.product, regulated: "yes" },
+    } as unknown as GuestPreviewResult;
+    expect(
+      auditGuestDraftEdit(truthy, {
+        hook: "Foliowise",
+        body: "It helps you beat the market.",
+      }).ready
+    ).toBe(true);
+  });
+
+  it("the receipt covers the source URL as well as the draft", () => {
+    expect(
+      guestDraftReceipt({
+        ...preview,
+        source: { url: "https://other.example/", hostname: "other.example" },
+      })
+    ).not.toBe(guestDraftReceipt(preview));
+  });
+});

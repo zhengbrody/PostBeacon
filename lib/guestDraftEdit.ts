@@ -120,6 +120,13 @@ const GUEST_FIX: Partial<Record<DraftSafetyCode, string>> = {
   "unsupported-guarantee": "Say what the product does instead of promising an outcome.",
 };
 
+/** Rules whose verdict the words before a claim can change. */
+const CLAUSE_BOUND_CODES = new Set<DraftSafetyCode>([
+  "unsupported-guarantee",
+  "invented-result",
+  "regulated-outcome",
+]);
+
 /**
  * The same deterministic truth check and platform length rule the signed-in
  * workbench uses, run in the browser on the visitor's edit. It makes no
@@ -134,7 +141,9 @@ const GUEST_FIX: Partial<Record<DraftSafetyCode, string>> = {
  * - the whole gate on the text read as one line, first line and post joined,
  *   so a line break or the seam cannot split a claim in two;
  * - the gate on every sentence of that line that is not word for word in the
- *   server draft. One verified number therefore cannot hide an unverified one.
+ *   server draft. One verified number therefore cannot hide an unverified one;
+ * - the promise and result rules on the text as laid out and on each line, so
+ *   a "not" or "will" on the line above cannot excuse a claim.
  *
  * The only support is a claim sentence the server draft already carried, and
  * a sentence that leans on it may not carry a number the server draft lacks.
@@ -177,7 +186,10 @@ export function auditGuestDraftEdit(
     )
   );
   const flat = flatDraft(text);
-  add(audit(flat, claims));
+  // The whole-text gate quotes the sentence it objects to. When that is a
+  // sentence of the server draft, the server already settled it; the other
+  // sentences are judged one by one below.
+  add(audit(flat, claims).filter((item) => !checked.includes(item.excerpt)));
   for (const sentence of sentences(flat)) {
     if (checked.includes(sentence)) continue;
     const supported = audit(sentence, claims);
@@ -192,6 +204,21 @@ export function auditGuestDraftEdit(
         )
       );
     }
+  }
+
+  // Reading line breaks as spaces must not let "Not another dashboard" on one
+  // line excuse "100% uptime" on the next. For the rules a negation, a future
+  // word or a condition can excuse, a line break still ends the clause: the
+  // text as laid out, and each sentence of each line, must pass too. A line
+  // that is part of the server draft is not re-judged, so an approved claim
+  // wrapped across lines stays approved.
+  const laidOut = (found: DraftSafetyIssue[]) =>
+    found.filter((item) => CLAUSE_BOUND_CODES.has(item.code));
+  const approved = flatDraft(original);
+  add(laidOut(auditDraftSafety(text, claims, profile).issues));
+  for (const line of `${text.hook}\n${text.body}`.split(/\n+/).map(flatten)) {
+    if (!line || approved.includes(line)) continue;
+    for (const sentence of sentences(line)) add(laidOut(audit(sentence, claims)));
   }
   return { ready: issues.length === 0, issues };
 }
