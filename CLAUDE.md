@@ -478,7 +478,9 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   pinned must-pass test, and against main's gate the only newly blocked lines in the
   review's honest files are unsupported traction claims. 2345 offline tests (was 1787),
   no SQL, env or dependency change, no model request. Each merge deployed and the public
-  paths answered 200. NOT verified: any of it in a browser or on production. Known and
+  paths answered 200. A signed-in pass on 2026-12-29 (no model request) confirmed a due
+  24h check-in, the re-add refusals, the four truth-check issues and 44 px round controls
+  at 375 px; not verified: record-as-sent from a contact row, the round export. Known and
   open: "Thousands of teams use it." and "It saves you hours." still pass; a badly wrong
   device clock on the first handoff cannot be corrected; the Copilot repair prompt does
   not describe issue codes. See `docs/M28.1-update-to-invitation.md`.
