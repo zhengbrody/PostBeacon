@@ -364,8 +364,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 126 files /
-                        2345 offline tests as of 2026-12-27; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 129 files /
+                        2368 offline tests as of 2026-12-30; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -493,6 +493,24 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-30**: **M29.0 — one navigation, and Today in the first screen** (PR #45).
+  Measured first on the example project at 1024×768: Today was 3.7 screens, the "Next
+  best move" heading started at 1024 px with 19 controls above it, behind a stepper, the
+  agent bar, the example banner, the walkthrough card and a tab bar. Once a result exists
+  there is now one navigation (`lib/appNav.ts`, `components/app/AppNav.tsx`): a sidebar
+  from `lg` and a bottom bar below it with Today, Agent, Library, Progress, Review, and
+  Setup; the stepper shows only on setup steps. The agent plan has its own Agent surface
+  instead of sitting above Today, and the example banner and walkthrough are one strip.
+  The surface is page state bound to the account, project and example flag, so it returns
+  to Today when any of them changes, and a change of step or surface opens at the top.
+  One build agent, one independent review (SHIP AFTER FIXES: a nav click kept the old
+  scroll position; five smaller findings), all fixed. Measured after: the heading at
+  387 px with 10 controls above it (the brand link, six nav items and the strip's three
+  buttons), Today 2.9 screens; at 375 px no horizontal overflow and five 75×56 px bar
+  targets with 13 px labels. Presentation only: no reducer, SQL, env or dependency
+  change, no model request; 2368 offline tests (was 2345). NOT verified: anything signed
+  in (the header row beside the sidebar, the Copilot button above the bar, a project
+  switch), a real print dialog, iOS safe area. See `docs/M29.0-navigation-shell.md`.
 - **2026-12-27**: **M28.1 follow-ups: contact and round fixes, and the truth gate's
   second pass** (PRs #40, #41, #42). Three build agents and an independent review agent;
   every PR was SHIP AFTER FIXES first and merged only after its fixes were attacked again.
