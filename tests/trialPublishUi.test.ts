@@ -450,6 +450,9 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
     const root = createRoot(container);
     const onPublishExperiment = vi.fn();
     const props: ComponentProps<typeof ResultsView> = {
+      surface: "today",
+      onSurface: vi.fn(),
+      agentSurface: null,
       result: { content: [content], schedule: [] },
       strategy: DEMO_PROJECT.strategy,
       profile,

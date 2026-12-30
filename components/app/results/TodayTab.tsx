@@ -316,19 +316,19 @@ export function TodayTab({
       </div>
 
       {view.mode === "launch" && (
-        <Card className="p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+        <Card className="p-4 sm:flex sm:items-center sm:gap-6 sm:py-3">
+          <div className="flex items-center justify-between gap-3 sm:contents">
+            <div className="sm:min-w-0 sm:flex-1">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
                 First-value path
               </h3>
               <p className="mt-1 text-xs text-neutral-400">{view.activation.nextStep}</p>
             </div>
-            <span className="shrink-0 text-sm font-semibold text-accent-300">
+            <span className="shrink-0 text-sm font-semibold text-accent-300 sm:order-last">
               {view.activation.completed}/{view.activation.total}
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-1.5">
+          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:mt-0 sm:flex-1">
             {view.activation.milestones.map((milestone) => (
               <div key={milestone.id}>
                 <div

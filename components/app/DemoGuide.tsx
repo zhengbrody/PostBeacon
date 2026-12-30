@@ -45,111 +45,93 @@ const STEPS: Array<{
 export interface DemoGuideProps {
   /** Projected from the existing demo/workspace state; this component stores nothing. */
   currentStep: DemoGuideStep;
+  /** False once the walkthrough was skipped or finished: only the notice remains. */
+  open: boolean;
   /** Runs the real demo action or navigation for the current workspace step. */
   onPrimaryAction: (step: DemoGuideStep) => void;
   onSkip: () => void;
-  onClose: () => void;
+  /** Leaves the example for the founder's own URL. */
+  onTryOwn: () => void;
   busy?: boolean;
 }
 
 /**
- * A controlled walkthrough for the example project. The parent owns all ephemeral
- * navigation and durable workspace state, so the guide can never drift from the
- * actual Prepare → Publish → Measure → Learn lifecycle.
+ * The example project's one strip of chrome: the fictional-example notice and a
+ * controlled walkthrough. The parent owns all ephemeral navigation and durable
+ * workspace state, so the guide can never drift from the actual
+ * Prepare → Publish → Measure → Learn lifecycle.
  */
 export function DemoGuide({
   currentStep,
+  open,
   onPrimaryAction,
   onSkip,
-  onClose,
+  onTryOwn,
   busy = false,
 }: DemoGuideProps) {
   const activeIndex = STEPS.findIndex((step) => step.id === currentStep);
   const active = STEPS[activeIndex] ?? STEPS[0];
+  const tryOwn = (
+    <Button type="button" size="sm" variant="outline" touch onClick={onTryOwn}>
+      Try your own URL →
+    </Button>
+  );
+
+  if (!open) {
+    return (
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-2 text-xs text-accent-200">
+        <span>
+          <span className="font-semibold">Fictional example · never saved.</span> It makes
+          no model calls and never posts anything.
+        </span>
+        {tryOwn}
+      </div>
+    );
+  }
 
   return (
     <Card
-      className="no-print overflow-hidden border-accent-500/40 bg-accent-600/5"
+      className="no-print border-accent-500/40 bg-accent-600/5 px-4 py-2"
       role="region"
-      aria-label="Three-minute example walkthrough"
+      aria-label="Example walkthrough"
     >
-      <div className="border-b border-line/80 px-4 py-3 sm:px-5">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
-              3-minute walkthrough
-            </p>
-            <p className="mt-1 text-xs text-neutral-400">
-              Example data — never saved. Try the full loop without publishing anything.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="-mr-2 -mt-1 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg text-neutral-500 transition-colors hover:bg-white/5 hover:text-neutral-200"
-            aria-label="Close example walkthrough"
-          >
-            ×
-          </button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56" aria-live="polite">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
+            Example · Step {activeIndex + 1} of {STEPS.length} · {active.label}
+          </p>
+          <h2 className="mt-0.5 text-sm font-semibold text-neutral-100">{active.title}</h2>
         </div>
-
-        <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Walkthrough progress">
-          {STEPS.map((step, index) => {
-            const complete = index < activeIndex;
-            const current = index === activeIndex;
-            return (
-              <li key={step.id} aria-current={current ? "step" : undefined}>
-                <span
-                  className={`block h-1.5 rounded-full transition-colors ${
-                    complete ? "bg-emerald-500" : current ? "bg-accent-400" : "bg-surface-2"
-                  }`}
-                />
-                <span
-                  className={`mt-1.5 block truncate text-[10px] font-medium sm:text-xs ${
-                    current
-                      ? "text-accent-300"
-                      : complete
-                        ? "text-emerald-300"
-                        : "text-neutral-600"
-                  }`}
-                >
-                  {complete ? "✓ " : ""}
-                  {step.label}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-
-      <div className="px-4 py-5 sm:px-5" aria-live="polite">
-        <p className="text-xs font-medium text-neutral-500">
-          Step {activeIndex + 1} of {STEPS.length}
-        </p>
-        <h2 className="mt-1.5 text-lg font-semibold text-neutral-100">{active.title}</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-400">
-          {active.body}
-        </p>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
+            size="sm"
+            touch
             onClick={() => onPrimaryAction(active.id)}
             disabled={busy}
-            className="min-h-11 sm:min-w-52"
           >
             {busy ? "Updating example…" : `${active.action} →`}
           </Button>
           <Button
             type="button"
+            size="sm"
             variant="ghost"
+            touch
             onClick={onSkip}
             disabled={busy}
-            className="min-h-11"
+            aria-label="Skip walkthrough"
           >
-            Skip walkthrough
+            Skip
           </Button>
+          {tryOwn}
         </div>
       </div>
+      <p className="mt-1 text-xs leading-snug text-neutral-400">
+        {active.body}{" "}
+        <span className="text-neutral-500">
+          Fictional example: never saved, no model calls, nothing posted.
+        </span>
+      </p>
     </Card>
   );
 }

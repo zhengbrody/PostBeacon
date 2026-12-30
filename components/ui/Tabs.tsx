@@ -1,7 +1,6 @@
 export interface TabDef {
   id: string;
   label: string;
-  shortLabel?: string;
   count?: number;
 }
 
@@ -47,14 +46,7 @@ export function Tabs({
                 : "border-transparent text-neutral-400 hover:text-neutral-100"
             }`}
           >
-            {t.shortLabel ? (
-              <>
-                <span className="sm:hidden">{t.shortLabel}</span>
-                <span className="hidden sm:inline">{t.label}</span>
-              </>
-            ) : (
-              t.label
-            )}
+            {t.label}
             {typeof t.count === "number" && (
               <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-neutral-400">
                 {t.count}

@@ -212,6 +212,9 @@ lib/
   historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
                         the archive (newest 50) that keeps published experiments
   toolStatus.ts         M28.0 one-line status for Today's "More tools" rows
+  appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
+                        the items (Today, Agent, Library, Progress, Review, Setup),
+                        the current one, the Today count and where a click leads
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
@@ -272,11 +275,15 @@ components/
                         LaunchSetup (Success Contract + date + weekly budget),
                         StrategyView (one next experiment + secondary comparisons/full
                         score library), ResultsView (workspace orchestrator:
-                        action-first Today + Strategy Library/Progress/Weekly Review),
+                        action-first Today + Agent/Library/Progress/Review surfaces,
+                        chosen by the page's one navigation),
                         PlanSummary, CopilotPanel, ProjectBar, SignIn, AuthScreen (guest
                         preview + explicit login handoff), DemoGuide,
                         AgentPlanCard (M27: the whole agent plan, its next step and
-                        its stopping points), WeeklyTaskCard (M27.1),
+                        its stopping points; opened, it is the workspace's Agent
+                        surface), AppNav (M29.0 sidebar from lg, bottom bar below
+                        it, Setup link in the header; renders lib/appNav.ts),
+                        WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Diagnose and Today),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
                         UsageBadge, FeedbackCTA
@@ -349,6 +356,8 @@ docs/M27.4-first-run-fixes.md  Fixes from the first signed-in production pass: g
                         labels, reload-reopen, open-is-not-save, spinner, review record
 docs/M28.0-protect-and-focus.md  History archive, honest zero read, save before
                         leaving, Today order, retention notice, the parse5 extractor
+docs/M29.0-navigation-shell.md  One navigation and Today in the first screen: the
+                        measured before/after, the contract, what is not verified
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
