@@ -167,6 +167,16 @@ const typeUrl = async (value: string) => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
+const scrollTo = vi.fn();
+const navButton = (label: string) => {
+  const found = [
+    ...container.querySelectorAll<HTMLButtonElement>('nav[aria-label="Workspace"] button'),
+  ].find((item) => item.textContent === label);
+  if (!found) throw new Error(`No nav item: ${label}`);
+  return found;
+};
+const currentNav = () =>
+  container.querySelector('nav[aria-label="Workspace"] [aria-current="page"]')?.textContent;
 const writes = () => backend.calls.filter((call) => !call.endsWith(".select"));
 
 beforeEach(() => {
@@ -196,6 +206,8 @@ beforeEach(() => {
     removeItem: (key: string) => stored.delete(key),
   });
   window.history.replaceState({}, "", "/app");
+  scrollTo.mockClear();
+  vi.stubGlobal("scrollTo", scrollTo);
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -366,5 +378,36 @@ describe("discarding a browser draft", () => {
     } finally {
       await hook.unmount();
     }
+  });
+});
+
+describe("/app: the one navigation", () => {
+  it("opens each surface at the top of the page", async () => {
+    window.history.replaceState({}, "", "/app?demo=1");
+    await mount();
+    await settle(5000);
+    expect(currentNav()).toBe("Today");
+    scrollTo.mockClear();
+    await act(async () => navButton("Library").click());
+    expect(currentNav()).toBe("Library");
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "instant" });
+    await act(async () => navButton("Library").click());
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    await act(async () => navButton("Setup").click());
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the example on Today for the next account", async () => {
+    window.history.replaceState({}, "", "/app?demo=1");
+    await mount();
+    await signIn("A");
+    await settle(5000);
+    await act(async () => navButton("Review").click());
+    expect(currentNav()).toBe("Review");
+    await signIn("B");
+    await settle(5000);
+    expect(text()).toContain(DEMO_PROJECT.profile.name);
+    expect(currentNav()).toBe("Today");
   });
 });

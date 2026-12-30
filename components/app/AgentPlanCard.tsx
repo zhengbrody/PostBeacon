@@ -27,15 +27,20 @@ function StepRow({
   step,
   current,
   view,
+  expanded,
   onOpen,
 }: {
   step: AgentStep;
   current: boolean;
   view: AgentView;
+  expanded: boolean;
   onOpen: (view: AgentView) => void;
 }) {
   const status = STATUS[step.status];
-  const canOpen = step.view && step.view !== view && step.status !== "waiting";
+  // On its own surface the plan is not the step it describes, so every step
+  // that has a view can be opened from it, the workspace's included.
+  const canOpen =
+    step.view && (expanded || step.view !== view) && step.status !== "waiting";
   return (
     <li
       aria-current={current ? "step" : undefined}
@@ -75,18 +80,21 @@ function StepRow({
  * One place to see what the agent has done, what it will do next and where it
  * stops for the founder. It adds no state and no model route: every status is
  * derived by `deriveAgentPlan`, and the single button runs an existing step.
+ * `expanded` is the workspace's Agent surface: the same card, opened.
  */
 export function AgentPlanCard({
   plan,
   view,
   loading,
   demo,
+  expanded = false,
   onRun,
   onOpen,
   agentRun,
 }: {
   plan: AgentPlan;
   view: AgentView;
+  expanded?: boolean;
   loading: boolean;
   demo: boolean;
   onRun: (action: AgentAction) => void;
@@ -104,7 +112,7 @@ export function AgentPlanCard({
   const requests = plan.remainingModelRequests;
   return (
     <Card className="no-print mb-6 p-4 sm:p-5">
-      <details open={view === "input" || undefined}>
+      <details open={expanded || view === "input" || undefined}>
         <summary className="cursor-pointer list-none">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
@@ -129,6 +137,7 @@ export function AgentPlanCard({
               step={step}
               current={step.id === current?.id}
               view={view}
+              expanded={expanded}
               onOpen={onOpen}
             />
           ))}

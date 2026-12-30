@@ -65,6 +65,35 @@ describe("AgentPlanCard", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it("is collapsed above a setup step and offers no link to the step it sits on", () => {
+    render({});
+    expect(container.querySelector("details")!.open).toBe(false);
+    const steps = plan.steps.filter((step) => step.view && step.status !== "waiting");
+    const here = steps.filter((step) => step.view === "profile").length;
+    expect(here).toBeGreaterThan(0);
+    expect(
+      [...container.querySelectorAll("button")].filter(
+        (item) => item.textContent === "Open this step"
+      )
+    ).toHaveLength(steps.length - here);
+  });
+
+  it("opens as the Agent surface, keeps its run buttons and links every step that has a view", () => {
+    const onOpen = vi.fn();
+    render({ expanded: true, onOpen });
+    expect(container.querySelector("details")!.open).toBe(true);
+    expect(button("Rank my channels")).toBeDefined();
+    expect(button("Run through to drafts")).toBeDefined();
+    const links = [...container.querySelectorAll("button")].filter(
+      (item) => item.textContent === "Open this step"
+    );
+    expect(links).toHaveLength(
+      plan.steps.filter((step) => step.view && step.status !== "waiting").length
+    );
+    act(() => links[0].click());
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("offers no run in the fictional demo", () => {
     render({ demo: true });
     expect(button("Run through to drafts")).toBeUndefined();

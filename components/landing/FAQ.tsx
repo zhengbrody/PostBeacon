@@ -17,7 +17,7 @@ const FAQS = [
   },
   {
     q: "How does it know which platforms are right for my product?",
-    a: "It builds a fact ledger from your URL, then scores every platform for audience, intent, native-content fit, founder access, and risk. You get one next best experiment first; the full ranking remains in the Strategy library.",
+    a: "It builds a fact ledger from your URL, then scores every platform for audience, intent, native-content fit, founder access, and risk. You get one next best experiment first; the full ranking remains in the workspace's Library.",
   },
   {
     q: "Is this another marketing report I use once?",

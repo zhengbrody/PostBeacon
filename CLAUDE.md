@@ -212,6 +212,9 @@ lib/
   historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
                         the archive (newest 50) that keeps published experiments
   toolStatus.ts         M28.0 one-line status for Today's "More tools" rows
+  appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
+                        the items (Today, Agent, Library, Progress, Review, Setup),
+                        the current one, the Today count and where a click leads
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
@@ -272,11 +275,15 @@ components/
                         LaunchSetup (Success Contract + date + weekly budget),
                         StrategyView (one next experiment + secondary comparisons/full
                         score library), ResultsView (workspace orchestrator:
-                        action-first Today + Strategy Library/Progress/Weekly Review),
+                        action-first Today + Agent/Library/Progress/Review surfaces,
+                        chosen by the page's one navigation),
                         PlanSummary, CopilotPanel, ProjectBar, SignIn, AuthScreen (guest
                         preview + explicit login handoff), DemoGuide,
                         AgentPlanCard (M27: the whole agent plan, its next step and
-                        its stopping points), WeeklyTaskCard (M27.1),
+                        its stopping points; opened, it is the workspace's Agent
+                        surface), AppNav (M29.0 sidebar from lg, bottom bar below
+                        it, Setup link in the header; renders lib/appNav.ts),
+                        WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Diagnose and Today),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
                         UsageBadge, FeedbackCTA
@@ -349,6 +356,8 @@ docs/M27.4-first-run-fixes.md  Fixes from the first signed-in production pass: g
                         labels, reload-reopen, open-is-not-save, spinner, review record
 docs/M28.0-protect-and-focus.md  History archive, honest zero read, save before
                         leaving, Today order, retention notice, the parse5 extractor
+docs/M29.0-navigation-shell.md  One navigation and Today in the first screen: the
+                        measured before/after, the contract, what is not verified
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
@@ -367,8 +376,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 126 files /
-                        2345 offline tests as of 2026-12-27; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 129 files /
+                        2368 offline tests as of 2026-12-30; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -456,6 +465,24 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-30**: **M29.0 — one navigation, and Today in the first screen** (PR #45).
+  Measured first on the example project at 1024×768: Today was 3.7 screens, the "Next
+  best move" heading started at 1024 px with 19 controls above it, behind a stepper, the
+  agent bar, the example banner, the walkthrough card and a tab bar. Once a result exists
+  there is now one navigation (`lib/appNav.ts`, `components/app/AppNav.tsx`): a sidebar
+  from `lg` and a bottom bar below it with Today, Agent, Library, Progress, Review, and
+  Setup; the stepper shows only on setup steps. The agent plan has its own Agent surface
+  instead of sitting above Today, and the example banner and walkthrough are one strip.
+  The surface is page state bound to the account, project and example flag, so it returns
+  to Today when any of them changes, and a change of step or surface opens at the top.
+  One build agent, one independent review (SHIP AFTER FIXES: a nav click kept the old
+  scroll position; five smaller findings), all fixed. Measured after: the heading at
+  387 px with 10 controls above it (the brand link, six nav items and the strip's three
+  buttons), Today 2.9 screens; at 375 px no horizontal overflow and five 75×56 px bar
+  targets with 13 px labels. Presentation only: no reducer, SQL, env or dependency
+  change, no model request; 2368 offline tests (was 2345). NOT verified: anything signed
+  in (the header row beside the sidebar, the Copilot button above the bar, a project
+  switch), a real print dialog, iOS safe area. See `docs/M29.0-navigation-shell.md`.
 - **2026-12-27**: **M28.1 follow-ups: contact and round fixes, and the truth gate's
   second pass** (PRs #40, #41, #42). Three build agents and an independent review agent;
   every PR was SHIP AFTER FIXES first and merged only after its fixes were attacked again.

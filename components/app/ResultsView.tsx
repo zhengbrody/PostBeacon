@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { Tabs, type TabDef } from "@/components/ui/Tabs";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { GrowthAgentControls } from "@/hooks/useGrowthAgent";
@@ -35,6 +34,7 @@ import {
   type ToolStatus,
 } from "@/lib/toolStatus";
 import { deriveToday, type TodayAction } from "@/lib/today";
+import type { Surface } from "@/lib/appNav";
 import { latestRelevantExperiment } from "@/lib/execution";
 import { researchContextKey } from "@/lib/opportunityResearch";
 import { trialDraftIssues } from "@/lib/trialDraftSafety";
@@ -64,13 +64,15 @@ import type {
   TrialResearchInput,
 } from "@/lib/types";
 
-type Surface = "today" | "plan" | "timeline" | "review";
-
 /**
  * The M19 execution workspace. Today owns Prepare → Publish → Measure → Learn;
- * Strategy, Progress and Learn & next are projections/reference surfaces.
+ * Library, Progress and Review are projections/reference surfaces. Which
+ * surface shows is the page's state (M29.0): the one navigation sets it.
  */
 export function ResultsView({
+  surface,
+  onSurface: setSurface,
+  agentSurface,
   result,
   strategy,
   profile,
@@ -121,6 +123,10 @@ export function ResultsView({
   onCompleteSetup,
   onSaveProject,
 }: {
+  surface: Surface;
+  onSurface: (surface: Surface) => void;
+  /** The Marketing agent plan, shown on the Agent surface. */
+  agentSurface: ReactNode;
   result: GenerateResult;
   strategy: MarketingStrategy | null;
   profile: ProductProfile | null;
@@ -179,7 +185,6 @@ export function ResultsView({
     trialChecked: boolean
   ) => void;
 }) {
-  const [surface, setSurface] = useState<Surface>("today");
   const agentEntry = useRef<HTMLDivElement>(null);
   const [agentOpenSignal, setAgentOpenSignal] = useState(0);
   // The two remote tools know their own state; they report it up for their row.
@@ -219,7 +224,7 @@ export function ResultsView({
     setOutcomeFor(null);
     setSurface("today");
     setFocusedPlanId(undefined);
-  }, [pendingPublish, workspace.experiments, demo]);
+  }, [pendingPublish, workspace.experiments, demo, setSurface]);
 
   const derivedToday = useMemo(
     () => deriveToday({ launchDate, strategy, result, workspace }, new Date()),
@@ -270,17 +275,6 @@ export function ResultsView({
       window.removeEventListener("afterprint", after);
     };
   }, []);
-
-  const surfaces: TabDef[] = [
-    {
-      id: "today",
-      label: "Today",
-      ...(today.dueRecordCount ? { count: today.dueRecordCount } : {}),
-    },
-    { id: "plan", label: "Strategy library", shortLabel: "Strategy" },
-    { id: "timeline", label: "Progress" },
-    { id: "review", label: "Learn & next", shortLabel: "Learn" },
-  ];
 
   const publishContent = publishFor
     ? result.content.find((c) => c.platformId === publishFor.platformId)
@@ -521,12 +515,13 @@ export function ResultsView({
 
   return (
     <div className="space-y-6">
-      {demo && demoGuideOpen && (
+      {demo && (
         <DemoGuide
           currentStep={demoStep}
+          open={demoGuideOpen}
           onPrimaryAction={demoGuideAction}
           onSkip={() => setDemoGuideOpen(false)}
-          onClose={() => setDemoGuideOpen(false)}
+          onTryOwn={onReset}
           busy={loading}
         />
       )}
@@ -539,13 +534,7 @@ export function ResultsView({
         />
       )}
 
-      <div className="no-print">
-        <Tabs
-          tabs={surfaces}
-          active={surface}
-          onSelect={(id) => setSurface(id as Surface)}
-        />
-      </div>
+      {surface === "agent" && !printing && agentSurface}
 
       {surface === "today" && !printing && (
         <TodayTab

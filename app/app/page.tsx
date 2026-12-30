@@ -3,11 +3,23 @@
 import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
 import { OutreachCard } from "@/components/app/results/OutreachCard";
 import { RoundCard } from "@/components/app/results/RoundCard";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLaunchFlow, type Step } from "@/hooks/useLaunchFlow";
 import { useAutosave } from "@/hooks/useAutosave";
 import { Stepper } from "@/components/app/Stepper";
+import { AppBottomBar, AppSidebar, SetupNavLink } from "@/components/app/AppNav";
+import {
+  DEFAULT_SURFACE,
+  appNavTarget,
+  deriveAppNav,
+  sameNavContext,
+  surfaceAfter,
+  type NavContext,
+  type AppNavId,
+  type Surface,
+} from "@/lib/appNav";
+import { deriveToday } from "@/lib/today";
 import { AgentPlanCard } from "@/components/app/AgentPlanCard";
 import { deriveAgentPlan, type AgentAction } from "@/lib/agentPlan";
 import { useAgentRun } from "@/hooks/useAgentRun";
@@ -150,78 +162,171 @@ export default function AppPage() {
   const needsAuth = gateOn && !authLoading && !userEmail;
   const showHeaderTools = !checkingAuth && !needsAuth && !f.demo;
 
+  // The one navigation (M29.0). Which workspace surface shows is ephemeral page
+  // state that belongs to one workspace: it is kept beside the context it was
+  // chosen in, and `surfaceAfter` decides what survives a change of context.
+  const { step, setStep, result, strategy, workspace, launchDate } = f;
+  const navContext: NavContext = {
+    userId: userId ?? null,
+    projectId: f.projectId,
+    demo: f.demo,
+    inWorkspace: step === "results",
+  };
+  const [view, setView] = useState({ context: navContext, surface: DEFAULT_SURFACE });
+  let surface = view.surface;
+  if (!sameNavContext(view.context, navContext)) {
+    surface = surfaceAfter(view.context, navContext, view.surface);
+    setView({ context: navContext, surface });
+  }
+  const setSurface = useCallback(
+    (next: Surface) => setView((current) => ({ ...current, surface: next })),
+    []
+  );
+  // A different step or surface is a different page: it starts at its top.
+  // Jumps inside one surface (the trial kit row, a publish receipt) keep the
+  // founder where they are.
+  const shownView = useRef({ step, surface });
+  useEffect(() => {
+    if (shownView.current.step === step && shownView.current.surface === surface) return;
+    shownView.current = { step, surface };
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step, surface]);
+  const reachable = useMemo(() => {
+    const steps: Step[] = ["input"];
+    if (f.profile) steps.push("profile");
+    if (strategy) steps.push("strategy");
+    if (result) steps.push("results");
+    return steps;
+  }, [f.profile, strategy, result]);
+  const dueRecordCount = useMemo(
+    () =>
+      result
+        ? deriveToday({ launchDate, strategy, result, workspace }, new Date())
+            .dueRecordCount
+        : 0,
+    [launchDate, strategy, result, workspace]
+  );
+  const nav = deriveAppNav({
+    step,
+    surface,
+    hasResult: Boolean(result) && !checkingAuth && !needsAuth,
+    reachable,
+    dueRecordCount,
+  });
+  const navigate = (id: AppNavId) => {
+    const target = appNavTarget(id, reachable);
+    if (!target) return;
+    if (target.surface) setSurface(target.surface);
+    setStep(target.step);
+  };
+  const setupItem = nav.items.find((item) => item.id === "setup");
+  const workspaceNav = nav.mode === "workspace";
+  const brand = (
+    <Link href="/" className="text-xl font-bold tracking-tight">
+      Post<span className="text-accent-400">Beacon</span>
+    </Link>
+  );
+
   return (
-    <main className="mx-auto max-w-4xl px-5 py-8">
-      <header className="mb-8 flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="text-xl font-bold tracking-tight">
-            Post<span className="text-accent-400">Beacon</span>
-          </Link>
-          {showHeaderTools && <UsageBadge refreshKey={f.generations} />}
+    <main
+      className={`mx-auto max-w-4xl px-5 py-8 ${
+        workspaceNav
+          ? "pb-24 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
+          : ""
+      }`}
+    >
+      {workspaceNav && (
+        <div className="no-print sticky top-8 hidden w-48 shrink-0 lg:block">
+          {brand}
+          <AppSidebar items={nav.items} onSelect={navigate} />
         </div>
-        {showHeaderTools && (
-          <ProjectBar
-            key={userId ?? "signed-out"}
-            snapshot={f.snapshot}
-            onLoad={(project) => afterSaving(() => f.loadProject(project))()}
-            onBeforeSignOut={flush}
-            retentionDays={f.retentionDays}
-            reopenSettled={reopenSettled}
-            reopenGuard={{
-              demo: f.demo,
-              handoffPending: Boolean(previewHandoff),
-              flowStarted: flowInUse || flowTouched,
-            }}
-            lastSaved={lastSaved}
-            saveError={saveError}
-            saving={saving}
-            leaving={leaving}
-            onSaveNow={async () => {
-              const saved = await saveNow();
-              if (saved && handoffAccepted && previewHandoff && f.profile) {
-                clearHandoffState();
-              }
-              return saved;
-            }}
+      )}
+      <div className={workspaceNav ? "min-w-0 flex-1" : undefined}>
+        {/* From lg up the workspace's brand sits above its sidebar, so the header
+          row keeps only the account tools and is gone when there are none. */}
+        <header
+          className={`mb-8 flex items-start justify-between gap-4 ${
+            workspaceNav ? (showHeaderTools ? "lg:mb-5" : "lg:hidden print:flex") : ""
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            {workspaceNav ? <span className="lg:hidden print:inline">{brand}</span> : brand}
+            {showHeaderTools && <UsageBadge refreshKey={f.generations} />}
+            {setupItem && <SetupNavLink item={setupItem} onSelect={navigate} />}
+          </div>
+          {showHeaderTools && (
+            <ProjectBar
+              key={userId ?? "signed-out"}
+              snapshot={f.snapshot}
+              onLoad={(project) => afterSaving(() => f.loadProject(project))()}
+              onBeforeSignOut={flush}
+              retentionDays={f.retentionDays}
+              reopenSettled={reopenSettled}
+              reopenGuard={{
+                demo: f.demo,
+                handoffPending: Boolean(previewHandoff),
+                flowStarted: flowInUse || flowTouched,
+              }}
+              lastSaved={lastSaved}
+              saveError={saveError}
+              saving={saving}
+              leaving={leaving}
+              onSaveNow={async () => {
+                const saved = await saveNow();
+                if (saved && handoffAccepted && previewHandoff && f.profile) {
+                  clearHandoffState();
+                }
+                return saved;
+              }}
+            />
+          )}
+        </header>
+
+        {checkingAuth ? (
+          <div className="mt-16 flex justify-center text-accent-300">
+            <Spinner />
+          </div>
+        ) : needsAuth ? (
+          <AuthScreen onDemo={f.loadDemo} />
+        ) : (
+          <AppFlow
+            key={userId ?? "local"}
+            ownerId={userId}
+            showStepper={nav.showStepper}
+            reachable={reachable}
+            surface={surface}
+            onSurface={setSurface}
+            f={{ ...f, reset: afterSaving(f.reset), loadDemo: afterSaving(f.loadDemo) }}
+            onSaveProject={saveNow}
+            canReceiveEmail={Boolean(userEmail)}
+            previewHandoff={previewHandoff}
+            handoffAccepted={handoffAccepted}
+            onAcceptHandoff={afterSaving(() => {
+              if (!previewHandoff) return;
+              f.reset();
+              f.setUrl(previewHandoff.url);
+              setHandoffAccepted(true);
+              trackProductEvent(PRODUCT_EVENTS.guestHandoffAccepted, {
+                mode: "signed-in",
+                source: "guest-handoff",
+              });
+            })}
+            onHandoffAnalyzed={() => setHandoffReadyToSave(true)}
+            onClearHandoff={clearHandoffState}
           />
         )}
-      </header>
-
-      {checkingAuth ? (
-        <div className="mt-16 flex justify-center text-accent-300">
-          <Spinner />
-        </div>
-      ) : needsAuth ? (
-        <AuthScreen onDemo={f.loadDemo} />
-      ) : (
-        <AppFlow
-          key={userId ?? "local"}
-          ownerId={userId}
-          f={{ ...f, reset: afterSaving(f.reset), loadDemo: afterSaving(f.loadDemo) }}
-          onSaveProject={saveNow}
-          canReceiveEmail={Boolean(userEmail)}
-          previewHandoff={previewHandoff}
-          handoffAccepted={handoffAccepted}
-          onAcceptHandoff={afterSaving(() => {
-            if (!previewHandoff) return;
-            f.reset();
-            f.setUrl(previewHandoff.url);
-            setHandoffAccepted(true);
-            trackProductEvent(PRODUCT_EVENTS.guestHandoffAccepted, {
-              mode: "signed-in",
-              source: "guest-handoff",
-            });
-          })}
-          onHandoffAnalyzed={() => setHandoffReadyToSave(true)}
-          onClearHandoff={clearHandoffState}
-        />
-      )}
+      </div>
+      {workspaceNav && <AppBottomBar items={nav.items} onSelect={navigate} />}
     </main>
   );
 }
 
 function AppFlow({
   ownerId,
+  showStepper,
+  reachable,
+  surface,
+  onSurface,
   f,
   onSaveProject,
   canReceiveEmail,
@@ -232,6 +337,10 @@ function AppFlow({
   onClearHandoff,
 }: {
   ownerId: string | null | undefined;
+  showStepper: boolean;
+  reachable: Step[];
+  surface: Surface;
+  onSurface: (surface: Surface) => void;
   f: ReturnType<typeof useLaunchFlow>;
   onSaveProject: () => Promise<boolean>;
   canReceiveEmail: boolean;
@@ -258,11 +367,6 @@ function AppFlow({
       targetPostIdx,
     });
   };
-  const reachable: Step[] = ["input"];
-  if (f.profile) reachable.push("profile");
-  if (f.strategy) reachable.push("strategy");
-  if (f.result) reachable.push("results");
-
   const agentPlan = deriveAgentPlan({
     url: f.url,
     hasProfile: Boolean(f.profile),
@@ -299,25 +403,31 @@ function AppFlow({
     run: runAgentStep,
   });
 
+  // In the workspace the plan is its own surface (Agent), opened; on the setup
+  // steps it stays the collapsed bar above the step.
+  const inWorkspace = f.step === "results";
   const agentPlanCard = (
     <AgentPlanCard
       plan={agentPlan}
       view={f.step}
+      expanded={inWorkspace}
       loading={f.loading}
       demo={f.demo}
       onRun={runAgentStep}
       agentRun={agentRun}
       onOpen={(view) => {
-        if (reachable.includes(view)) f.setStep(view);
+        if (!reachable.includes(view)) return;
+        if (view === "results") onSurface(DEFAULT_SURFACE);
+        f.setStep(view);
       }}
     />
   );
 
   return (
     <>
-      <Stepper step={f.step} enabled={reachable} onNavigate={f.setStep} />
+      {showStepper && <Stepper step={f.step} enabled={reachable} onNavigate={f.setStep} />}
 
-      {f.step !== "input" && agentPlanCard}
+      {f.step !== "input" && !inWorkspace && agentPlanCard}
 
       {previewHandoff && f.step === "input" && !f.demo && (
         <div className="no-print mb-6 rounded-xl border border-accent-700/50 bg-accent-950/20 p-4 sm:p-5">
@@ -367,7 +477,8 @@ function AppFlow({
         </div>
       )}
 
-      {f.demo && (
+      {/* In the workspace the example notice is part of the walkthrough strip. */}
+      {f.demo && !inWorkspace && (
         <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-3 text-xs text-accent-200">
           <span>
             <span className="font-semibold">Fictional example · never saved.</span> This
@@ -519,6 +630,9 @@ function AppFlow({
 
       {f.step === "results" && f.result && (
         <ResultsView
+          surface={surface}
+          onSurface={onSurface}
+          agentSurface={agentPlanCard}
           ownerId={ownerId}
           result={f.result}
           strategy={f.strategy}
