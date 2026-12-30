@@ -13,6 +13,9 @@ import {
   DEFAULT_SURFACE,
   appNavTarget,
   deriveAppNav,
+  sameNavContext,
+  surfaceAfter,
+  type NavContext,
   type AppNavId,
   type Surface,
 } from "@/lib/appNav";
@@ -160,12 +163,34 @@ export default function AppPage() {
   const showHeaderTools = !checkingAuth && !needsAuth && !f.demo;
 
   // The one navigation (M29.0). Which workspace surface shows is ephemeral page
-  // state; leaving the workspace for a setup step returns it to Today.
-  const [surface, setSurface] = useState<Surface>(DEFAULT_SURFACE);
+  // state that belongs to one workspace: it is kept beside the context it was
+  // chosen in, and `surfaceAfter` decides what survives a change of context.
   const { step, setStep, result, strategy, workspace, launchDate } = f;
+  const navContext: NavContext = {
+    userId: userId ?? null,
+    projectId: f.projectId,
+    demo: f.demo,
+    inWorkspace: step === "results",
+  };
+  const [view, setView] = useState({ context: navContext, surface: DEFAULT_SURFACE });
+  let surface = view.surface;
+  if (!sameNavContext(view.context, navContext)) {
+    surface = surfaceAfter(view.context, navContext, view.surface);
+    setView({ context: navContext, surface });
+  }
+  const setSurface = useCallback(
+    (next: Surface) => setView((current) => ({ ...current, surface: next })),
+    []
+  );
+  // A different step or surface is a different page: it starts at its top.
+  // Jumps inside one surface (the trial kit row, a publish receipt) keep the
+  // founder where they are.
+  const shownView = useRef({ step, surface });
   useEffect(() => {
-    if (step !== "results") setSurface(DEFAULT_SURFACE);
-  }, [step]);
+    if (shownView.current.step === step && shownView.current.surface === surface) return;
+    shownView.current = { step, surface };
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step, surface]);
   const reachable = useMemo(() => {
     const steps: Step[] = ["input"];
     if (f.profile) steps.push("profile");
@@ -211,13 +236,10 @@ export default function AppPage() {
       }`}
     >
       {workspaceNav && (
-        <>
-          <div className="no-print sticky top-8 hidden w-48 shrink-0 lg:block">
-            {brand}
-            <AppSidebar items={nav.items} onSelect={navigate} />
-          </div>
-          <AppBottomBar items={nav.items} onSelect={navigate} />
-        </>
+        <div className="no-print sticky top-8 hidden w-48 shrink-0 lg:block">
+          {brand}
+          <AppSidebar items={nav.items} onSelect={navigate} />
+        </div>
       )}
       <div className={workspaceNav ? "min-w-0 flex-1" : undefined}>
         {/* From lg up the workspace's brand sits above its sidebar, so the header
@@ -294,6 +316,7 @@ export default function AppPage() {
           />
         )}
       </div>
+      {workspaceNav && <AppBottomBar items={nav.items} onSelect={navigate} />}
     </main>
   );
 }

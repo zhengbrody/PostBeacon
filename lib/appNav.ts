@@ -14,7 +14,7 @@ export type Surface = "today" | "agent" | "plan" | "timeline" | "review";
 export type AppNavId = Surface | "setup";
 
 /** Setup: no plan yet, the Stepper is the only navigation. */
-export type AppNavMode = "setup" | "workspace";
+type AppNavMode = "setup" | "workspace";
 
 export interface AppNavItem {
   id: AppNavId;
@@ -52,8 +52,46 @@ const SURFACES: ReadonlyArray<{ id: Surface; label: string }> = [
   { id: "review", label: "Review" },
 ];
 
-export function appNavMode(hasResult: boolean): AppNavMode {
-  return hasResult ? "workspace" : "setup";
+/**
+ * Whose workspace the open surface belongs to. A surface chosen for one
+ * account, project or example must not be where the next one opens.
+ */
+export interface NavContext {
+  userId: string | null;
+  /** Empty until the project's first save gives it an id. */
+  projectId: string;
+  demo: boolean;
+  inWorkspace: boolean;
+}
+
+export function sameNavContext(a: NavContext, b: NavContext): boolean {
+  return (
+    a.userId === b.userId &&
+    a.projectId === b.projectId &&
+    a.demo === b.demo &&
+    a.inWorkspace === b.inWorkspace
+  );
+}
+
+/**
+ * The surface after the context changed. It survives only inside one
+ * workspace: leaving for a setup step, another account, another project or
+ * the example returns it to Today. A project's first save (no id, then an id)
+ * is the same project. Entering the workspace keeps what was just chosen, so
+ * a nav click from a setup step lands where it points.
+ */
+export function surfaceAfter(
+  prev: NavContext,
+  next: NavContext,
+  surface: Surface
+): Surface {
+  const sameProject = prev.projectId === next.projectId || prev.projectId === "";
+  return next.inWorkspace &&
+    prev.userId === next.userId &&
+    prev.demo === next.demo &&
+    sameProject
+    ? surface
+    : DEFAULT_SURFACE;
 }
 
 /** Setup opens Diagnose; a plan without a profile falls back to Analyze. */
@@ -62,7 +100,7 @@ function setupStep(reachable: readonly NavStep[]): NavStep {
 }
 
 export function deriveAppNav(input: AppNavInput): AppNav {
-  const mode = appNavMode(input.hasResult);
+  const mode: AppNavMode = input.hasResult ? "workspace" : "setup";
   const onSetupStep = input.step !== "results";
   if (mode === "setup") return { mode, showStepper: true, items: [] };
 

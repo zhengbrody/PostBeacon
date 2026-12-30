@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SURFACE,
-  appNavMode,
+  surfaceAfter,
+  sameNavContext,
+  type NavContext,
   appNavTarget,
   deriveAppNav,
   type AppNavInput,
@@ -25,8 +27,6 @@ const active = (nav: ReturnType<typeof deriveAppNav>) =>
 
 describe("mode", () => {
   it("is setup until a plan exists, on every step", () => {
-    expect(appNavMode(false)).toBe("setup");
-    expect(appNavMode(true)).toBe("workspace");
     for (const step of ["input", "profile", "strategy"] as const) {
       const nav = deriveAppNav({
         step,
@@ -124,5 +124,55 @@ describe("where a click leads", () => {
     expect(workspace({ reachable: [] }).items.every((item) => item.enabled === false)).toBe(
       true
     );
+  });
+});
+
+describe("which workspace a surface belongs to", () => {
+  const open: NavContext = { userId: "a", projectId: "p1", demo: false, inWorkspace: true };
+  const after = (next: Partial<NavContext>, prev: Partial<NavContext> = {}) =>
+    surfaceAfter({ ...open, ...prev }, { ...open, ...next }, "review");
+
+  it("returns to Today for another account, including signing out", () => {
+    expect(after({ userId: "b" })).toBe("today");
+    expect(after({ userId: null })).toBe("today");
+    expect(after({ userId: "a" }, { userId: null })).toBe("today");
+  });
+
+  it("returns to Today for another project", () => {
+    expect(after({ projectId: "p2" })).toBe("today");
+    expect(after({ projectId: "" })).toBe("today");
+  });
+
+  it("returns to Today when the example opens or closes, with or without a sign-in", () => {
+    expect(after({ demo: true, projectId: "" })).toBe("today");
+    expect(after({ demo: true })).toBe("today");
+    expect(after({ demo: false }, { demo: true })).toBe("today");
+    expect(after({ userId: "b" }, { userId: null, demo: true, projectId: "" })).toBe(
+      "today"
+    );
+  });
+
+  it("returns to Today on leaving the workspace for a setup step", () => {
+    expect(after({ inWorkspace: false })).toBe("today");
+  });
+
+  it("keeps the surface when a project is saved for the first time", () => {
+    expect(after({ projectId: "p1" }, { projectId: "" })).toBe("review");
+  });
+
+  it("keeps the surface a nav click chose while entering the workspace", () => {
+    expect(after({ inWorkspace: true }, { inWorkspace: false })).toBe("review");
+  });
+
+  it("compares every part of the context", () => {
+    expect(sameNavContext(open, { ...open })).toBe(true);
+    for (const patch of [
+      { userId: null },
+      { projectId: "" },
+      { demo: true },
+      { inWorkspace: false },
+    ]) {
+      expect(sameNavContext(open, { ...open, ...patch })).toBe(false);
+    }
   });
 });

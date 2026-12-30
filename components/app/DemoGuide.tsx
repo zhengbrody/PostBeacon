@@ -97,7 +97,7 @@ export function DemoGuide({
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-56" aria-live="polite">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-300">
             Example · Step {activeIndex + 1} of {STEPS.length} · {active.label}
           </p>
           <h2 className="mt-0.5 text-sm font-semibold text-neutral-100">{active.title}</h2>

@@ -4,7 +4,7 @@ type OnSelect = (id: AppNavId) => void;
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-neutral-400">
+    <span className="min-w-5 rounded-full bg-accent-600/20 px-1.5 text-center text-xs font-semibold text-accent-200">
       <span className="sr-only">, </span>
       {value}
       <span className="sr-only"> waiting</span>
@@ -49,7 +49,11 @@ export function AppSidebar({
   );
 }
 
-/** The same items below `lg`: a fixed bar; Setup lives in the page header there. */
+/**
+ * The same items below `lg`: a fixed bar; Setup lives in the page header there.
+ * The page renders it after the content, so focus reaches it last, and only
+ * one of the two "Workspace" navs is displayed at any width.
+ */
 export function AppBottomBar({
   items,
   onSelect,
