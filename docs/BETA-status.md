@@ -14,7 +14,7 @@ Updated 2026-12-27. One page for "what can a founder do on postbeacon.app today"
 | Measure at 24h and 72h | live | Enter the numbers you see |
 | One product task per week | live | Today → This week's task |
 | People to contact | live | Add a person, agent drafts, you send |
-| One update becomes one invitation | live | Today → More tools → Update to invitation; you post and send |
+| One update becomes one invitation | live | Today → Your tools → Update to invitation; you post and send |
 | 24h and 72h check-ins for an invitation | live | Record what you saw, "Nothing yet" or "I didn't check"; no verdict |
 | Contact marked invited, paused or don't contact again | live | People to contact; your own report, nothing is sent |
 | Edit and copy the signed-out preview draft | live | Signed-out preview; the edit stays in the browser |

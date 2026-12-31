@@ -24,13 +24,17 @@ import { OutcomePanel } from "@/components/app/results/OutcomePanel";
 import { OpportunityWorkbench } from "@/components/app/results/OpportunityWorkbench";
 import { DailyResearchMission } from "@/components/app/results/DailyResearchMission";
 import { BufferPublishingCard } from "@/components/app/results/BufferPublishingCard";
-import { ToolDisclosure } from "@/components/app/results/ToolDisclosure";
+import { ToolDisclosure, ToolLinkRow } from "@/components/app/results/ToolDisclosure";
+import { ProgressSummary } from "@/components/app/results/ProgressSummary";
 import {
   CHECKING_STATUS,
   outreachStatus,
+  placeTools,
   roundStatus,
   trialKitStatus,
   weeklyTaskStatus,
+  type ToolId,
+  type ToolRow,
   type ToolStatus,
 } from "@/lib/toolStatus";
 import { deriveToday, type TodayAction } from "@/lib/today";
@@ -185,8 +189,11 @@ export function ResultsView({
     trialChecked: boolean
   ) => void;
 }) {
-  const agentEntry = useRef<HTMLDivElement>(null);
-  const [agentOpenSignal, setAgentOpenSignal] = useState(0);
+  // A jump to a tool row on the Agent surface: which row to open, and a count
+  // so the same row can be asked for twice.
+  const agentRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
+  const [agentJump, setAgentJump] = useState<{ id: ToolId; count: number }>();
+  const pendingJump = useRef<ToolId | undefined>(undefined);
   // The two remote tools know their own state; they report it up for their row.
   const [dailyStatus, setDailyStatus] = useState<ToolStatus>(CHECKING_STATUS);
   const [publishingStatus, setPublishingStatus] = useState<ToolStatus>(CHECKING_STATUS);
@@ -262,6 +269,59 @@ export function ResultsView({
           memory.bannedClaims
         )
       : undefined;
+
+  const toolStatuses: Record<ToolId, ToolStatus> = {
+    "weekly-task": weeklyTaskStatus(workspace.weeklyTask),
+    round: roundStatus(workspace.rounds, round.now),
+    outreach: outreachStatus(workspace.outreach),
+    "trial-kit": trialKitStatus({
+      research: workspace.opportunityResearch,
+      agent: {
+        checking: growthAgent.checking,
+        busy: growthAgent.busy,
+        error: growthAgent.error,
+        activeRuns: growthAgent.runs.filter(
+          (run) => run.status === "queued" || run.status === "running"
+        ).length,
+        readyRuns: growthAgent.runs.filter((run) => run.status === "ready").length,
+        failedRuns: growthAgent.runs.filter((run) => run.status === "failed").length,
+      },
+      readyPlans: (workspace.plannedExperiments ?? []).filter(
+        (plan) => plan.status === "planned" || plan.status === "ready"
+      ).length,
+    }),
+    "daily-research": dailyStatus,
+    "scheduled-publishing": publishingStatus,
+  };
+  const tools = placeTools(
+    {
+      hasProfile: Boolean(profile),
+      hasGoal: Boolean(workspace.successContract),
+      hasProductUrl: Boolean(productUrl),
+      saved: demo || Boolean(projectId),
+    },
+    toolStatuses
+  );
+  /** Opens the Agent surface; with a row, opens that row and brings it into view. */
+  const openAgentTool = (id?: ToolId) => {
+    if (id) {
+      pendingJump.current = id;
+      setAgentJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
+    }
+    setSurface("agent");
+  };
+  // After the page has put the new surface at its top, bring the row into view.
+  useEffect(() => {
+    const id = pendingJump.current;
+    if (!id || surface !== "agent") return;
+    pendingJump.current = undefined;
+    const frame = requestAnimationFrame(() => {
+      const row = agentRows.current[id];
+      row?.scrollIntoView({ behavior: "smooth", block: "start" });
+      row?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [agentJump, surface]);
 
   // Print / Cmd+P: force-mount the FULL report so the PDF is the whole plan.
   const [printing, setPrinting] = useState(false);
@@ -513,6 +573,113 @@ export function ResultsView({
       />
     ) : undefined;
 
+  /** One tool as its row. Which surface shows it is `placeTools`' decision. */
+  const toolRow = ({ id, title }: ToolRow) => {
+    const status = toolStatuses[id];
+    if (!profile) return null;
+    if (id === "weekly-task")
+      return (
+        <ToolDisclosure key={id} title={title} status={status}>
+          <WeeklyTaskCard
+            key={`weekly:${ownerId ?? ""}:${projectId}:${demo}:${weeklyTask.task?.id ?? ""}`}
+            controller={weeklyTask}
+            workspace={workspace}
+            facts={facts}
+            productName={profile.name}
+            productUrl={productUrl ?? ""}
+            demo={demo}
+          />
+        </ToolDisclosure>
+      );
+    if (id === "round")
+      return (
+        <ToolDisclosure key={id} title={title} status={status}>
+          <RoundCard controller={round} />
+        </ToolDisclosure>
+      );
+    if (id === "outreach")
+      return (
+        <ToolDisclosure key={id} title={title} status={status}>
+          <OutreachCard controller={outreach} />
+        </ToolDisclosure>
+      );
+    const contract = workspace.successContract;
+    if (!contract || !productUrl) return null;
+    return (
+      <div
+        key={id}
+        ref={(node) => {
+          agentRows.current[id] = node;
+        }}
+        tabIndex={-1}
+        aria-label={id === "trial-kit" ? "Growth Agent workbench" : title}
+      >
+        <ToolDisclosure
+          title={title}
+          status={status}
+          openSignal={agentJump?.id === id ? agentJump.count : 0}
+        >
+          {id === "trial-kit" ? (
+            <OpportunityWorkbench
+              key={`${projectId}:${productUrl}:${demo}`}
+              profile={profile}
+              facts={facts}
+              contract={contract}
+              bannedClaims={memory.bannedClaims}
+              productUrl={productUrl}
+              provider={provider}
+              research={workspace.opportunityResearch}
+              queue={workspace.plannedExperiments ?? []}
+              draftCounts={Object.fromEntries(
+                result.content.map((c) => [c.platformId, c.posts.length])
+              )}
+              loading={loading}
+              demo={demo}
+              agent={growthAgent}
+              onReviewAgent={onReviewAgent}
+              onResearch={onResearchOpportunities}
+              onClear={onClearOpportunityResearch}
+              onQueue={(researchId, opportunityId, rulesChecked, trialChecked) => {
+                onQueueOpportunity(researchId, opportunityId, rulesChecked, trialChecked);
+                setFocusedPlanId(opportunityId);
+              }}
+            />
+          ) : id === "daily-research" ? (
+            <DailyResearchMission
+              key={`daily:${ownerId ?? ""}:${projectId}:${demo}`}
+              ownerId={ownerId}
+              projectId={projectId}
+              demo={demo}
+              profile={profile}
+              facts={facts}
+              contract={contract}
+              productUrl={productUrl}
+              bannedClaims={memory.bannedClaims}
+              initialBrief={workspace.opportunityResearch?.input}
+              onRunsChanged={growthAgent.refresh}
+              onStatus={setDailyStatus}
+            />
+          ) : (
+            <BufferPublishingCard
+              key={`publishing:${ownerId ?? ""}:${projectId}:${demo}`}
+              ownerId={ownerId}
+              projectId={projectId}
+              demo={demo}
+              result={result}
+              profile={profile}
+              facts={facts}
+              contract={contract}
+              plans={workspace.plannedExperiments ?? []}
+              bannedClaims={memory.bannedClaims}
+              productUrl={productUrl}
+              onStatus={setPublishingStatus}
+            />
+          )}
+        </ToolDisclosure>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6">
       {demo && (
@@ -562,15 +729,10 @@ export function ResultsView({
           onOpenContent={() => setSurface("plan")}
           onOpenReview={() => setSurface("review")}
           onOpenAgent={() => {
-            if (!agentEntry.current) {
-              if (!workspace.successContract || !profile || !productUrl) onCompleteSetup();
-              else void onSaveProject();
-              return;
-            }
-            // The trial kit lives in a closed row below Today: open it first.
-            setAgentOpenSignal((count) => count + 1);
-            agentEntry.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-            agentEntry.current?.focus({ preventScroll: true });
+            if (tools.agentTools === "needs-setup") onCompleteSetup();
+            else if (tools.agentTools === "needs-save") void onSaveProject();
+            // The trial kit is a row on the Agent surface: go there and open it.
+            else openAgentTool("trial-kit");
           }}
           onAskCopilot={(action, direction, postIdx) => {
             if (demo) return demoOnlyNotice("Copilot");
@@ -611,16 +773,6 @@ export function ResultsView({
             setOutcomeFor({ experimentId: experiment.id, checkpoint: "manual" })
           }
           onOpenProgress={() => setSurface("timeline")}
-          emailRemindersAvailable={emailRemindersAvailable}
-          emailRemindersEnabled={workspace.reminderPreferences?.email === true}
-          onToggleEmailReminders={(enabled) =>
-            onToggleEmailReminders(
-              enabled,
-              typeof Intl !== "undefined"
-                ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                : undefined
-            )
-          }
         />
       )}
 
@@ -647,149 +799,50 @@ export function ResultsView({
         />
       )}
 
-      {surface === "today" && !printing && (
-        <section aria-labelledby="more-tools" className="no-print space-y-3">
-          <h2
-            id="more-tools"
-            className="text-xs font-semibold uppercase tracking-wider text-neutral-400"
-          >
-            More tools
-          </h2>
-          {profile && (
-            <ToolDisclosure
-              title="This week's task"
-              status={weeklyTaskStatus(workspace.weeklyTask)}
-            >
-              <WeeklyTaskCard
-                key={`weekly:${ownerId ?? ""}:${projectId}:${demo}:${weeklyTask.task?.id ?? ""}`}
-                controller={weeklyTask}
-                workspace={workspace}
-                facts={facts}
-                productName={profile.name}
-                productUrl={productUrl ?? ""}
-                demo={demo}
+      {surface === "today" &&
+        !printing &&
+        tools.today.length + tools.pointers.length > 0 && (
+          <section aria-labelledby="today-tools" className="no-print space-y-2">
+            <h2 id="today-tools" className="text-xs font-semibold text-neutral-400">
+              Your tools
+            </h2>
+            {tools.today.map(toolRow)}
+            {tools.pointers.map((pointer) => (
+              <ToolLinkRow
+                key={pointer.id ?? "agent-setup"}
+                title={pointer.title}
+                status={pointer.status}
+                onOpen={() => openAgentTool(pointer.id)}
               />
-            </ToolDisclosure>
-          )}
-          {profile && (
-            <ToolDisclosure
-              title="Update to invitation"
-              status={roundStatus(workspace.rounds, round.now)}
-            >
-              <RoundCard controller={round} />
-            </ToolDisclosure>
-          )}
-          {profile && workspace.successContract && (
-            <ToolDisclosure
-              title="People to contact"
-              status={outreachStatus(workspace.outreach)}
-            >
-              <OutreachCard controller={outreach} />
-            </ToolDisclosure>
-          )}
-          {profile && workspace.successContract && productUrl && (demo || projectId) ? (
-            <>
-              <div ref={agentEntry} tabIndex={-1} aria-label="Growth Agent workbench">
-                <ToolDisclosure
-                  title="Product trial kit"
-                  status={trialKitStatus({
-                    research: workspace.opportunityResearch,
-                    agent: {
-                      checking: growthAgent.checking,
-                      busy: growthAgent.busy,
-                      error: growthAgent.error,
-                      activeRuns: growthAgent.runs.filter(
-                        (run) => run.status === "queued" || run.status === "running"
-                      ).length,
-                      readyRuns: growthAgent.runs.filter((run) => run.status === "ready")
-                        .length,
-                      failedRuns: growthAgent.runs.filter((run) => run.status === "failed")
-                        .length,
-                    },
-                    readyPlans: (workspace.plannedExperiments ?? []).filter(
-                      (plan) => plan.status === "planned" || plan.status === "ready"
-                    ).length,
-                  })}
-                  openSignal={agentOpenSignal}
-                >
-                  <OpportunityWorkbench
-                    key={`${projectId}:${productUrl}:${demo}`}
-                    profile={profile}
-                    facts={facts}
-                    contract={workspace.successContract}
-                    bannedClaims={memory.bannedClaims}
-                    productUrl={productUrl}
-                    provider={provider}
-                    research={workspace.opportunityResearch}
-                    queue={workspace.plannedExperiments ?? []}
-                    draftCounts={Object.fromEntries(
-                      result.content.map((c) => [c.platformId, c.posts.length])
-                    )}
-                    loading={loading}
-                    demo={demo}
-                    agent={growthAgent}
-                    onReviewAgent={onReviewAgent}
-                    onResearch={onResearchOpportunities}
-                    onClear={onClearOpportunityResearch}
-                    onQueue={(researchId, opportunityId, rulesChecked, trialChecked) => {
-                      onQueueOpportunity(
-                        researchId,
-                        opportunityId,
-                        rulesChecked,
-                        trialChecked
-                      );
-                      setFocusedPlanId(opportunityId);
-                    }}
-                  />
-                </ToolDisclosure>
-              </div>
-              <ToolDisclosure title="Daily research" status={dailyStatus}>
-                <DailyResearchMission
-                  key={`daily:${ownerId ?? ""}:${projectId}:${demo}`}
-                  ownerId={ownerId}
-                  projectId={projectId}
-                  demo={demo}
-                  profile={profile}
-                  facts={facts}
-                  contract={workspace.successContract}
-                  productUrl={productUrl}
-                  bannedClaims={memory.bannedClaims}
-                  initialBrief={workspace.opportunityResearch?.input}
-                  onRunsChanged={growthAgent.refresh}
-                  onStatus={setDailyStatus}
-                />
-              </ToolDisclosure>
-              <ToolDisclosure title="Scheduled publishing" status={publishingStatus}>
-                <BufferPublishingCard
-                  key={`publishing:${ownerId ?? ""}:${projectId}:${demo}`}
-                  ownerId={ownerId}
-                  projectId={projectId}
-                  demo={demo}
-                  result={result}
-                  profile={profile}
-                  facts={facts}
-                  contract={workspace.successContract}
-                  plans={workspace.plannedExperiments ?? []}
-                  bannedClaims={memory.bannedClaims}
-                  productUrl={productUrl}
-                  onStatus={setPublishingStatus}
-                />
-              </ToolDisclosure>
-            </>
+            ))}
+          </section>
+        )}
+
+      {/* Mounted on every surface and shown on Agent: a tool's work and its
+          status are not lost when the founder looks at Today. */}
+      {!printing && (
+        <section
+          aria-labelledby="agent-tools"
+          hidden={surface !== "agent"}
+          className="no-print space-y-2"
+        >
+          <h2 id="agent-tools" className="text-xs font-semibold text-neutral-400">
+            Agent tools
+          </h2>
+          {tools.agentTools === "ready" ? (
+            tools.agent.map(toolRow)
           ) : (
             <Card className="p-5 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent-300">
-                Growth Agent
-              </p>
+              <p className="text-xs font-semibold text-accent-300">Growth Agent</p>
               <h3 className="mt-2 text-xl font-semibold">
                 Give your next experiment a clear goal
               </h3>
               <p className="my-3 text-sm text-neutral-400">
-                {!workspace.successContract || !profile || !productUrl
+                {tools.agentTools === "needs-setup"
                   ? "This saved plan needs a product profile and success definition before preparing a CMO trial kit. Your old plan is preserved."
                   : "Save this project to your account before starting a persistent task. No research runs in the background yet."}
               </p>
-              {!workspace.successContract || !profile || !productUrl ? (
+              {tools.agentTools === "needs-setup" ? (
                 <Button onClick={onCompleteSetup}>Complete experiment setup →</Button>
               ) : (
                 <Button onClick={() => void onSaveProject()}>Save project first →</Button>
@@ -831,7 +884,22 @@ export function ResultsView({
       )}
 
       {surface === "timeline" && !printing && (
-        <TimelineTab workspace={workspace} activeExperiment={activeExperiment} />
+        <>
+          <ProgressSummary
+            view={derivedToday}
+            emailRemindersAvailable={emailRemindersAvailable}
+            emailRemindersEnabled={workspace.reminderPreferences?.email === true}
+            onToggleEmailReminders={(enabled) =>
+              onToggleEmailReminders(
+                enabled,
+                typeof Intl !== "undefined"
+                  ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                  : undefined
+              )
+            }
+          />
+          <TimelineTab workspace={workspace} activeExperiment={activeExperiment} />
+        </>
       )}
 
       {surface === "review" && !printing && (

@@ -58,7 +58,21 @@ describe("explicit publishing handoff", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const view = await mount();
     try {
-      expect(view.container.textContent).toContain("browser history");
+      // The composer sits under More, closed at first: it cannot be pressed
+      // until its disclosure text is on screen above it.
+      const composer = view.button("Send draft to X composer ↗");
+      const panel = composer.closest("[hidden]");
+      expect(panel).not.toBeNull();
+      await act(async () => view.button("More").click());
+      expect(composer.closest("[hidden]")).toBeNull();
+      const notice = document.getElementById(
+        composer.getAttribute("aria-describedby") ?? ""
+      ) as HTMLElement;
+      expect(notice.textContent).toContain("browser history");
+      expect(panel?.contains(notice)).toBe(true);
+      expect(
+        notice.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(open).not.toHaveBeenCalled();
       const body = "Review this updated sample instead.";
       await view.render({

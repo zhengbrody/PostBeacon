@@ -127,3 +127,112 @@ export function trialKitStatus(input: {
   if (input.agent.checking) return idle("Checking…");
   return idle("Not started");
 }
+
+/**
+ * M29.1 where each tool row lives, derived once. Today keeps the three tools a
+ * founder works by hand; the three the agent works sit on the Agent surface.
+ * `ResultsView` renders both lists from here and keeps no list of its own.
+ */
+export type ToolId =
+  | "weekly-task"
+  | "round"
+  | "outreach"
+  | "trial-kit"
+  | "daily-research"
+  | "scheduled-publishing";
+
+export type ToolSurface = "today" | "agent";
+
+/** What a tool needs before its row can exist. */
+type ToolNeed = "profile" | "goal" | "saved-goal";
+
+const TOOLS: ReadonlyArray<{
+  id: ToolId;
+  title: string;
+  surface: ToolSurface;
+  needs: ToolNeed;
+}> = [
+  { id: "weekly-task", title: "This week's task", surface: "today", needs: "profile" },
+  { id: "round", title: "Update to invitation", surface: "today", needs: "profile" },
+  { id: "outreach", title: "People to contact", surface: "today", needs: "goal" },
+  { id: "trial-kit", title: "Product trial kit", surface: "agent", needs: "saved-goal" },
+  { id: "daily-research", title: "Daily research", surface: "agent", needs: "saved-goal" },
+  {
+    id: "scheduled-publishing",
+    title: "Scheduled publishing",
+    surface: "agent",
+    needs: "saved-goal",
+  },
+];
+
+export interface ToolAvailability {
+  hasProfile: boolean;
+  /** A success definition exists. */
+  hasGoal: boolean;
+  hasProductUrl: boolean;
+  /** The example, or a project that has an id. */
+  saved: boolean;
+}
+
+export interface ToolRow {
+  id: ToolId;
+  title: string;
+}
+
+/** A row on Today that leads to a tool on the Agent surface. */
+export interface ToolPointer {
+  /** The Agent row to open; absent when the agent tools are not set up yet. */
+  id?: ToolId;
+  title: string;
+  status: ToolStatus;
+}
+
+export interface ToolPlacement {
+  today: ToolRow[];
+  agent: ToolRow[];
+  /**
+   * Why the Agent surface has no tool rows: the plan lacks a profile, goal or
+   * product URL ("needs-setup"), or the project has no id yet ("needs-save").
+   */
+  agentTools: "ready" | "needs-setup" | "needs-save";
+  /**
+   * Agent rows whose status needs the founder, and missing agent setup. They
+   * stay visible on Today as one-line links, so moving a tool never hides
+   * something that is waiting.
+   */
+  pointers: ToolPointer[];
+}
+
+export function placeTools(
+  availability: ToolAvailability,
+  statuses: Partial<Record<ToolId, ToolStatus>> = {}
+): ToolPlacement {
+  const { hasProfile, hasGoal, hasProductUrl, saved } = availability;
+  const complete = hasProfile && hasGoal && hasProductUrl;
+  const met: Record<ToolNeed, boolean> = {
+    profile: hasProfile,
+    goal: hasProfile && hasGoal,
+    "saved-goal": complete && saved,
+  };
+  const rows = (surface: ToolSurface): ToolRow[] =>
+    TOOLS.filter((tool) => tool.surface === surface && met[tool.needs]).map(
+      ({ id, title }) => ({ id, title })
+    );
+  const agent = rows("agent");
+  const agentTools = !complete ? "needs-setup" : saved ? "ready" : "needs-save";
+  const pointers: ToolPointer[] =
+    agentTools === "ready"
+      ? agent.flatMap((row) => {
+          const status = statuses[row.id];
+          return status?.attention ? [{ ...row, status }] : [];
+        })
+      : [
+          {
+            title: "Agent tools",
+            status: waiting(
+              agentTools === "needs-setup" ? "Setup needed" : "Save the project first"
+            ),
+          },
+        ];
+  return { today: rows("today"), agent, agentTools, pointers };
+}

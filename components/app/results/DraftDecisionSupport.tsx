@@ -16,6 +16,10 @@ import type {
   SuccessContract,
 } from "@/lib/types";
 
+/**
+ * The explanation behind a draft: the experiment contract, why this draft and
+ * the share kit. Today folds it under "Why this move"; it gates nothing.
+ */
 export function DraftDecisionSupport({
   content,
   facts,
@@ -23,7 +27,6 @@ export function DraftDecisionSupport({
   profile,
   recommendation,
   successContract,
-  hookChange,
   productUrl,
   variable,
   heldConstant,
@@ -36,7 +39,6 @@ export function DraftDecisionSupport({
   profile: ProductProfile;
   recommendation?: PlatformRecommendation;
   successContract?: SuccessContract;
-  hookChange?: { from: string; to: string };
   productUrl?: string;
   variable?: import("@/lib/types").TestedVariable;
   heldConstant?: string;
@@ -114,18 +116,6 @@ export function DraftDecisionSupport({
           </div>
         </dl>
       </section>
-
-      {hookChange && (
-        <div
-          className="rounded-lg border border-emerald-900/70 bg-emerald-950/20 px-3 py-2.5 text-xs"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="font-semibold text-emerald-300">Variable changed · Hook</div>
-          <div className="mt-1 text-neutral-500 line-through">{hookChange.from}</div>
-          <div className="mt-1 text-neutral-200">→ {hookChange.to}</div>
-        </div>
-      )}
 
       <details className="group rounded-xl border border-line bg-surface/35">
         <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-neutral-300">

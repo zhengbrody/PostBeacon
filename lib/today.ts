@@ -85,6 +85,21 @@ export interface ActivationProgress {
   nextStep: string;
 }
 
+/**
+ * The one quiet line in Today's header: the first-value path while it is open,
+ * then the week's completed experiments. The detail is on Progress.
+ */
+export function todayHeaderLine(
+  view: Pick<TodayView, "mode" | "loopsThisWeek" | "activation">
+): string {
+  const loops = `${view.loopsThisWeek} completed ${
+    view.loopsThisWeek === 1 ? "experiment" : "experiments"
+  } this week`;
+  return view.mode === "launch"
+    ? `First-value path ${view.activation.completed}/${view.activation.total} · ${loops}`
+    : loops;
+}
+
 const hasScheduledResult = (experiment: Experiment) =>
   experiment.outcomes.some(
     (outcome) => outcome.checkpoint === "24h" || outcome.checkpoint === "72h"

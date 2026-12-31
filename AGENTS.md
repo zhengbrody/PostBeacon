@@ -199,7 +199,9 @@ lib/
                         and the M28.0 retention notice / days-left rule
   historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
                         the archive (newest 50) that keeps published experiments
-  toolStatus.ts         M28.0 one-line status for Today's "More tools" rows
+  toolStatus.ts         M28.0 one-line status for a tool row; M29.1 `placeTools`: THE
+                        list of tool rows per surface (three on Today, three on
+                        Agent) and the Today pointers for Agent rows that wait
   appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
                         the items (Today, Agent, Library, Progress, Review, Setup),
                         the current one, the Today count and where a click leads
@@ -255,7 +257,8 @@ hooks/
   useRound.ts           M28.1 round commands + the one wording request; stale requests abort
   useGuestDraftEdit.ts  M28.1 the guest's edit of the preview draft; browser only
 components/
-  ui/                   Button, Card, Badge, Spinner, Field, Tabs (design system primitives)
+  ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure (design
+                        system primitives)
   app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
                         SourceCoverageReceipt (real fetch/verification/provider receipt +
                         explicit bounded evidence-source inputs),
@@ -274,14 +277,19 @@ components/
                         WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Diagnose and Today),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
-                        UsageBadge, FeedbackCTA
-  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench,
-                        DraftDecisionSupport, ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
+                        UsageBadge, FeedbackCTA (on Review since M29.1)
+  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench
+                        (M29.1: draft, one status line, one action row, "More" and
+                        "Why this move" closed), DraftDecisionSupport,
+                        ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
+                        ProgressSummary (M29.1 week, first-value path and reminders
+                        on Progress),
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
-                        ToolDisclosure (M28.0 status row that opens a tool card),
+                        ToolDisclosure (M28.0 status row that opens a tool card;
+                        ToolLinkRow leads from Today to a row on Agent),
                         RoundCard (M28.1 five answers, wording, checks, manual handoff,
                         24h/72h check-ins)
                         — plus the full report (PlanReport wrapping
@@ -346,6 +354,8 @@ docs/M28.0-protect-and-focus.md  History archive, honest zero read, save before
                         leaving, Today order, retention notice, the parse5 extractor
 docs/M29.0-navigation-shell.md  One navigation and Today in the first screen: the
                         measured before/after, the contract, what is not verified
+docs/M29.1-today-diet.md  Today fits the move: measured before/after, what folded or
+                        moved, the per-state checks, what is not verified
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
