@@ -330,7 +330,7 @@ export function ResultsView({
           : agentSetup.current;
       if (!target) return;
       pendingJump.current = undefined;
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.scrollIntoView({ behavior: "instant", block: "start" });
       target.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);

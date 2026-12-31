@@ -74,9 +74,13 @@ export function ToolDisclosure({
   useEffect(() => {
     if (status.attention) setOpen(true);
   }, [status.attention]);
-  useEffect(() => {
+  // Opened from outside during render, not in an effect: whoever asked can
+  // scroll to the row in the same commit and find it at its full height.
+  const [signal, setSignal] = useState(0);
+  if (signal !== openSignal) {
+    setSignal(openSignal);
     if (openSignal > 0) setOpen(true);
-  }, [openSignal]);
+  }
 
   return (
     <div className="rounded-xl border border-line">
