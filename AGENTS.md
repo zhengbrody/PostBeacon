@@ -374,8 +374,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 129 files /
-                        2368 offline tests as of 2026-12-30; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 130 files /
+                        2383 offline tests as of 2026-12-31; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -503,6 +503,25 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-31**: **M29.1 — Today fits the move, not the manual** (PR #47). Measured
+  first on the example project at 1024×768: Today was 2261 px tall with the "I published
+  it" button at 1473 px and 33 visible controls. The header is one block; the move card
+  shows the draft right after the lifecycle bar, then one status line and one action row
+  (Copy draft, Edit draft, I published it, More). More holds the X composer under its
+  draft-in-URL notice, De-AI, Sharpen, Regenerate and Open in Library; the Experiment
+  contract, Why this draft and Share kit sit in one closed "Why this move". The week
+  detail and the reminders line moved to Progress, the feedback line to Review, and the
+  trial kit, daily research and scheduled publishing rows to the Agent surface
+  (`placeTools` in `lib/toolStatus.ts` is the one list); an Agent row that needs the
+  founder shows a pointer on Today. One build agent, one independent review (SHIP AFTER
+  FIXES: the setup pointer landed a screen above its card; three smaller findings), all
+  fixed. Measured after: 1226 px, the button at 781 px, 23 controls, 215 words outside the
+  draft; at 375 px no overflow and 44 px controls. A blocked truth check, the counter
+  states, a due check-in and the active experiment stay unfolded. Presentation only: no
+  reducer, SQL, env or dependency change, no model request; 2383 offline tests (was
+  2368). NOT verified: anything signed in (Copilot from More, a real save before the
+  Agent jump, daily research and scheduled publishing with server state), 375 px after
+  the review fixes, a real device. See `docs/M29.1-today-diet.md`.
 - **2026-12-30**: **M29.0 — one navigation, and Today in the first screen** (PR #45).
   Measured first on the example project at 1024×768: Today was 3.7 screens, the "Next
   best move" heading started at 1024 px with 19 controls above it, behind a stepper, the
