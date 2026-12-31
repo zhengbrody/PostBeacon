@@ -192,8 +192,10 @@ export function ResultsView({
   // A jump to a tool row on the Agent surface: which row to open, and a count
   // so the same row can be asked for twice.
   const agentRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
-  const [agentJump, setAgentJump] = useState<{ id: ToolId; count: number }>();
-  const pendingJump = useRef<ToolId | undefined>(undefined);
+  const agentSetup = useRef<HTMLDivElement>(null);
+  const [agentJump, setAgentJump] = useState<{ id?: ToolId; count: number }>();
+  const pendingJump = useRef<ToolId | "setup" | undefined>(undefined);
+  const shownSurface = useRef(surface);
   // The two remote tools know their own state; they report it up for their row.
   const [dailyStatus, setDailyStatus] = useState<ToolStatus>(CHECKING_STATUS);
   const [publishingStatus, setPublishingStatus] = useState<ToolStatus>(CHECKING_STATUS);
@@ -302,26 +304,55 @@ export function ResultsView({
     },
     toolStatuses
   );
-  /** Opens the Agent surface; with a row, opens that row and brings it into view. */
+  /**
+   * Opens the Agent surface and lands on what was asked for: a tool row
+   * (opened), or the setup card when the agent tools are not set up yet.
+   */
   const openAgentTool = (id?: ToolId) => {
-    if (id) {
-      pendingJump.current = id;
-      setAgentJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
-    }
+    pendingJump.current = id ?? "setup";
+    setAgentJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
     setSurface("agent");
   };
-  // After the page has put the new surface at its top, bring the row into view.
+  // After the page has put the new surface at its top, bring the target into
+  // view. Leaving Agent drops a jump that never found its target.
   useEffect(() => {
+    const left = shownSurface.current === "agent" && surface !== "agent";
+    shownSurface.current = surface;
+    if (left) pendingJump.current = undefined;
     const id = pendingJump.current;
     if (!id || surface !== "agent") return;
-    pendingJump.current = undefined;
     const frame = requestAnimationFrame(() => {
-      const row = agentRows.current[id];
-      row?.scrollIntoView({ behavior: "smooth", block: "start" });
-      row?.focus({ preventScroll: true });
+      // Without tool rows (not set up, or saved only in this browser) every
+      // jump lands on the card that says what is missing.
+      const target =
+        tools.agentTools === "ready" && id !== "setup"
+          ? agentRows.current[id]
+          : agentSetup.current;
+      if (!target) return;
+      pendingJump.current = undefined;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [agentJump, surface]);
+  }, [agentJump, surface, tools.agentTools]);
+
+  // The move belongs to one account and project. A first save (no id, then an
+  // id) is the same project, so an edit in progress is not reset by it.
+  const [moveScope, setMoveScope] = useState({ ownerId, demo, projectId, count: 0 });
+  if (
+    moveScope.ownerId !== ownerId ||
+    moveScope.demo !== demo ||
+    moveScope.projectId !== projectId
+  ) {
+    const firstSave =
+      moveScope.ownerId === ownerId && moveScope.demo === demo && !moveScope.projectId;
+    setMoveScope({
+      ownerId,
+      demo,
+      projectId,
+      count: firstSave ? moveScope.count : moveScope.count + 1,
+    });
+  }
 
   // Print / Cmd+P: force-mount the FULL report so the PDF is the whole plan.
   const [printing, setPrinting] = useState(false);
@@ -637,6 +668,7 @@ export function ResultsView({
               demo={demo}
               agent={growthAgent}
               onReviewAgent={onReviewAgent}
+              onOpenToday={() => setSurface("today")}
               onResearch={onResearchOpportunities}
               onClear={onClearOpportunityResearch}
               onQueue={(researchId, opportunityId, rulesChecked, trialChecked) => {
@@ -673,6 +705,7 @@ export function ResultsView({
               bannedClaims={memory.bannedClaims}
               productUrl={productUrl}
               onStatus={setPublishingStatus}
+              active={surface === "today" || surface === "agent"}
             />
           )}
         </ToolDisclosure>
@@ -730,8 +763,13 @@ export function ResultsView({
           onOpenReview={() => setSurface("review")}
           onOpenAgent={() => {
             if (tools.agentTools === "needs-setup") onCompleteSetup();
-            else if (tools.agentTools === "needs-save") void onSaveProject();
             // The trial kit is a row on the Agent surface: go there and open it.
+            // An unsaved project is saved first; a failed save stays on Today
+            // with the save error the project bar shows.
+            else if (tools.agentTools === "needs-save")
+              void onSaveProject().then((saved) => {
+                if (saved) openAgentTool("trial-kit");
+              });
             else openAgentTool("trial-kit");
           }}
           onAskCopilot={(action, direction, postIdx) => {
@@ -773,6 +811,7 @@ export function ResultsView({
             setOutcomeFor({ experimentId: experiment.id, checkpoint: "manual" })
           }
           onOpenProgress={() => setSurface("timeline")}
+          moveScope={moveScope.count}
         />
       )}
 
@@ -832,7 +871,12 @@ export function ResultsView({
           {tools.agentTools === "ready" ? (
             tools.agent.map(toolRow)
           ) : (
-            <Card className="p-5 sm:p-6">
+            <Card
+              ref={agentSetup}
+              tabIndex={-1}
+              aria-label="Growth Agent setup"
+              className="p-5 sm:p-6"
+            >
               <p className="text-xs font-semibold text-accent-300">Growth Agent</p>
               <h3 className="mt-2 text-xl font-semibold">
                 Give your next experiment a clear goal

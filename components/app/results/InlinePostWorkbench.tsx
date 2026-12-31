@@ -48,6 +48,7 @@ export function InlinePostWorkbench({
   currentTrialContextKey,
   trialPlans = [],
   bannedClaims = [],
+  moveScope = 0,
 }: {
   content: PlatformContent;
   facts: Fact[];
@@ -67,6 +68,8 @@ export function InlinePostWorkbench({
   currentTrialContextKey?: string;
   trialPlans?: import("@/lib/types").PlannedExperiment[];
   bannedClaims?: string[];
+  /** Changes when the account or project does: a different move, same ids. */
+  moveScope?: number;
 }) {
   const requestedIsAvailable =
     defaultPostIdx !== undefined &&
@@ -82,6 +85,7 @@ export function InlinePostWorkbench({
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState(DRAFT_READY);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const moreId = useId();
   const [hookChange, setHookChange] = useState<{ from: string; to: string }>();
   const handoffNoticeId = useId();
@@ -95,7 +99,10 @@ export function InlinePostWorkbench({
     setEditing(false);
     setHookChange(undefined);
     setFeedback(DRAFT_READY);
-  }, [content.platformId, firstAvailable]);
+    // A new move opens as the last one did: with its extras closed.
+    setMoreOpen(false);
+    setWhyOpen(false);
+  }, [content.platformId, firstAvailable, moveScope]);
 
   useEffect(() => {
     if (!wasLoading.current && loading)
@@ -519,7 +526,7 @@ export function InlinePostWorkbench({
         </div>
       </div>
 
-      <Disclosure label="Why this move">
+      <Disclosure label="Why this move" open={whyOpen} onOpenChange={setWhyOpen}>
         <div className="p-3 sm:p-4">
           <DraftDecisionSupport
             content={content}

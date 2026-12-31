@@ -66,6 +66,23 @@ describe("publishing hook fail-closed ownership and request ordering", () => {
       await hook.unmount();
     }
   });
+  it("mounted but not on screen: the first read runs, window focus reads nothing more", async () => {
+    const hook = await mountHook(
+      () => useBufferPublishing("A", "p", false, false),
+      undefined
+    );
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(calls.bufferConnections).toHaveBeenCalledTimes(1);
+      expect(calls.bufferDeliveries).toHaveBeenCalledTimes(1);
+      expect(hook.current.connection).toEqual(connection);
+    } finally {
+      await hook.unmount();
+    }
+  });
   it("suppresses double click and discards an old connection command after A→B→A", async () => {
     const old = deferred<BufferConnectionResult>(),
       fresh = deferred<BufferConnectionResult>();

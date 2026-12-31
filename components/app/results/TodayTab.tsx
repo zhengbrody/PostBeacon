@@ -220,6 +220,7 @@ export function TodayTab({
   currentTrialContextKey,
   trialPlans,
   bannedClaims,
+  moveScope,
   onAskExperiment,
   onRecordEarly,
   onOpenProgress,
@@ -234,6 +235,7 @@ export function TodayTab({
   currentTrialContextKey?: string;
   trialPlans?: PlannedExperiment[];
   bannedClaims?: string[];
+  moveScope?: number;
   facts: Fact[];
   profile?: ProductProfile | null;
   primaryContent?: PlatformContent;
@@ -338,6 +340,7 @@ export function TodayTab({
               currentTrialContextKey={currentTrialContextKey}
               trialPlans={trialPlans}
               bannedClaims={bannedClaims}
+              moveScope={moveScope}
               posted={posted}
               defaultPostIdx={primary.postIdx}
               loading={handlers.loading}

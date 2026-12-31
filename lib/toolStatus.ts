@@ -141,7 +141,7 @@ export type ToolId =
   | "daily-research"
   | "scheduled-publishing";
 
-export type ToolSurface = "today" | "agent";
+type ToolSurface = "today" | "agent";
 
 /** What a tool needs before its row can exist. */
 type ToolNeed = "profile" | "goal" | "saved-goal";
@@ -180,7 +180,7 @@ export interface ToolRow {
 }
 
 /** A row on Today that leads to a tool on the Agent surface. */
-export interface ToolPointer {
+interface ToolPointer {
   /** The Agent row to open; absent when the agent tools are not set up yet. */
   id?: ToolId;
   title: string;

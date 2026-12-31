@@ -68,6 +68,7 @@ export function BufferPublishingCard({
   bannedClaims,
   productUrl,
   onStatus,
+  active = true,
 }: {
   ownerId: string | null | undefined;
   projectId: string;
@@ -81,8 +82,10 @@ export function BufferPublishingCard({
   productUrl: string;
   /** Reports one line for the collapsed row; an enabled deployment opens it. */
   onStatus?: (status: ToolStatus) => void;
+  /** False on a surface that does not show this card: no refresh on window focus. */
+  active?: boolean;
 }) {
-  const remote = useBufferPublishing(ownerId, projectId, demo);
+  const remote = useBufferPublishing(ownerId, projectId, demo, active);
   const statusText = demo
     ? "Fictional example"
     : remote.checking

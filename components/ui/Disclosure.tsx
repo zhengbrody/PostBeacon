@@ -9,16 +9,20 @@ import { useId, useState, type ReactNode } from "react";
  */
 export function Disclosure({
   label,
-  defaultOpen = false,
+  open: controlled,
+  onOpenChange,
   className = "",
   children,
 }: {
   label: ReactNode;
-  defaultOpen?: boolean;
+  /** With `onOpenChange`, the parent owns whether the row is open. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
   const panelId = useId();
   return (
     <div className={`rounded-xl border border-line ${className}`}>
@@ -26,7 +30,7 @@ export function Disclosure({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => (onOpenChange ?? setOwn)(!open)}
         className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm text-neutral-300 transition-colors hover:text-neutral-100"
       >
         <span>{label}</span>

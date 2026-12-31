@@ -252,9 +252,60 @@ describe("what Today never folds", () => {
       "Agent toolsSetup neededOpen in Agent",
     ]);
     expect(ui.shown(ui.button("Complete experiment setup"))).toBe(false);
+    // The pointer lands on the card it points at, not on the top of Agent.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    await act(async () => ui.button("Agent toolsSetup needed").click());
+    expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
     await ui.render({ surface: "agent" });
+    await act(async () => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Growth Agent setup");
     expect(ui.shown(ui.button("Complete experiment setup"))).toBe(true);
     await act(async () => ui.button("Complete experiment setup").click());
     expect(ui.props.onCompleteSetup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("review fixes", () => {
+  it("F2: Open Growth Agent on an unsaved project saves, then goes to Agent in one click", async () => {
+    const research = { ...DEMO_PROJECT.result, schedule: [] };
+    const onSaveProject = vi.fn().mockResolvedValue(true);
+    const ui = await mount({ demo: false, result: research, onSaveProject });
+    await act(async () => ui.button("Open Growth Agent").click());
+    expect(onSaveProject).toHaveBeenCalledTimes(1);
+    expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
+  });
+
+  it("F2: a failed save stays on Today", async () => {
+    const research = { ...DEMO_PROJECT.result, schedule: [] };
+    const onSaveProject = vi.fn().mockResolvedValue(false);
+    const ui = await mount({ demo: false, result: research, onSaveProject });
+    await act(async () => ui.button("Open Growth Agent").click());
+    expect(onSaveProject).toHaveBeenCalledTimes(1);
+    expect(ui.props.onSurface).not.toHaveBeenCalled();
+  });
+
+  it("F3: More and Why this move close when the move changes, not on a re-render", async () => {
+    const ui = await mount();
+    const open = () =>
+      ["More", "Why this move"].map((label) =>
+        ui.button(label).getAttribute("aria-expanded")
+      );
+    await act(async () => ui.button("More").click());
+    await act(async () => ui.button("Why this move").click());
+    await act(async () => ui.button("Edit draft").click());
+    // An unrelated re-render and the project's first save change nothing.
+    await ui.render({ loading: true });
+    await ui.render({ loading: false, demo: true, projectId: "first-save" });
+    expect(open()).toEqual(["true", "true"]);
+    expect(ui.all("textarea").filter(ui.shown)).toHaveLength(2);
+    // The first draft is recorded as posted: the next draft is a new move.
+    await ui.render({ posted: { "twitter-0": true } });
+    expect(open()).toEqual(["false", "false"]);
+    // Another project with the same move ids is a new move too.
+    await act(async () => ui.button("More").click());
+    await ui.render({ projectId: "another-project" });
+    expect(open()).toEqual(["false", "false"]);
   });
 });

@@ -13,7 +13,12 @@ import type { BufferDelivery, BufferDeliveryCommand } from "@/lib/bufferPublishi
 export function useBufferPublishing(
   ownerId: string | null | undefined,
   projectId: string,
-  demo: boolean
+  demo: boolean,
+  /**
+   * False while the card is mounted but not on screen: the first read still
+   * runs, a return to the window does not read again.
+   */
+  active = true
 ) {
   const scope = `${ownerId ?? ""}:${projectId}:${demo}`;
   const current = useRef(scope);
@@ -93,7 +98,7 @@ export function useBufferPublishing(
   }, [scope, ownerId, projectId, demo, refreshKey]);
 
   useEffect(() => {
-    if (!ownerId || !projectId || demo) return;
+    if (!ownerId || !projectId || demo || !active) return;
     let last = 0;
     const onReturn = () => {
       if (
@@ -111,7 +116,7 @@ export function useBufferPublishing(
       window.removeEventListener("focus", onReturn);
       document.removeEventListener("visibilitychange", onReturn);
     };
-  }, [ownerId, projectId, demo, refresh]);
+  }, [ownerId, projectId, demo, active, refresh]);
 
   async function command<T>(
     run: (signal: AbortSignal) => Promise<T>,
