@@ -24,7 +24,7 @@ import { OutcomePanel } from "@/components/app/results/OutcomePanel";
 import { OpportunityWorkbench } from "@/components/app/results/OpportunityWorkbench";
 import { DailyResearchMission } from "@/components/app/results/DailyResearchMission";
 import { BufferPublishingCard } from "@/components/app/results/BufferPublishingCard";
-import { ToolDisclosure, ToolLinkRow } from "@/components/app/results/ToolDisclosure";
+import { ToolDisclosure } from "@/components/app/results/ToolDisclosure";
 import { ProgressSummary } from "@/components/app/results/ProgressSummary";
 import {
   CHECKING_STATUS,
@@ -45,7 +45,10 @@ import {
   plannedActionId,
   type NextMove,
 } from "@/lib/nextMove";
-import type { Surface } from "@/lib/appNav";
+import { toSurface, type LegacySurface, type Surface } from "@/lib/appNav";
+import { deriveAgentActivity, deriveWeekFigures } from "@/lib/home";
+import { activeRound } from "@/lib/round";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { checkpointExplainer, latestRelevantExperiment } from "@/lib/execution";
 import { useNow } from "@/hooks/useNow";
 import { refuseCommands } from "@/lib/readOnly";
@@ -78,12 +81,12 @@ import type {
 } from "@/lib/types";
 
 /**
- * The M19 execution workspace. Today owns Prepare → Publish → Measure → Learn;
- * Library, Progress and Review are projections/reference surfaces. Which
- * surface shows is the page's state (M29.0): the one navigation sets it.
+ * The workspace. Home carries the one task and its content; Agent, Campaigns
+ * and Results are projections of the same state. Which surface shows is the
+ * page's state (M29.0): the one navigation sets it.
  */
 function ResultsWorkspace({
-  surface,
+  surface: surfaceId,
   onSurface: setSurface,
   agentSurface,
   result,
@@ -137,7 +140,8 @@ function ResultsWorkspace({
   onRefused,
   onSaveProject,
 }: {
-  surface: Surface;
+  /** An id from before M30.1 (`timeline`, `review`) opens Results. */
+  surface: Surface | LegacySurface;
   onSurface: (surface: Surface) => void;
   /** The Marketing agent plan, shown on the Agent surface. */
   agentSurface: ReactNode;
@@ -201,6 +205,7 @@ function ResultsWorkspace({
     trialChecked: boolean
   ) => void;
 }) {
+  const surface = toSurface(surfaceId);
   // A jump to a tool row on the Agent surface: which row to open, and a count
   // so the same row can be asked for twice.
   const agentRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
@@ -236,6 +241,8 @@ function ResultsWorkspace({
   const [followUpOpen, setFollowUpOpen] = useState(0);
   const todayRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
   const [todayJump, setTodayJump] = useState<{ id: ToolId; count: number }>();
+  // "What changed" typed on Home, handed to the update form. Page state only.
+  const [updateSeed, setUpdateSeed] = useState({ change: "", count: 0 });
   const [pendingPublish, setPendingPublish] = useState<{
     id: string;
     platformName: string;
@@ -246,11 +253,11 @@ function ResultsWorkspace({
     if (!saved) return;
     setNotice({
       title: demo
-        ? `${pendingPublish.platformName} example experiment started`
-        : `${pendingPublish.platformName} experiment started`,
+        ? `Example post on ${pendingPublish.platformName} recorded`
+        : `Post on ${pendingPublish.platformName} recorded`,
       detail: demo
         ? "Simulated publish only, dated 25 hours ago so the example's 24h check is already open. Nothing was posted."
-        : `Publish recorded in this workspace. The first useful result check opens ${new Date(Date.parse(saved.publishedAt) + 24 * 60 * 60 * 1000).toLocaleString()}; cloud save status is shown separately.`,
+        : `Recorded as posted by you. The 24h check opens ${new Date(Date.parse(saved.publishedAt) + 24 * 60 * 60 * 1000).toLocaleString()}. Whether the project is saved shows in the project bar.`,
     });
     setPendingPublish(undefined);
     setPublishFor(null);
@@ -265,7 +272,7 @@ function ResultsWorkspace({
     () => deriveToday({ launchDate, strategy, result, workspace }, now),
     [launchDate, strategy, result, workspace, now]
   );
-  // THE next move. Today, Review, the follow-up choices and the walkthrough
+  // THE next move. Home, Results, the follow-up choices and the walkthrough
   // all read this one decision.
   const agentRuns = growthAgent.runs;
   const agentChecked = !growthAgent.checking && !growthAgent.error;
@@ -347,15 +354,41 @@ function ResultsWorkspace({
     "daily-research": dailyStatus,
     "scheduled-publishing": publishingStatus,
   };
-  const tools = placeTools(
-    {
-      hasProfile: Boolean(profile),
-      hasGoal: Boolean(workspace.successContract),
-      hasProductUrl: Boolean(productUrl),
-      saved: demo || Boolean(projectId),
-    },
-    toolStatuses
-  );
+  const tools = placeTools({
+    hasProfile: Boolean(profile),
+    hasGoal: Boolean(workspace.successContract),
+    hasProductUrl: Boolean(productUrl),
+    saved: demo || Boolean(projectId),
+  });
+  const week = useMemo(() => deriveWeekFigures(workspace, now), [workspace, now]);
+  // Home's "Agent activity": real records and what waits, nothing else.
+  const activity = deriveAgentActivity({
+    strategy,
+    result,
+    workspace,
+    runs: growthAgent.runs,
+    loading,
+    agentBusy: growthAgent.busy,
+    tools:
+      tools.agentTools === "ready"
+        ? [...tools.today, ...tools.agent].map((row) => ({
+            ...row,
+            status: toolStatuses[row.id],
+          }))
+        : [
+            ...tools.today.map((row) => ({ ...row, status: toolStatuses[row.id] })),
+            {
+              title: "Agent tools",
+              status: {
+                text:
+                  tools.agentTools === "needs-setup"
+                    ? "Setup needed"
+                    : "Save the project first",
+                attention: true,
+              },
+            },
+          ],
+  });
   /**
    * Opens the Agent surface and lands on what was asked for: a tool row
    * (opened), or the setup card when the agent tools are not set up yet.
@@ -388,7 +421,13 @@ function ResultsWorkspace({
     }, 0);
     return () => clearTimeout(timer);
   }, [agentJump, surface, tools.agentTools]);
-  // The same for a tool row on Today: its row opens in the same commit.
+  /** Opens a tool where its row lives: on Home, or on the Agent surface. */
+  const openTool = (id?: ToolId) => {
+    if (!id || !tools.today.some((row) => row.id === id)) return openAgentTool(id);
+    setSurface("today");
+    setTodayJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
+  };
+  // The same for a tool row on Home: its row opens in the same commit.
   useEffect(() => {
     if (!todayJump || surface !== "today") return;
     const timer = setTimeout(() => {
@@ -611,7 +650,7 @@ function ResultsWorkspace({
         qualitativeFeedback:
           "Simulated 24h result for the example: replies focused on the one-line setup and self-host option.",
       });
-      setSurface("review");
+      setSurface("results");
       setNotice({
         title: "Simulated 24h result recorded",
         detail:
@@ -620,7 +659,7 @@ function ResultsWorkspace({
       return;
     }
     if (step === "learn") {
-      setSurface("review");
+      setSurface("results");
       setFollowUpOpen((count) => count + 1);
       setDemoGuideOpen(false);
     }
@@ -642,8 +681,8 @@ function ResultsWorkspace({
     if (a?.plannedExperimentId) {
       onCancelPlanned(a.plannedExperimentId);
       setNotice({
-        title: "Planned experiment cancelled",
-        detail: "The published history and other experiments remain unchanged.",
+        title: "Planned post cancelled",
+        detail: "Your recorded posts and results are unchanged.",
       });
       return;
     }
@@ -656,8 +695,8 @@ function ResultsWorkspace({
       at: new Date().toISOString(),
     });
     setNotice({
-      title: "Move skipped",
-      detail: "The workspace recalculated the next best available move.",
+      title: "Skipped",
+      detail: "Home now shows the next thing to do.",
     });
   };
 
@@ -689,21 +728,15 @@ function ResultsWorkspace({
         return setSurface("today");
       }
       if (opened.kind === "decide-after-result") {
-        setSurface("review");
+        setSurface("results");
         return setFollowUpOpen((count) => count + 1);
       }
       return setSurface("today");
     }
-    if ("tool" in target) {
-      setSurface("today");
-      return setTodayJump((current) => ({
-        id: target.tool,
-        count: (current?.count ?? 0) + 1,
-      }));
-    }
+    if ("tool" in target) return openTool(target.tool);
     const a = target.action;
     if (a.kind === "research") return openAgent();
-    if (a.kind === "review") return setSurface("review");
+    if (a.kind === "review") return setSurface("results");
     setSurface("today");
     if (a.kind === "record" && a.experimentId && a.checkpoint)
       return setOutcomeFor({ experimentId: a.experimentId, checkpoint: a.checkpoint });
@@ -722,8 +755,8 @@ function ResultsWorkspace({
       at: new Date().toISOString(),
     });
     setNotice({
-      title: "Task completed",
-      detail: "Progress saved and the next move is ready.",
+      title: "Marked as done",
+      detail: "Home now shows the next thing to do.",
     });
   };
 
@@ -760,8 +793,8 @@ function ResultsWorkspace({
               onPlanExperiment(plan);
               setOutcomeFor(null);
               setNotice({
-                title: "Next experiment confirmed",
-                detail: `${plan.platformName} · ${plan.variable}. Saved in your queue; preparing a draft is a separate action.`,
+                title: "Next post chosen",
+                detail: `${plan.platformName}. Saved under "Up next"; writing its draft is a separate step.`,
               });
             }}
             onStop={() => onStopExperiment(outcomeExperiment.id)}
@@ -806,7 +839,14 @@ function ResultsWorkspace({
           demo={demo}
         />
       );
-    if (id === "round") return todayRow(<RoundCard controller={round} />);
+    if (id === "round")
+      return todayRow(
+        <RoundCard
+          controller={round}
+          initialChange={updateSeed.change}
+          seed={updateSeed.count}
+        />
+      );
     if (id === "outreach") return todayRow(<OutreachCard controller={outreach} />);
     const contract = workspace.successContract;
     if (!contract || !productUrl) return null;
@@ -887,18 +927,47 @@ function ResultsWorkspace({
     );
   };
 
+  const exampleStrip = demo ? (
+    <DemoGuide
+      currentStep={demoStep}
+      open={demoGuideOpen}
+      onPrimaryAction={demoGuideAction}
+      onSkip={() => setDemoGuideOpen(false)}
+      onTryOwn={onReset}
+      busy={loading}
+    />
+  ) : undefined;
+  const openRound = activeRound(workspace.rounds);
+  const plannedCount = (workspace.plannedExperiments ?? []).filter(
+    (plan) => plan.status === "planned" || plan.status === "ready"
+  ).length;
+  // What the founder chose to post next: closed on Home, open on Campaigns.
+  const plannedQueue = (
+    <PlannedExperimentQueue
+      queue={workspace.plannedExperiments ?? []}
+      loading={loading}
+      demo={demo}
+      onPrepare={onPreparePlanned}
+      onOpen={(plan) => {
+        setFocusedMoveId(plannedActionId(plan.id));
+        setSurface("today");
+        setOutcomeFor(null);
+      }}
+      onCancel={(id) => {
+        onCancelPlanned(id);
+        setFocusedMoveId(undefined);
+        setNotice({
+          title: "Planned post cancelled",
+          detail: "No post or recorded result was changed. The rest of your list is kept.",
+        });
+      }}
+    />
+  );
+
   return (
     <div className="space-y-6">
-      {demo && (
-        <DemoGuide
-          currentStep={demoStep}
-          open={demoGuideOpen}
-          onPrimaryAction={demoGuideAction}
-          onSkip={() => setDemoGuideOpen(false)}
-          onTryOwn={onReset}
-          busy={loading}
-        />
-      )}
+      {/* On Home the strip is placed by the page: under the task on a phone. */}
+      {(surface !== "today" || printing) && exampleStrip}
 
       {result.failures && result.failures.length > 0 && (
         <FailuresCard
@@ -912,7 +981,22 @@ function ResultsWorkspace({
 
       {surface === "today" && !printing && (
         <TodayTab
-          view={derivedToday}
+          exampleStrip={exampleStrip}
+          week={week}
+          activity={activity}
+          onOpenTool={openTool}
+          update={
+            tools.today.some((row) => row.id === "round")
+              ? {
+                  inProgress: Boolean(openRound),
+                  onStart: (change) => {
+                    setUpdateSeed((current) => ({ change, count: current.count + 1 }));
+                    openTool("round");
+                  },
+                  onContinue: () => openTool("round"),
+                }
+              : undefined
+          }
           move={move}
           recommended={
             focusedMove && focusedMove.id !== decision.primary.id
@@ -946,14 +1030,14 @@ function ResultsWorkspace({
           onSkip={skipMove}
           onDoneCustom={doneCustom}
           onOpenContent={() => setSurface("plan")}
-          onOpenReview={() => setSurface("review")}
-          onOpenAgent={openAgent}
+          onOpenResults={() => setSurface("results")}
+          onOpenAgent={() => openAgentTool()}
           onAskCopilot={(action, direction, postIdx) => {
             if (demo) return demoOnlyNotice("Copilot");
             onAskCopilot(
               direction
-                ? `My current next best move is “${action.title}”. ${direction} Use evidence from my plan and propose only changes I can review before applying.`
-                : `Help me execute my current next best move: “${action.title}”. Explain the sharpest way to do it for this product, use evidence from my plan, and propose only changes I can review before applying.`,
+                ? `My current next step is “${action.title}”. ${direction} Use evidence from my plan and propose only changes I can review before applying.`
+                : `Help me with my current next step: “${action.title}”. Explain the sharpest way to do it for this product, use evidence from my plan, and propose only changes I can review before applying.`,
               action.platformId,
               postIdx
             );
@@ -980,59 +1064,31 @@ function ResultsWorkspace({
           onAskExperiment={(experiment) => {
             if (demo) return demoOnlyNotice("Copilot");
             onAskCopilot(
-              `For my active ${experiment.platformName} experiment, tell me exactly what to measure at the next check-in and how each signal changes the decision. Do not invent results.`,
+              `For my live ${experiment.platformName} post, tell me exactly what to look for at the next check and how each number changes what I do next. Do not invent results.`,
               experiment.platformId
             );
           }}
           onRecordEarly={(experiment) =>
             setOutcomeFor({ experimentId: experiment.id, checkpoint: "manual" })
           }
-          onOpenProgress={() => setSurface("timeline")}
           moveScope={moveScope.count}
         />
       )}
 
-      {(surface === "today" || surface === "review") && !printing && (
-        <PlannedExperimentQueue
-          queue={workspace.plannedExperiments ?? []}
-          loading={loading}
-          demo={demo}
-          onPrepare={onPreparePlanned}
-          onOpen={(plan) => {
-            setFocusedMoveId(plannedActionId(plan.id));
-            setSurface("today");
-            setOutcomeFor(null);
-          }}
-          onCancel={(id) => {
-            onCancelPlanned(id);
-            setFocusedMoveId(undefined);
-            setNotice({
-              title: "Planned experiment cancelled",
-              detail:
-                "No post or historical result was changed. Your remaining queue is preserved.",
-            });
-          }}
-        />
+      {surface === "today" && !printing && plannedCount > 0 && (
+        <Disclosure label={`Up next (${plannedCount})`} className="no-print bg-surface/40">
+          <div className="p-3 sm:p-4">{plannedQueue}</div>
+        </Disclosure>
       )}
 
-      {surface === "today" &&
-        !printing &&
-        tools.today.length + tools.pointers.length > 0 && (
-          <section aria-labelledby="today-tools" className="no-print space-y-2">
-            <h2 id="today-tools" className="text-xs font-semibold text-neutral-400">
-              Your tools
-            </h2>
-            {tools.today.map(toolRow)}
-            {tools.pointers.map((pointer) => (
-              <ToolLinkRow
-                key={pointer.id ?? "agent-setup"}
-                title={pointer.title}
-                status={pointer.status}
-                onOpen={() => openAgentTool(pointer.id)}
-              />
-            ))}
-          </section>
-        )}
+      {surface === "today" && !printing && tools.today.length > 0 && (
+        <section aria-labelledby="today-tools" className="no-print space-y-2">
+          <h2 id="today-tools" className="text-base font-semibold text-neutral-100">
+            More tools
+          </h2>
+          {tools.today.map(toolRow)}
+        </section>
+      )}
 
       {/* Mounted on every surface and shown on Agent: a tool's work and its
           status are not lost when the founder looks at Today. */}
@@ -1079,6 +1135,8 @@ function ResultsWorkspace({
         </section>
       )}
 
+      {surface === "plan" && !printing && plannedCount > 0 && plannedQueue}
+
       {(surface === "plan" || printing) && (
         <PlanReport
           currentTrialContextKey={currentTrialContextKey}
@@ -1110,10 +1168,13 @@ function ResultsWorkspace({
         />
       )}
 
-      {surface === "timeline" && !printing && (
+      {/* Results: what happened first (the week, the live post, the history),
+          then what to do about it. The recommendation is the one decision. */}
+      {surface === "results" && !printing && (
         <>
           <ProgressSummary
             view={derivedToday}
+            figures={week}
             emailRemindersAvailable={emailRemindersAvailable}
             emailRemindersEnabled={workspace.reminderPreferences?.email === true}
             onToggleEmailReminders={(enabled) =>
@@ -1128,16 +1189,12 @@ function ResultsWorkspace({
           <TimelineTab
             workspace={workspace}
             activeExperiment={activeExperiment}
+            explainer={followUpExperiment ? undefined : explainer}
             onOpenResult={(experimentId, checkpoint) => {
               setOutcomeFor({ experimentId, checkpoint });
               setSurface("today");
             }}
           />
-        </>
-      )}
-
-      {surface === "review" && !printing && (
-        <>
           {followUpExperiment && (
             <NextExperimentChoices
               experiment={followUpExperiment}
@@ -1156,9 +1213,9 @@ function ResultsWorkspace({
                 setOutcomeFor(null);
                 setSurface("today");
                 setNotice({
-                  title: "Next experiment confirmed",
+                  title: "Next post chosen",
                   detail:
-                    "Your decision is queued. Prepare the draft when ready; publishing remains manual.",
+                    "Your choice is saved. Prepare the draft when you are ready; you still post it yourself.",
                 });
               }}
               onStop={() => onStopExperiment(followUpExperiment.id)}
@@ -1168,7 +1225,6 @@ function ResultsWorkspace({
             workspace={workspace}
             strategy={strategy}
             decision={decision}
-            explainer={followUpExperiment ? undefined : explainer}
             onOpenMove={openMove}
           />
         </>

@@ -17,38 +17,14 @@ function RowLabel({
 }) {
   return (
     <>
-      <span className="text-sm font-medium text-neutral-100">{title}</span>
-      <span className="flex items-center gap-3 text-xs">
-        <span className={status.attention ? "text-accent-300" : "text-neutral-500"}>
+      <span className="text-[15px] font-medium text-neutral-100">{title}</span>
+      <span className="flex items-center gap-3 text-[13px]">
+        <span className={status.attention ? "text-accent-200" : "text-neutral-400"}>
           {status.text}
         </span>
-        <span className="text-neutral-400">{action}</span>
+        <span className="text-neutral-300">{action}</span>
       </span>
     </>
-  );
-}
-
-/**
- * The same row for a tool that lives on another surface: its name, its state
- * and where it opens. Used on Today for an Agent tool that needs the founder.
- */
-export function ToolLinkRow({
-  title,
-  status,
-  onOpen,
-}: {
-  title: string;
-  status: ToolStatus;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={`${ROW} rounded-xl border border-line`}
-    >
-      <RowLabel title={title} status={status} action="Open in Agent" />
-    </button>
   );
 }
 

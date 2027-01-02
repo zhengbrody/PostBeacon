@@ -1,92 +1,99 @@
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { ExecutionProgress } from "./ExecutionProgress";
 import { weeklyReview } from "@/lib/today";
-import { experimentLifecycle, latestRelevantExperiment } from "@/lib/execution";
 import { clipString } from "@/lib/coerce";
 import type { NextMove, NextMoveDecision } from "@/lib/nextMove";
 import { callLabel } from "@/lib/resultLabels";
-import type { MarketingStrategy, WorkspaceState } from "@/lib/types";
+import type { AngleRecord, MarketingStrategy, WorkspaceState } from "@/lib/types";
 
 const buttonLabel = (move: NextMove): string => {
   const action =
     move.target.surface === "today" && "action" in move.target
       ? move.target.action
       : undefined;
-  if (action?.kind === "record") return `Record ${action.checkpoint ?? ""} results`;
+  if (action?.kind === "record") return `Add ${action.checkpoint ?? ""} results`;
   const requests =
     move.modelRequests > 0
       ? ` · ${move.modelRequests} model request${move.modelRequests === 1 ? "" : "s"}`
       : "";
-  return `${move.actionLabel || "Open on Today"}${requests}`;
+  return `${move.actionLabel || "Open on Home"}${requests}`;
+};
+
+/** How often an opening reached its target. Once is not proof, and says so. */
+const SEEN: Record<NonNullable<AngleRecord["evidenceState"]>, string> = {
+  "early evidence": "seen once, which can be luck",
+  "repeated evidence": "seen more than once",
+  "conflicting evidence": "results disagree",
 };
 
 /**
- * Weekly learning surface, projected from the same experiment state as Today.
- * What to do next is the one next-move decision, passed in: this tab prints
- * it and ranks nothing itself.
+ * The end of Results: what worked, by channel, and what to do next. What to
+ * do next is the one next-move decision, passed in: this prints it and ranks
+ * nothing itself.
  */
 export function ReviewTab({
   workspace,
   strategy,
   decision,
-  explainer,
   now = new Date(),
   onOpenMove,
 }: {
   workspace: WorkspaceState;
   strategy: MarketingStrategy | null;
   decision: NextMoveDecision;
-  /** What the two checks mean, when no result receipt above already says it. */
-  explainer?: string;
   now?: Date;
-  /** Opens a move where it is done: Today, a tool, or the follow-up choices. */
+  /** Opens a move where it is done: Home, a tool, or the follow-up choices. */
   onOpenMove: (move: NextMove) => void;
 }) {
   const review = weeklyReview({ workspace, strategy }, now);
-  const activeExperiment = latestRelevantExperiment(workspace);
-  const lifecycle = activeExperiment
-    ? experimentLifecycle(activeExperiment, now)
-    : undefined;
   const measuredChannels = review.channels.filter((channel) => channel.outcomes > 0);
   const others = [...decision.alternatives, ...decision.later];
 
   return (
-    <section className="space-y-5">
-      <Card className="p-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">
-              Completed experiments · last 7 days
-            </h2>
-            <p className="mt-1 text-5xl font-bold text-accent-300">
-              {review.loopsThisWeek}
-            </p>
-            <p className="mt-1 max-w-xl text-xs text-neutral-500">
-              Complete means you published, recorded a result and received a verdict. Drafts
-              alone do not count.
-            </p>
-          </div>
+    <section className="space-y-6">
+      {(review.bestAngle || measuredChannels.length > 0) && (
+        <Card className="p-5 sm:p-6">
+          <h2 className="text-base font-semibold text-neutral-100">What worked</h2>
           {review.bestAngle && (
-            <div className="max-w-sm rounded-lg bg-surface-2 px-4 py-3 text-right">
-              <div className="text-xs uppercase tracking-wide text-neutral-500">
-                Target-reaching angle · {review.bestAngleEvidence}
-              </div>
-              <div className="mt-1 text-sm text-neutral-200">
-                “{clipString(review.bestAngle, 90)}”
-              </div>
-            </div>
+            <p className="mt-2 text-[15px] text-neutral-200">
+              “{clipString(review.bestAngle, 90)}” reached your target
+              {review.bestAngleEvidence ? ` (${SEEN[review.bestAngleEvidence]})` : ""}.
+            </p>
           )}
-        </div>
-      </Card>
+          {measuredChannels.length > 0 && (
+            <ul
+              className="mt-3 divide-y divide-line text-sm"
+              aria-label="Results by channel"
+            >
+              {measuredChannels.map((channel) => (
+                <li
+                  key={channel.platformId}
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2"
+                >
+                  <span className="min-w-0 flex-1 text-[15px] font-medium text-neutral-100">
+                    {channel.platformName}
+                  </span>
+                  <span className="text-neutral-400">
+                    {channel.experiments} post{channel.experiments === 1 ? "" : "s"} ·{" "}
+                    {channel.outcomes} result{channel.outcomes === 1 ? "" : "s"}
+                  </span>
+                  {channel.bestCall && (
+                    <span className="text-neutral-200">
+                      best so far: {callLabel(channel.bestCall)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
 
-      <Card className="border-accent-800/70 bg-accent-950/20 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <Card className="border-accent-800/70 p-5 sm:p-6">
+        <h2 className="text-base font-semibold text-neutral-100">What next</h2>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-accent-300">
-              Next move
-            </h3>
-            <p className="mt-1 text-lg font-semibold text-neutral-100">
+            <p className="text-[15px] font-medium text-neutral-100">
               {decision.primary.title}
             </p>
             <p className="mt-1 max-w-2xl text-sm text-neutral-400">
@@ -94,42 +101,31 @@ export function ReviewTab({
             </p>
           </div>
           {decision.primary.kind !== "wait" && (
-            <Button onClick={() => onOpenMove(decision.primary)}>
+            <Button touch onClick={() => onOpenMove(decision.primary)}>
               {buttonLabel(decision.primary)}
             </Button>
           )}
         </div>
-        {activeExperiment && lifecycle && !lifecycle.complete && (
-          <div className="mt-5">
-            <p className="mb-2 text-xs text-neutral-500">
-              {activeExperiment.platformName}: {lifecycle.headline}
-              {explainer ? ` · ${explainer}` : ""}
-            </p>
-            <ExecutionProgress steps={lifecycle.steps} />
-          </div>
-        )}
         {others.length > 0 && (
-          <ul className="mt-5 space-y-2 border-t border-line pt-4" aria-label="Other moves">
+          <ul
+            className="mt-4 divide-y divide-line border-t border-line"
+            aria-label="Other things you can do"
+          >
             {others.map((move) => (
               <li
                 key={move.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/50 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-200">
-                    <span className="rounded border border-line px-1.5 py-0.5 text-xs text-neutral-400">
-                      {move.label === "later" ? "Later" : "Alternative"}
-                    </span>
+                  <p className="text-[15px] text-neutral-200">
                     {move.title}
-                  </div>
-                  <p className="mt-1 text-xs text-neutral-500">{move.why}</p>
+                    <span className="ml-2 text-[13px] text-neutral-400">
+                      {move.label === "later" ? "Later" : "You could do this now"}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-sm text-neutral-400">{move.why}</p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-11"
-                  onClick={() => onOpenMove(move)}
-                >
+                <Button size="sm" variant="outline" touch onClick={() => onOpenMove(move)}>
                   {buttonLabel(move)}
                 </Button>
               </li>
@@ -137,36 +133,6 @@ export function ReviewTab({
           </ul>
         )}
       </Card>
-
-      {measuredChannels.length > 0 && (
-        <Card className="p-6">
-          <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
-            Evidence by channel
-          </h3>
-          <div className="space-y-1.5 text-sm">
-            {measuredChannels.map((channel) => (
-              <div
-                key={channel.platformId}
-                className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-3 py-2"
-              >
-                <span className="min-w-0 flex-1 font-medium text-neutral-100">
-                  {channel.platformName}
-                </span>
-                <span className="text-xs text-neutral-500">
-                  {channel.experiments} experiment
-                  {channel.experiments === 1 ? "" : "s"} · {channel.outcomes} result
-                  {channel.outcomes === 1 ? "" : "s"}
-                </span>
-                {channel.bestCall && (
-                  <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-neutral-300">
-                    best result: {callLabel(channel.bestCall)}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
     </section>
   );
 }

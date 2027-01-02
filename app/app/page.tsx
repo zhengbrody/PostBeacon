@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useLaunchFlow, type Step } from "@/hooks/useLaunchFlow";
 import { useAutosave } from "@/hooks/useAutosave";
 import { Stepper } from "@/components/app/Stepper";
-import { AppBottomBar, AppSidebar, SetupNavLink } from "@/components/app/AppNav";
+import { AppBottomBar, AppSidebar, ProductNavLink } from "@/components/app/AppNav";
 import {
   DEFAULT_SURFACE,
   appNavTarget,
@@ -262,11 +262,13 @@ export default function AppPage() {
   );
 
   return (
+    // Below `lg` the workspace keeps room under the page for the bottom bar
+    // (56 px) and for a task's action bar pinned above it (up to 64 px).
     <main
-      className={`mx-auto max-w-4xl px-5 py-8 ${
+      className={`mx-auto max-w-4xl px-5 ${
         workspaceNav
-          ? "pb-24 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
-          : ""
+          ? "pb-[calc(10rem+env(safe-area-inset-bottom))] pt-4 sm:pt-8 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
+          : "py-8"
       }`}
     >
       {workspaceNav && (
@@ -279,14 +281,16 @@ export default function AppPage() {
         {/* From lg up the workspace's brand sits above its sidebar, so the header
           row keeps only the account tools and is gone when there are none. */}
         <header
-          className={`mb-8 flex items-start justify-between gap-4 ${
-            workspaceNav ? (showHeaderTools ? "lg:mb-5" : "lg:hidden print:flex") : ""
+          className={`flex items-start justify-between gap-4 ${
+            workspaceNav
+              ? `mb-4 sm:mb-8 ${showHeaderTools ? "lg:mb-5" : "lg:hidden print:flex"}`
+              : "mb-8"
           }`}
         >
           <div className="flex items-center gap-3">
             {workspaceNav ? <span className="lg:hidden print:inline">{brand}</span> : brand}
             {showHeaderTools && <UsageBadge refreshKey={f.generations} />}
-            {setupItem && <SetupNavLink item={setupItem} onSelect={navigate} />}
+            {setupItem && <ProductNavLink item={setupItem} onSelect={navigate} />}
           </div>
           {showHeaderTools && (
             <ProjectBar
@@ -505,17 +509,17 @@ function AppFlow({
         <div className="no-print mb-6 rounded-xl border border-accent-700/50 bg-accent-950/20 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
-                Guest preview ready
+              <p className="text-[13px] font-semibold text-accent-300">
+                Your preview is ready
               </p>
               <h2 className="mt-1 font-semibold text-neutral-100">
                 {previewHandoff.preview.product.name} ·{" "}
                 {previewHandoff.preview.channel.platformName}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-neutral-400">
+              <p className="mt-1 text-sm leading-relaxed text-neutral-400">
                 {handoffAccepted
-                  ? "The URL is restored below. Run the signed-in analysis to verify the full fact ledger and build a saved project."
-                  : "This browser kept the one-channel result for the sign-in handoff. Nothing is imported or assigned to this account until you choose to continue."}
+                  ? "The URL is restored below. Read the product again, signed in, to check its facts and build a saved project."
+                  : "This browser kept the one-channel preview while you signed in. Nothing is imported or assigned to this account until you choose to continue."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -565,8 +569,9 @@ function AppFlow({
       {f.availProviders.length === 0 && !f.demo && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-xs text-amber-300">
           <span>
-            No model API key detected. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or
-            DEEPSEEK_API_KEY to .env and restart — or explore the example plan.
+            {process.env.NODE_ENV === "development"
+              ? "No model API key detected. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or DEEPSEEK_API_KEY to .env and restart — or explore the example plan."
+              : "PostBeacon can't reach its AI provider right now. You can still explore the example plan."}
           </span>
           <Button size="sm" variant="outline" onClick={f.loadDemo}>
             See an example →
@@ -729,8 +734,8 @@ function AppFlow({
         />
       )}
 
-      {/* The feedback ask sits on Review, where the founder is already looking back. */}
-      {f.step === "results" && f.result && surface === "review" && (
+      {/* The feedback ask sits on Results, where the founder is already looking back. */}
+      {f.step === "results" && f.result && surface === "results" && (
         <div className="mt-8">
           <FeedbackCTA />
         </div>

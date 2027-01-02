@@ -123,15 +123,17 @@ export function trialKitStatus(input: {
   if (input.research || input.agent.readyRuns > 0) return waiting("Ready for your review");
   // A stopped task is never shown as "not started": the founder must see it.
   if (input.agent.failedRuns > 0) return waiting("Last task stopped");
-  if (input.readyPlans > 0) return waiting(`${input.readyPlans} queued for Today`);
+  if (input.readyPlans > 0) return waiting(`${input.readyPlans} queued on Home`);
   if (input.agent.checking) return idle("Checking…");
   return idle("Not started");
 }
 
 /**
- * M29.1 where each tool row lives, derived once. Today keeps the three tools a
+ * M29.1 where each tool row lives, derived once. Home keeps the three tools a
  * founder works by hand; the three the agent works sit on the Agent surface.
  * `ResultsView` renders both lists from here and keeps no list of its own.
+ * Since M30.1 a row that waits for the founder is named in Home's "Agent
+ * activity" (`deriveAgentActivity`), whichever surface it lives on.
  */
 export type ToolId =
   | "weekly-task"
@@ -152,14 +154,14 @@ const TOOLS: ReadonlyArray<{
   surface: ToolSurface;
   needs: ToolNeed;
 }> = [
-  { id: "weekly-task", title: "This week's task", surface: "today", needs: "profile" },
-  { id: "round", title: "Update to invitation", surface: "today", needs: "profile" },
+  { id: "weekly-task", title: "Product task", surface: "today", needs: "profile" },
+  { id: "round", title: "New update", surface: "today", needs: "profile" },
   { id: "outreach", title: "People to contact", surface: "today", needs: "goal" },
-  { id: "trial-kit", title: "Product trial kit", surface: "agent", needs: "saved-goal" },
-  { id: "daily-research", title: "Daily research", surface: "agent", needs: "saved-goal" },
+  { id: "trial-kit", title: "Trial invitation", surface: "agent", needs: "saved-goal" },
+  { id: "daily-research", title: "Daily search", surface: "agent", needs: "saved-goal" },
   {
     id: "scheduled-publishing",
-    title: "Scheduled publishing",
+    title: "Scheduled posting",
     surface: "agent",
     needs: "saved-goal",
   },
@@ -179,14 +181,6 @@ export interface ToolRow {
   title: string;
 }
 
-/** A row on Today that leads to a tool on the Agent surface. */
-interface ToolPointer {
-  /** The Agent row to open; absent when the agent tools are not set up yet. */
-  id?: ToolId;
-  title: string;
-  status: ToolStatus;
-}
-
 export interface ToolPlacement {
   today: ToolRow[];
   agent: ToolRow[];
@@ -195,18 +189,9 @@ export interface ToolPlacement {
    * product URL ("needs-setup"), or the project has no id yet ("needs-save").
    */
   agentTools: "ready" | "needs-setup" | "needs-save";
-  /**
-   * Agent rows whose status needs the founder, and missing agent setup. They
-   * stay visible on Today as one-line links, so moving a tool never hides
-   * something that is waiting.
-   */
-  pointers: ToolPointer[];
 }
 
-export function placeTools(
-  availability: ToolAvailability,
-  statuses: Partial<Record<ToolId, ToolStatus>> = {}
-): ToolPlacement {
+export function placeTools(availability: ToolAvailability): ToolPlacement {
   const { hasProfile, hasGoal, hasProductUrl, saved } = availability;
   const complete = hasProfile && hasGoal && hasProductUrl;
   const met: Record<ToolNeed, boolean> = {
@@ -218,21 +203,6 @@ export function placeTools(
     TOOLS.filter((tool) => tool.surface === surface && met[tool.needs]).map(
       ({ id, title }) => ({ id, title })
     );
-  const agent = rows("agent");
   const agentTools = !complete ? "needs-setup" : saved ? "ready" : "needs-save";
-  const pointers: ToolPointer[] =
-    agentTools === "ready"
-      ? agent.flatMap((row) => {
-          const status = statuses[row.id];
-          return status?.attention ? [{ ...row, status }] : [];
-        })
-      : [
-          {
-            title: "Agent tools",
-            status: waiting(
-              agentTools === "needs-setup" ? "Setup needed" : "Save the project first"
-            ),
-          },
-        ];
-  return { today: rows("today"), agent, agentTools, pointers };
+  return { today: rows("today"), agent: rows("agent"), agentTools };
 }

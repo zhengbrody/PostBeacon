@@ -15,6 +15,7 @@ import {
   signalLabel,
 } from "./successContract";
 import { deriveAngleEvidence, measuredOutcome } from "./learningEvidence";
+import { callLabel, verdictLabel } from "./resultLabels";
 import {
   draftExecutionKey,
   draftKeyFromPostTaskId,
@@ -90,21 +91,6 @@ export interface ActivationProgress {
   nextStep: string;
 }
 
-/**
- * The one quiet line in Today's header: the first-value path while it is open,
- * then the week's completed experiments. The detail is on Progress.
- */
-export function todayHeaderLine(
-  view: Pick<TodayView, "mode" | "loopsThisWeek" | "activation">
-): string {
-  const loops = `${view.loopsThisWeek} completed ${
-    view.loopsThisWeek === 1 ? "experiment" : "experiments"
-  } this week`;
-  return view.mode === "launch"
-    ? `First-value path ${view.activation.completed}/${view.activation.total} · ${loops}`
-    : loops;
-}
-
 const hasScheduledResult = (experiment: Experiment) =>
   experiment.outcomes.some(
     (outcome) => outcome.checkpoint === "24h" || outcome.checkpoint === "72h"
@@ -129,14 +115,14 @@ export function activationProgress(workspace: WorkspaceState): ActivationProgres
     { id: "learn", label: "First result", done: learned },
   ];
   const nextStep = !published
-    ? "Publish one draft to start your first measured experiment."
+    ? "Post one draft and record it to start."
     : !learned
       ? "Come back for the 24h check: it is your first signal."
       : loopsClosed === 0
-        ? "First result recorded. The check that decides completes this experiment."
+        ? "First result recorded. The check that decides completes this post."
         : loopsClosed === 1
-          ? "First experiment completed. Complete a second this week to make the workflow repeatable."
-          : `${loopsClosed} experiments completed. Keep the weekly rhythm going.`;
+          ? "One post has its deciding result. A second one this week makes it a habit."
+          : `${loopsClosed} posts have their deciding result. Keep the weekly rhythm going.`;
 
   return {
     completed: milestones.filter((m) => m.done).length,
@@ -222,7 +208,7 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
     actions.push({
       id: `planned:${plan.id}`,
       kind: plan.status === "ready" ? "post" : "prepare",
-      title: `${plan.status === "ready" ? "Publish" : "Prepare"} next experiment — ${plan.platformName}`,
+      title: `${plan.status === "ready" ? "Post" : "Prepare"} your follow-up — ${plan.platformName}`,
       whyNow: `You confirmed this follow-up. ${plan.heldConstant}`,
       estMinutes: 20,
       due: true,
@@ -309,10 +295,10 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       kind: firstExperiment ? "research" : "review",
       title: firstExperiment
         ? "Prepare your first product trial"
-        : "Review your experiment progress",
+        : "Look at your results so far",
       whyNow: firstExperiment
-        ? "No publish has been recorded. Use Growth Agent to prepare a trial, review its evidence and draft, then choose whether to publish. An empty queue is not a completed launch."
-        : "No scheduled action is due right now. Review recorded results and pending experiments; a check that is still waiting is not a completed learning loop.",
+        ? "No post has been recorded. The agent can prepare a trial invitation: you review its sources and its draft, then choose whether to post. An empty list is not a finished launch."
+        : "Nothing scheduled is due right now. Look at what you recorded and what is still waiting; a check that is still open is not a finished result.",
       estMinutes: RECORD_MINUTES,
       due: false,
     });
@@ -492,7 +478,6 @@ export function variantDirection(exp: Experiment, verdict: ExperimentVerdict): s
 
 export interface TimelineEvent {
   at: string; // ISO
-  icon: string;
   text: string;
   /** A recorded 24h/72h result: where its read (and its correction) opens. */
   result?: { experimentId: string; checkpoint: OutcomeCheckpoint };
@@ -504,38 +489,32 @@ export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const plan of workspace.plannedExperiments ?? []) {
     const trial = plan.opportunity;
+    // Where the idea came from, and what nobody checked, stays on the record.
     const provenance = trial
       ? trial.mode === "product-led"
-        ? `Product-led trial; no external demand evidence. Product facts: ${trial.factIds?.join(", ") || "not recorded"}; rules user-checked, not independently reviewed.`
+        ? `A trial invitation from your product facts, with no outside evidence of demand. Facts: ${trial.factIds?.join(", ") || "not recorded"}. You checked the venue's rules yourself; nobody reviewed them independently.`
         : trial.source
-          ? `Product trial source: ${trial.source.url}; rules user-checked, not independently reviewed.`
-          : "Product trial source unavailable; not reconstructed."
-      : `Source execution: ${plan.sourceExperimentId}`;
+          ? `A trial invitation from this source: ${trial.source.url}. You checked the venue's rules yourself; nobody reviewed them independently.`
+          : "A trial invitation whose source was not kept. It is not reconstructed."
+      : "A follow-up to a post you recorded.";
     events.push({
       at: plan.createdAt,
-      icon: "→",
-      text: `Next experiment confirmed: ${plan.platformName} · ${plan.variable} (${plan.status}). ${provenance}`,
+      text: `You chose your next post: ${plan.platformName} (${plan.status}). ${provenance}`,
     });
   }
   for (const exp of workspace.experiments) {
     events.push({
       at: exp.publishedAt,
-      icon: "🚀",
       text: `Published on ${exp.platformName}${exp.community ? ` · ${exp.community}` : ""} — "${clipString(exp.variant, 70)}"`,
     });
     for (const o of exp.outcomes) {
       events.push({
         at: o.recordedAt,
-        icon: "📊",
         text: `${
           o.checkpoint === "manual"
             ? "Saved a note before the check"
             : `Recorded ${o.checkpoint} results`
-        } for ${exp.platformName}${
-          o.verdict
-            ? ` → ${o.verdict.assessment?.replaceAll("-", " ") ?? o.verdict.call}`
-            : ""
-        }`,
+        } for ${exp.platformName}${o.verdict ? `: ${verdictLabel(o.verdict)}` : ""}`,
         ...(o.checkpoint !== "manual"
           ? { result: { experimentId: exp.id, checkpoint: o.checkpoint } }
           : {}),
@@ -545,24 +524,22 @@ export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
     if (exp.verdict && !exp.outcomes.some((outcome) => outcome.verdict)) {
       events.push({
         at: exp.verdict.decidedAt,
-        icon: "🗂",
-        text: `Historical final verdict for ${exp.platformName} → ${exp.verdict.call} (checkpoint unavailable)`,
+        text: `Older result for ${exp.platformName}: ${callLabel(exp.verdict.call)}. We don't know whether it was the 24h or the 72h check.`,
       });
     }
     if (exp.status === "stopped") {
       const verdict = effectiveExperimentVerdict(exp);
       events.push({
         at: verdict?.decidedAt ?? exp.publishedAt,
-        icon: "⏹",
-        text: `Stopped the ${exp.platformName} experiment`,
+        text: `Stopped following the ${exp.platformName} post`,
       });
     }
   }
   for (const t of workspace.taskLog) {
     if (t.status === "skipped") {
-      events.push({ at: t.at, icon: "⏭", text: `Skipped: ${clipString(t.title, 70)}` });
+      events.push({ at: t.at, text: `Skipped: ${clipString(t.title, 70)}` });
     } else if (t.kind === "custom") {
-      events.push({ at: t.at, icon: "✅", text: `Done: ${clipString(t.title, 70)}` });
+      events.push({ at: t.at, text: `Done: ${clipString(t.title, 70)}` });
     }
   }
   return events.sort((a, b) => (a.at < b.at ? 1 : -1));

@@ -517,9 +517,9 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
       kind: "review-agent-work",
       rank: 4,
       title: "Review the research the agent prepared",
-      why: "A trial kit is ready for your review. A proposed invitation is a hypothesis, not proof of demand, and nothing is queued until you confirm it.",
+      why: "A trial invitation is ready for your review. It is a guess about fit, not proof of demand, and nothing is queued until you confirm it.",
       target: { surface: "agent", tool: "trial-kit" },
-      actionLabel: "Open the trial kit",
+      actionLabel: "Open the trial invitation",
       modelRequests: 0,
       waitsForYou: true,
       skippable: true,
@@ -693,7 +693,7 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
       title: "Pick one product task for this week",
       why: "Optional. The agent proposes one small task from your verified facts and you decide.",
       target: { surface: "today", tool: "weekly-task" },
-      actionLabel: "Open this week's task",
+      actionLabel: "Open the product task",
       modelRequests: 0,
       waitsForYou: false,
       skippable: true,
@@ -710,14 +710,14 @@ const NOTHING_DUE: Candidate = {
   id: "review:nothing-due",
   kind: "review-progress",
   rank: 7,
-  title: "Review your experiment progress",
+  title: "Look at your results so far",
   why: "Nothing is due and nothing is waiting for you right now.",
   target: {
     surface: "today",
     action: {
       id: "review:nothing-due",
       kind: "review",
-      title: "Review your experiment progress",
+      title: "Look at your results so far",
       whyNow: "Nothing is due and nothing is waiting for you right now.",
       estMinutes: 5,
       due: false,
@@ -816,7 +816,7 @@ export function buildBriefing(
   const chips: Briefing["chips"] = [];
 
   const others = decision.attentionCount - (primary.waitsForYou ? 1 : 0);
-  if (others > 0) lines.push(`${plural(others, "more thing")} waiting for you on Today.`);
+  if (others > 0) lines.push(`${plural(others, "more thing")} waiting for you on Home.`);
   if (decision.alternatives.length)
     lines.push(
       `Other moves you could make now: ${decision.alternatives.map((move) => move.title).join(" · ")}`

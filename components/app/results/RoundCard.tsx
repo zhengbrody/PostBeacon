@@ -849,7 +849,17 @@ function ConfirmedRound({
  * agent may draft the wording, and the founder posts and sends by hand.
  * Nothing here posts, messages or looks anyone up.
  */
-export function RoundCard({ controller }: { controller: RoundController }) {
+export function RoundCard({
+  controller,
+  initialChange = "",
+  seed = 0,
+}: {
+  controller: RoundController;
+  /** "What changed", typed on Home before this form opened. */
+  initialChange?: string;
+  /** Bump to start the empty form again from `initialChange`. */
+  seed?: number;
+}) {
   const { round, archived, tasks } = controller;
   const [taskId, setTaskId] = useState("");
 
@@ -876,8 +886,8 @@ export function RoundCard({ controller }: { controller: RoundController }) {
 
         {!round && (
           <AnswersForm
-            key={archived.length}
-            initial={EMPTY}
+            key={`${archived.length}:${seed}`}
+            initial={{ ...EMPTY, change: initialChange }}
             idPrefix="round-new"
             submitLabel="Start invitation"
             onSubmit={(inputs) => {
