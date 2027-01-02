@@ -394,8 +394,7 @@ describe("a draft the truth check blocks", () => {
     const publish = ui.buttons("I published it");
     expect(publish.length).toBeGreaterThan(0);
     for (const item of publish) expect(item.disabled).toBe(true);
-    await ui.click("Copy draft");
-    expect(ui.visibleText()).toContain("Truth check blocked copying");
+    expect(ui.button("Copy draft").disabled).toBe(true);
   });
 });
 
