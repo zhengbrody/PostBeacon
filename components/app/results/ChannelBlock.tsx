@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -34,6 +34,7 @@ export function ChannelBlock({
   plans,
   currentTrialContextKey,
   bannedClaims,
+  handEdited = false,
 }: {
   content: PlatformContent;
   facts: Fact[];
@@ -51,8 +52,53 @@ export function ChannelBlock({
   plans?: PlannedExperiment[];
   currentTrialContextKey?: string;
   bannedClaims?: string[];
+  /** A draft on this channel was changed by the founder's own hand. */
+  handEdited?: boolean;
 }) {
   const pb = content.playbook;
+  // Regenerating replaces drafts. Over a hand-edited one it asks first, and
+  // the drafts from before can be brought back once, while nothing else has
+  // changed them since.
+  const [asking, setAsking] = useState(false);
+  const [regenerated, setRegenerated] = useState<{
+    before: PlatformPost[];
+    produced: PlatformPost[];
+  }>();
+  const awaiting = useRef<{ posts: PlatformPost[]; stamp?: string } | undefined>(undefined);
+  const stamp = content.meta?.generatedAt;
+  useEffect(() => {
+    const asked = awaiting.current;
+    if (!asked) return;
+    if (asked.stamp !== stamp) {
+      awaiting.current = undefined;
+      setRegenerated({ before: asked.posts, produced: content.posts });
+    } else if (!loading && asked.posts !== content.posts) awaiting.current = undefined;
+  }, [stamp, loading, content.posts]);
+  useEffect(() => {
+    awaiting.current = undefined;
+    setAsking(false);
+    setRegenerated(undefined);
+  }, [content.platformId]);
+  const sameDrafts = (a: PlatformPost[], b: PlatformPost[]) =>
+    a.length === b.length &&
+    a.every((post, idx) => post.hook === b[idx].hook && post.body === b[idx].body);
+  const undoable =
+    regenerated && sameDrafts(regenerated.produced, content.posts)
+      ? regenerated
+      : undefined;
+  const regenerate = () => {
+    setAsking(false);
+    setRegenerated(undefined);
+    awaiting.current = { posts: content.posts, stamp };
+    onRegenerate();
+  };
+  const undoRegenerate = () => {
+    if (!undoable) return;
+    undoable.before.forEach((post, idx) => {
+      if (idx < content.posts.length) onUpdatePost(content.platformId, idx, post);
+    });
+    setRegenerated(undefined);
+  };
   const [editingRec, setEditingRec] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   useEffect(() => {
@@ -78,7 +124,12 @@ export function ChannelBlock({
           )}
         </div>
         <span className="no-print flex gap-2">
-          <Button size="sm" variant="outline" disabled={loading} onClick={onRegenerate}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => (handEdited ? setAsking(true) : regenerate())}
+          >
             ↻ Regenerate
           </Button>
           {removable && (
@@ -93,6 +144,48 @@ export function ChannelBlock({
           )}
         </span>
       </div>
+
+      {asking && (
+        <div
+          role="group"
+          aria-label="Replace your edited drafts?"
+          className="no-print mb-3 rounded-lg border border-amber-700/60 bg-amber-950/40 p-3"
+        >
+          <p className="text-[13px] text-amber-100">
+            You edited a draft on this channel by hand. Regenerating replaces the drafts
+            here that are not recorded as posted, with 1 model request. You can undo it once
+            afterwards.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={loading} onClick={regenerate}>
+              Replace my drafts
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+              Keep my drafts
+            </Button>
+          </div>
+        </div>
+      )}
+      {undoable && (
+        <div
+          role="status"
+          className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2/60 p-3"
+        >
+          <p className="text-[13px] text-neutral-100">
+            {undoable.before.length > content.posts.length
+              ? "New drafts are in place. There are fewer than before, so Undo brings back the first ones only."
+              : "New drafts are in place."}
+          </p>
+          <span className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={undoRegenerate}>
+              Undo
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setRegenerated(undefined)}>
+              Keep
+            </Button>
+          </span>
+        </div>
+      )}
 
       {rec && (
         <Card className="mb-4 bg-surface-2/40 p-4 text-xs">

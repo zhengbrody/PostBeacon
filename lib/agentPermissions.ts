@@ -118,8 +118,12 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
     group: "needs-you",
     capability: "Replace a draft you already have",
     enforcedBy:
-      "A rewrite is a proposal with a before and after; it is applied only when you press Apply, and a field you edited by hand asks twice.",
-    files: ["lib/copilotActions.ts"],
+      "A rewrite is a proposal with a before and after; it is applied only when you choose it, and a field you edited by hand asks twice. Regenerate on Campaigns asks first when you edited a draft there, and can be undone once.",
+    files: [
+      "lib/copilotActions.ts",
+      "components/app/results/InlinePostWorkbench.tsx",
+      "components/app/results/ChannelBlock.tsx",
+    ],
   },
   {
     id: "adopt-strategy",
@@ -182,7 +186,7 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
     group: "never",
     capability: "Post anywhere without your approval",
     enforcedBy:
-      "No posting command exists: Copilot has no such tool and there is no such route.",
+      "Copilot has no posting tool. The one route that can schedule a post (through Buffer) is off unless this deployment turns it on, and even then it sends one exact draft only after you approve that draft, account and time.",
     files: ["lib/copilotActions.ts"],
     forbidden: {
       tool: /post_to|publish|schedule|tweet|autopost/,

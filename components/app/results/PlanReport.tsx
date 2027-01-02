@@ -147,6 +147,7 @@ export function PlanReport({
           plans={workspace.plannedExperiments}
           currentTrialContextKey={currentTrialContextKey}
           bannedClaims={memory.bannedClaims}
+          editedFields={memory.userEditedFields}
           posted={posted}
           loading={loading}
           demo={demo}
