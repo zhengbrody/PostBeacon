@@ -804,3 +804,52 @@ describe("the example project", () => {
     expect(events.filter((event) => event.modelRequests !== 0)).toEqual([]);
   });
 });
+
+describe("a check that is open is never called a result that was left out (M30 review)", () => {
+  const EXPLAINER =
+    "The 24h check is a first signal; the 72h check is the one that decides what to do next.";
+
+  it("the wait row does not say 'No 24h result was recorded' while that result waits above", () => {
+    const input = make(ws({ experiments: [exp("e1", 30)] }));
+    const due = agentInbox(input, now).find((item) => item.kind === "result-due");
+    expect(due?.title).toContain("24h");
+    const waiting = agentInProgress(input, now).find(
+      (row) => row.kind === "waiting-for-check"
+    )!;
+    expect(waiting.title).toContain("The 72h check on X / Twitter opens in");
+    expect(waiting.detail).not.toContain("No 24h result was recorded");
+    expect(waiting.detail).toContain("still open for you to add");
+  });
+
+  it("once the founder skipped it, the row may say so", () => {
+    const input = make(
+      ws({
+        experiments: [exp("e1", 30)],
+        taskLog: [
+          {
+            id: "record:e1:24h",
+            kind: "record",
+            title: "Record 24h results",
+            estMinutes: 3,
+            status: "skipped",
+            at: ago(1),
+          },
+        ],
+      })
+    );
+    expect(agentInbox(input, now).some((item) => item.kind === "result-due")).toBe(false);
+    expect(
+      agentInProgress(input, now).find((row) => row.kind === "waiting-for-check")!.detail
+    ).toContain("No 24h result was recorded");
+  });
+
+  it("what the two checks mean is said once on the Agent page", () => {
+    const input = make(ws({ experiments: [exp("e1", 30)] }));
+    const said = [
+      ...agentInbox(input, now).map((item) => item.detail),
+      ...agentInProgress(input, now).map((row) => row.detail),
+    ].join(" ");
+    expect(said.split(EXPLAINER)).toHaveLength(2);
+    expect(said).not.toContain("the 72h check decides.");
+  });
+});

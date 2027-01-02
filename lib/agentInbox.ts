@@ -1,6 +1,6 @@
 import { agentRunLabel, agentRunMessage, type AgentRun } from "./agentRuns";
 import { clipString } from "./coerce";
-import { formatCountdown } from "./execution";
+import { checkpointExplainer, formatCountdown } from "./execution";
 import {
   afterResult,
   allMoves,
@@ -446,7 +446,11 @@ function fromMove(
       return {
         ...base,
         kind: "result-due",
-        detail: move.why,
+        // The Agent page's one place for what the two checks mean.
+        detail: `${move.why} ${checkpointExplainer(
+          workspace.experiments.find((item) => item.id === draft.experimentId)
+            ?.successContract?.evaluationWindow
+        )}`,
         source: { type: "experiment", id: draft.experimentId },
         preparedBy: "you",
         verbs: [
@@ -752,7 +756,13 @@ export function agentInProgress(input: AgentCenterInput, now: Date): AgentProgre
       id: `check:${experiment.id}:${step.checkpoint}`,
       kind: "waiting-for-check",
       title: `The ${step.checkpoint} check on ${experiment.platformName} opens in ${formatCountdown(msLeft)}`,
-      detail: step.why,
+      // An earlier check that is still open to add is not a result that was
+      // left out: it is the item waiting above.
+      detail: allMoves(decision).some(
+        (move) => move.kind === "record-result" && move.experimentId === experiment.id
+      )
+        ? `An earlier check on this post is still open for you to add. Leave the post as it is until the ${step.checkpoint} check.`
+        : step.why,
       source: { type: "experiment", id: experiment.id },
       example: demo,
       verbs: note ? [open("Add a note", note)] : [],

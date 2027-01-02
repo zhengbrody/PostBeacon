@@ -723,7 +723,9 @@ describe("what the two checks mean is said once per screen", () => {
     const ui = await mount({ demo: false, workspace: workspace([experiment(25)]) });
     const text = ui.container.textContent ?? "";
     expect(text).not.toContain("signal window is the read that decides");
-    expect(text).toContain("The 24h result is a first signal; the 72h check decides.");
+    // Said once, by the surface; the task's own reason does not repeat it.
+    expect(count(text, EXPLAINER)).toBe(1);
+    expect(text).not.toContain("the 72h check decides.");
   });
 });
 

@@ -187,13 +187,11 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       id: recordTaskId(exp.id, cp),
       kind: "record",
       title: `Record ${cp} results — ${exp.platformName}`,
+      // What the two checks mean is said once by the surface
+      // (`checkpointExplainer`), never repeated here.
       whyNow: `Published ${hoursAgo(exp.publishedAt, now)}h ago${
         exp.community ? ` in ${exp.community}` : ""
-      }. ${
-        isFinalContractCheckpoint(cp, exp.successContract?.evaluationWindow ?? "72h")
-          ? `The ${cp} result is the one that decides your next move.`
-          : `The ${cp} result is a first signal; the 72h check decides.`
-      }`,
+      }. The ${cp} check is open.`,
       estMinutes: RECORD_MINUTES,
       due: true,
       platformId: exp.platformId,
