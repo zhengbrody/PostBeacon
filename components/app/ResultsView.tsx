@@ -1123,6 +1123,7 @@ function ResultsWorkspace({
           />
         )}
 
+        {surface === "agent" && !printing && <h1 className="sr-only">Agent</h1>}
         {surface === "agent" && !printing && (
           <AgentCenter
             decision={decision}
@@ -1365,6 +1366,7 @@ function ResultsWorkspace({
           then what to do about it. The recommendation is the one decision. */}
         {surface === "results" && !printing && (
           <>
+            <h1 className="sr-only">Results</h1>
             <ProgressSummary
               view={derivedToday}
               figures={week}

@@ -259,7 +259,7 @@ describe("Home: the one task, per state", () => {
 
   it("names the product and the goal above the task", async () => {
     const ui = await mount();
-    const header = ui.container.querySelector("h2")!;
+    const header = ui.container.querySelector("h1")!;
     expect(header.textContent).toBe(DEMO_PROJECT.profile.name);
     expect(header.parentElement?.textContent).toContain(
       "Goal: Signups / installs: at least 3 within 72 hours"

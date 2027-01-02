@@ -313,3 +313,18 @@ describe("one filled button, in the states the review found (M30 review)", () =>
     expect(filledIn(container)).toEqual(["Record this post"]);
   });
 });
+
+describe("one <h1> per workspace surface (M30 review)", () => {
+  it.each([
+    ["today", DEMO_PROJECT.profile.name],
+    ["agent", "Agent"],
+    ["plan", "Campaigns"],
+    ["results", "Results"],
+  ])("%s", async (surface, title) => {
+    const { container } = await show({}, surface);
+    const headings = [...container.querySelectorAll("h1")].filter(
+      (node) => !node.closest("[hidden]")
+    );
+    expect(headings.map((node) => node.textContent)).toEqual([title]);
+  });
+});

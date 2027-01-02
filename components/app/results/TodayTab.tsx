@@ -458,9 +458,9 @@ export function TodayTab({
 
       <div className="max-sm:order-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h2 className="text-xl font-semibold text-neutral-50">
+          <h1 className="text-xl font-semibold text-neutral-50">
             {productName || "Your product"}
-          </h2>
+          </h1>
           <p className="text-sm text-neutral-400">
             Goal:{" "}
             <span className="text-neutral-200">
