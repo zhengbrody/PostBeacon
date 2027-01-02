@@ -129,13 +129,24 @@ async function mount(patch: Partial<Props> = {}) {
 describe("Today in the prepare state", () => {
   it("shows the draft and one action row; the explanation and extras are closed", async () => {
     const ui = await mount();
-    const actions = ["Copy draft", "Edit draft", "I published it →", "More"];
+    // The draft and its actions come first; the lifecycle bar, the improve
+    // actions and the explanation follow them.
+    const actions = ["Review & open X", "Copy draft", "Edit draft", "I published it →"];
     for (const label of actions) expect(ui.shown(ui.button(label))).toBe(true);
+    const draft = ui.all('[role="group"][aria-label^="Draft for"]')[0];
+    const follows = (node: Element) =>
+      Boolean(draft.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+    for (const label of [...actions, "Improve", "Why this move"])
+      expect(follows(ui.button(label))).toBe(true);
+    expect(follows(ui.all('ol[aria-label="Experiment progress"]')[0])).toBe(true);
+    expect(
+      ui.button("I published it →").compareDocumentPosition(ui.button("Improve")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     for (const label of [
-      "Send draft to X composer",
-      "✦ De-AI this draft",
-      "✦ Sharpen the hook",
-      "Regenerate",
+      "Make it sound more natural",
+      "Change the opening",
+      "Rewrite this draft",
       "Open in Library",
     ])
       expect(ui.shown(ui.button(label))).toBe(false);
@@ -151,8 +162,10 @@ describe("Today in the prepare state", () => {
     const opened = ui.visibleText();
     for (const part of ["Experiment contract", "Why this draft", "Share kit"])
       expect(opened).toContain(part);
-    await act(async () => ui.button("More").click());
-    expect(ui.shown(ui.button("Send draft to X composer"))).toBe(true);
+    // The composer's draft-in-URL notice is on screen before it can be pressed.
+    expect(text).toContain("browser history");
+    await act(async () => ui.button("Improve").click());
+    expect(ui.shown(ui.button("Rewrite this draft"))).toBe(true);
   });
 
   it("keeps the three founder tools on Home and the agent's three on Agent", async () => {
@@ -204,6 +217,7 @@ describe("what Today never folds", () => {
     expect(ui.button("Copy draft").disabled).toBe(true);
     expect(ui.button("I published it →").disabled).toBe(true);
     expect(ui.shown(ui.button("Repair issues with Copilot"))).toBe(true);
+    expect(ui.shown(ui.button("Fix this draft"))).toBe(true);
     expect(ui.visibleText()).not.toContain("Truth check passed");
   });
 
@@ -320,13 +334,13 @@ describe("review fixes", () => {
     expect(ui.props.onSurface).not.toHaveBeenCalled();
   });
 
-  it("F3: More and Why this move close when the move changes, not on a re-render", async () => {
+  it("F3: Improve and Why this move close when the move changes, not on a re-render", async () => {
     const ui = await mount();
     const open = () =>
-      ["More", "Why this move"].map((label) =>
+      ["Improve", "Why this move"].map((label) =>
         ui.button(label).getAttribute("aria-expanded")
       );
-    await act(async () => ui.button("More").click());
+    await act(async () => ui.button("Improve").click());
     await act(async () => ui.button("Why this move").click());
     await act(async () => ui.button("Edit draft").click());
     // An unrelated re-render and the project's first save change nothing.
@@ -338,7 +352,7 @@ describe("review fixes", () => {
     await ui.render({ posted: { "twitter-0": true } });
     expect(open()).toEqual(["false", "false"]);
     // Another project with the same move ids is a new move too.
-    await act(async () => ui.button("More").click());
+    await act(async () => ui.button("Improve").click());
     await ui.render({ projectId: "another-project" });
     expect(open()).toEqual(["false", "false"]);
   });
