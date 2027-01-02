@@ -3,3 +3,4 @@ node_modules
 eval-results
 package-lock.json
 *.md
+tests/fixtures/*.json

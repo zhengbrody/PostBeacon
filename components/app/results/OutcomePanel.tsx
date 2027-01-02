@@ -19,6 +19,8 @@ import {
   successContractSummary,
 } from "@/lib/successContract";
 import { checkpointDeltas } from "@/lib/learningEvidence";
+import { silenceReadout } from "@/lib/silenceReadout";
+import { SilenceNote } from "./SilenceNote";
 import type {
   Experiment,
   MarketingStrategy,
@@ -179,6 +181,13 @@ export function OutcomePanel({
     .reverse()
     .find((item) => item.checkpoint === checkpoint);
   const deltas = latestOutcome ? checkpointDeltas(experiment, latestOutcome) : [];
+  // The reading of silence is for this check's own result, under its next step.
+  const silence = latestOutcome
+    ? silenceReadout(
+        experiment,
+        experiment.outcomes.slice(0, experiment.outcomes.indexOf(latestOutcome) + 1)
+      )
+    : undefined;
   function metricField(metric: OutcomeMetric) {
     const isUnavailable = unavailable.includes(metric);
     return (
@@ -444,6 +453,7 @@ export function OutcomePanel({
                     ? `${step.title}. ${verdict.advice}`
                     : verdict.advice}
               </p>
+              {silence && <SilenceNote readout={silence} />}
               {checkpoint !== "manual" && latestOutcome && (
                 <button
                   type="button"
