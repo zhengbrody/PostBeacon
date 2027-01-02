@@ -40,6 +40,11 @@ const render = (props: Partial<Parameters<typeof AgentPlanCard>[0]>) =>
 const button = (label: string) =>
   [...container.querySelectorAll("button")].find((item) => item.textContent === label);
 
+const planToggle = () =>
+  container.querySelector("button[aria-controls]") as HTMLButtonElement;
+const planPanel = () =>
+  document.getElementById(planToggle().getAttribute("aria-controls") ?? "") as HTMLElement;
+
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div");
@@ -67,7 +72,7 @@ describe("AgentPlanCard", () => {
 
   it("is collapsed above a setup step and offers no link to the step it sits on", () => {
     render({});
-    expect(container.querySelector("details")!.open).toBe(false);
+    expect(planPanel().hidden).toBe(true);
     const steps = plan.steps.filter((step) => step.view && step.status !== "waiting");
     const here = steps.filter((step) => step.view === "profile").length;
     expect(here).toBeGreaterThan(0);
@@ -81,7 +86,7 @@ describe("AgentPlanCard", () => {
   it("opens as the Agent surface, keeps its run buttons and links every step that has a view", () => {
     const onOpen = vi.fn();
     render({ expanded: true, onOpen });
-    expect(container.querySelector("details")!.open).toBe(true);
+    expect(planPanel().hidden).toBe(false);
     expect(button("Rank my channels")).toBeDefined();
     expect(button("Run through to drafts")).toBeDefined();
     const links = [...container.querySelectorAll("button")].filter(
@@ -92,6 +97,22 @@ describe("AgentPlanCard", () => {
     );
     act(() => links[0].click());
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("is closed below the URL field on Analyze and opens on click", () => {
+    render({ view: "input" });
+    expect(planPanel().hidden).toBe(true);
+    expect(planToggle().textContent).toContain("Next:");
+    act(() => planToggle().click());
+    expect(planPanel().hidden).toBe(false);
+    expect(planToggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps its step button quiet above Diagnose, which has its own primary button", () => {
+    render({});
+    expect(button("Rank my channels")!.className).not.toContain("bg-accent-600");
+    render({ view: "strategy" });
+    expect(button("Rank my channels")!.className).toContain("bg-accent-600");
   });
 
   it("offers no run in the fictional demo", () => {

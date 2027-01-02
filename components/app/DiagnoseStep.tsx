@@ -1,0 +1,166 @@
+"use client";
+
+import type { useLaunchFlow } from "@/hooks/useLaunchFlow";
+import { Button } from "@/components/ui/Button";
+import { DiagnosisSummary } from "@/components/app/DiagnosisSummary";
+import { EvidenceReview } from "@/components/app/EvidenceReview";
+import { FactLedger } from "@/components/app/FactLedger";
+import { LaunchSetup } from "@/components/app/LaunchSetup";
+import { ProfileForm } from "@/components/app/ProfileForm";
+import { SourceCoverageReceipt } from "@/components/app/SourceCoverageReceipt";
+import { OutreachCard } from "@/components/app/results/OutreachCard";
+import { RoundCard } from "@/components/app/results/RoundCard";
+import { ToolDisclosure } from "@/components/app/results/ToolDisclosure";
+import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
+import { diagnosisRowStatus, strategyBlocker } from "@/lib/setupSummary";
+import {
+  outreachStatus,
+  placeTools,
+  roundStatus,
+  weeklyTaskStatus,
+  type ToolId,
+  type ToolStatus,
+} from "@/lib/toolStatus";
+import type { EvidenceSourceInput, ProductProfile } from "@/lib/types";
+
+/**
+ * M29.2 Diagnose as one short page with one primary action: what was found,
+ * any pending question, the goal, then "Build focused strategy". Everything
+ * else is a closed row below the button whose status says what is inside.
+ * The three tool rows are the ones Today shows (`placeTools`), with the same
+ * cards and state, so the short path needs no strategy.
+ */
+export function DiagnoseStep({
+  f,
+  profile,
+  onBuildStrategy,
+  onReanalyze,
+}: {
+  f: ReturnType<typeof useLaunchFlow>;
+  profile: ProductProfile;
+  /** Already wrapped in the history guard by the page. */
+  onBuildStrategy: () => void;
+  onReanalyze: (sources: EvidenceSourceInput[]) => void;
+}) {
+  const blocker = strategyBlocker(profile);
+  const tools = placeTools({
+    hasProfile: true,
+    hasGoal: Boolean(f.successContract),
+    hasProductUrl: Boolean(f.url),
+    saved: f.demo || Boolean(f.projectId),
+  }).today;
+  const toolStatuses: Partial<Record<ToolId, ToolStatus>> = {
+    "weekly-task": weeklyTaskStatus(f.workspace.weeklyTask),
+    round: roundStatus(f.workspace.rounds, f.round.now),
+    outreach: outreachStatus(f.workspace.outreach),
+  };
+  const toolCard = (id: ToolId) =>
+    id === "weekly-task" ? (
+      <WeeklyTaskCard
+        key={`weekly:${f.demo}:${f.weeklyTask.task?.id ?? ""}`}
+        controller={f.weeklyTask}
+        workspace={f.workspace}
+        facts={f.facts}
+        productName={profile.name}
+        productUrl={f.url}
+        demo={f.demo}
+      />
+    ) : id === "round" ? (
+      <RoundCard controller={f.round} />
+    ) : id === "outreach" ? (
+      <OutreachCard controller={f.outreach} />
+    ) : null;
+
+  return (
+    <div className="space-y-4">
+      <DiagnosisSummary profile={profile} facts={f.facts} />
+      <FactLedger
+        facts={f.facts}
+        // The growth goal has one home in LaunchSetup below. Keeping the
+        // same question in two adjacent cards made the intake feel broken.
+        questions={f.questions.filter((question) => question.id !== "conversionGoal")}
+        mode="questions"
+        onConfirm={f.confirmFact}
+        onCorrect={f.correctFact}
+        onDelete={f.deleteFact}
+        onAnswer={f.answerQuestion}
+      />
+      <LaunchSetup
+        launchDate={f.launchDate}
+        setLaunchDate={f.setLaunchDate}
+        weeklyMinutes={f.workspace.weeklyMinutes}
+        setWeeklyMinutes={f.setWeeklyMinutes}
+        successContract={f.successContract}
+        stage={profile.stage}
+        setSuccessContract={f.setSuccessContract}
+        publisherVoice={profile.publisherVoice}
+        setPublisherVoice={(publisherVoice) => f.setProfile({ ...profile, publisherVoice })}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <p
+          role={blocker ? "status" : undefined}
+          className={`min-w-0 flex-1 basis-56 text-sm ${
+            blocker ? "text-amber-300" : "text-neutral-400"
+          }`}
+        >
+          {blocker ?? `The strategy will optimize for ${profile.conversionGoal}.`}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" touch onClick={f.reset}>
+            ← Start over
+          </Button>
+          <Button touch onClick={onBuildStrategy} disabled={f.loading || Boolean(blocker)}>
+            Build focused strategy →
+          </Button>
+        </div>
+      </div>
+
+      <div className="space-y-2 pt-2">
+        <ToolDisclosure
+          title="Edit the diagnosis"
+          status={diagnosisRowStatus(profile)}
+          autoOpen={false}
+        >
+          <ProfileForm profile={profile} setProfile={f.setProfile} />
+        </ToolDisclosure>
+        <EvidenceReview facts={f.facts}>
+          {f.analysisReceipt && (
+            <SourceCoverageReceipt
+              receipt={f.analysisReceipt}
+              loading={f.loading}
+              example={f.demo}
+              onReanalyze={onReanalyze}
+            />
+          )}
+          <FactLedger
+            facts={f.facts}
+            questions={[]}
+            mode="evidence"
+            onConfirm={f.confirmFact}
+            onCorrect={f.correctFact}
+            onDelete={f.deleteFact}
+            onAnswer={f.answerQuestion}
+          />
+        </EvidenceReview>
+      </div>
+
+      <section aria-labelledby="skip-the-plan" className="space-y-2 pt-2">
+        <h2 id="skip-the-plan" className="text-sm text-neutral-400">
+          <span className="font-medium text-neutral-200">Or skip the plan.</span> One task
+          or one invitation needs the facts above, not a channel strategy.
+        </h2>
+        {tools.map(({ id, title }) => (
+          <ToolDisclosure
+            key={id}
+            title={title}
+            status={toolStatuses[id] ?? { text: "", attention: false }}
+            autoOpen={false}
+          >
+            {toolCard(id)}
+          </ToolDisclosure>
+        ))}
+      </section>
+    </div>
+  );
+}

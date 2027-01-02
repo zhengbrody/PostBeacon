@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/Card";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { PRIMARY_GOALS, recommendedPrimaryGoal } from "@/lib/growth";
 import {
   defaultSuccessContract,
@@ -8,19 +9,64 @@ import {
   SIGNAL_LABELS,
   successContractSummary,
 } from "@/lib/successContract";
+import { moreSettingsSummary, WEEKLY_BUDGETS } from "@/lib/setupSummary";
 import type { OutcomeMetric, SuccessContract } from "@/lib/types";
 
 /**
- * Growth-workspace intake. The primary goal is required; launch date and
- * weekly time budget remain optional and degrade to relative days/no meter.
+ * The goal, on Diagnose. What the strategy cannot be built without stays in
+ * view: the primary goal, its signal, the minimum result and the decision
+ * window. Baseline, launch date, weekly time and publisher voice are optional
+ * and sit in one closed row that states their current values.
  */
 
-const BUDGETS: { label: string; minutes: number }[] = [
-  { label: "2 h/week", minutes: 120 },
-  { label: "5 h/week", minutes: 300 },
-  { label: "10 h/week", minutes: 600 },
-  { label: "20 h/week", minutes: 1200 },
-];
+// A selected choice is marked by its border and a tick, never by the solid
+// accent fill that belongs to the page's one primary button.
+const CHOICE = "min-h-11 border text-sm transition-colors";
+const CHOICE_ON = "border-accent-500 bg-surface-2 text-neutral-50";
+const CHOICE_OFF = "border-line bg-surface-2 text-neutral-300 hover:border-neutral-600";
+const INPUT =
+  "mt-1.5 min-h-11 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-neutral-100 outline-none focus:border-accent-500";
+
+function Choice({
+  selected,
+  onClick,
+  className,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`${CHOICE} ${selected ? CHOICE_ON : CHOICE_OFF} ${className}`}
+    >
+      {selected && (
+        <span aria-hidden className="mr-1.5 text-accent-300">
+          ✓
+        </span>
+      )}
+      {children}
+    </button>
+  );
+}
+
+const VOICES = [
+  {
+    id: "brand",
+    label: "Brand voice · safe default",
+    detail: "Product/team language. No personal stories or credentials.",
+  },
+  {
+    id: "founder",
+    label: "Founder voice",
+    detail: "First person is allowed, but only with confirmed facts.",
+  },
+] as const;
 
 export function LaunchSetup({
   launchDate,
@@ -47,142 +93,159 @@ export function LaunchSetup({
   const primaryGoal = successContract?.primaryGoal;
   const customGoal =
     primaryGoal && !(PRIMARY_GOALS as readonly string[]).includes(primaryGoal);
+  const step = successContract?.primarySignal === "revenue" ? "0.01" : "1";
 
   return (
-    <Card className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">Choose what success means first</h2>
-          <p className="mt-1 text-xs text-neutral-500">
-            Every channel and experiment will be judged against this one outcome.
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-base font-semibold text-neutral-100">
+          Goal <span className="text-xs font-normal text-neutral-500">· required</span>
+        </h2>
+        {successContract && (
+          <p className="text-xs text-neutral-300">
+            {successContractSummary(successContract)}
           </p>
-        </div>
-        {primaryGoal && (
-          <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300">
-            Goal selected
+        )}
+      </div>
+      <p className="mt-1 text-xs text-neutral-400">
+        Every channel and experiment is judged against this one outcome.
+        {successContract && " The rule is copied onto each experiment when you publish."}
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {PRIMARY_GOALS.map((goal) => (
+          <Choice
+            key={goal}
+            selected={primaryGoal === goal}
+            onClick={() => setSuccessContract(defaultSuccessContract(goal))}
+            className="rounded-full px-3 py-1.5"
+          >
+            {goal}
+          </Choice>
+        ))}
+        {customGoal && (
+          <span
+            className={`inline-flex min-h-11 items-center rounded-full border px-3 py-1.5 text-sm ${CHOICE_ON}`}
+          >
+            <span aria-hidden className="mr-1.5 text-accent-300">
+              ✓
+            </span>
+            {primaryGoal}
           </span>
         )}
       </div>
-      <div className="mt-4 rounded-lg border border-accent-700/40 bg-accent-600/10 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-accent-300">
-              Primary growth goal · required
-            </h3>
-            <p className="mt-1 text-xs text-neutral-400">
-              {primaryGoal
-                ? `Selected: ${primaryGoal}`
-                : "Choose a goal below or use the recommendation. You can change it later."}
-            </p>
-          </div>
-          {!primaryGoal && (
-            <button
-              type="button"
-              className="min-h-11 rounded-lg border border-accent-500/60 bg-accent-600/20 px-3 py-2 text-left text-xs font-medium text-accent-200 hover:bg-accent-600/30"
-              onClick={() => setSuccessContract(defaultSuccessContract(recommended))}
+      {!primaryGoal && (
+        <button
+          type="button"
+          className="mt-3 min-h-11 rounded-lg border border-line px-3 py-2 text-left text-sm text-neutral-200 hover:border-accent-500"
+          onClick={() => setSuccessContract(defaultSuccessContract(recommended))}
+        >
+          Use recommended: {recommended}
+        </button>
+      )}
+
+      {successContract && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <label className="text-xs text-neutral-400">
+            Primary signal
+            <select
+              value={successContract.primarySignal}
+              onChange={(event) =>
+                setSuccessContract({
+                  ...successContract,
+                  primarySignal: event.target.value as OutcomeMetric,
+                  baseline: undefined,
+                  customSignalLabel:
+                    event.target.value === "custom" ? "My signal" : undefined,
+                })
+              }
+              className={INPUT}
             >
-              Use recommended: {recommended}
-            </button>
+              {OUTCOME_METRICS.map((metric) => (
+                <option key={metric} value={metric}>
+                  {SIGNAL_LABELS[metric]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {successContract.primarySignal === "custom" && (
+            <label className="text-xs text-neutral-400">
+              Name the observable signal
+              <input
+                maxLength={80}
+                value={successContract.customSignalLabel ?? ""}
+                onChange={(event) =>
+                  setSuccessContract({
+                    ...successContract,
+                    customSignalLabel: event.target.value,
+                  })
+                }
+                className={INPUT}
+                placeholder="e.g. Completed demo tasks"
+              />
+            </label>
           )}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {PRIMARY_GOALS.map((goal) => (
-            <button
-              type="button"
-              key={goal}
-              onClick={() => setSuccessContract(defaultSuccessContract(goal))}
-              className={`min-h-11 rounded-full border px-3 py-1.5 text-xs transition-colors ${
-                primaryGoal === goal
-                  ? "border-accent-500 bg-accent-600/25 text-accent-100"
-                  : "border-line bg-surface-2 text-neutral-300 hover:border-neutral-600"
-              }`}
-            >
-              {goal}
-            </button>
-          ))}
-          {customGoal && (
-            <span className="rounded-full border border-accent-500 bg-accent-600/25 px-2.5 py-1 text-xs text-accent-100">
-              {primaryGoal}
-            </span>
-          )}
-        </div>
-        {successContract && (
-          <div className="mt-4 border-t border-accent-700/30 pt-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-accent-300">
-                  Experiment success contract
-                </h3>
-                <p className="mt-1 text-xs text-neutral-400">
-                  This exact rule is copied onto the experiment when you publish.
-                </p>
-              </div>
-              <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] text-neutral-300">
-                {successContractSummary(successContract)}
-              </span>
-            </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs text-neutral-400">
-                Primary signal
-                <select
-                  value={successContract.primarySignal}
-                  onChange={(event) =>
-                    setSuccessContract({
-                      ...successContract,
-                      primarySignal: event.target.value as OutcomeMetric,
-                      baseline: undefined,
-                      customSignalLabel:
-                        event.target.value === "custom" ? "My signal" : undefined,
-                    })
+          <label className="text-xs text-neutral-400">
+            Minimum result
+            <input
+              type="number"
+              min="0.01"
+              step={step}
+              value={successContract.minimumResult}
+              onChange={(event) => {
+                const minimumResult = Number(event.target.value);
+                if (Number.isFinite(minimumResult) && minimumResult > 0) {
+                  setSuccessContract({ ...successContract, minimumResult });
+                }
+              }}
+              className={INPUT}
+            />
+          </label>
+          <div className="text-xs text-neutral-400">
+            Decide after
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {(["24h", "72h"] as const).map((window) => (
+                <Choice
+                  key={window}
+                  selected={successContract.evaluationWindow === window}
+                  onClick={() =>
+                    setSuccessContract({ ...successContract, evaluationWindow: window })
                   }
-                  className="mt-1.5 min-h-11 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-neutral-100 outline-none focus:border-accent-500"
+                  className="rounded-md"
                 >
-                  {OUTCOME_METRICS.map((metric) => (
-                    <option key={metric} value={metric}>
-                      {SIGNAL_LABELS[metric]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {successContract.primarySignal === "custom" && (
-                <label className="text-xs text-neutral-400">
-                  Name the observable signal
-                  <input
-                    maxLength={80}
-                    value={successContract.customSignalLabel ?? ""}
-                    onChange={(event) =>
-                      setSuccessContract({
-                        ...successContract,
-                        customSignalLabel: event.target.value,
-                      })
-                    }
-                    className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface-2 px-3 text-sm"
-                    placeholder="e.g. Completed demo tasks"
-                  />
-                </label>
-              )}
-              <label className="text-xs text-neutral-400">
-                Meaningful minimum result
-                <input
-                  type="number"
-                  min="0.01"
-                  step={successContract.primarySignal === "revenue" ? "0.01" : "1"}
-                  value={successContract.minimumResult}
-                  onChange={(event) => {
-                    const minimumResult = Number(event.target.value);
-                    if (Number.isFinite(minimumResult) && minimumResult > 0) {
-                      setSuccessContract({ ...successContract, minimumResult });
-                    }
-                  }}
-                  className="mt-1.5 min-h-11 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-neutral-100 outline-none focus:border-accent-500"
-                />
-              </label>
-              <label className="text-xs text-neutral-400">
+                  {window}
+                </Choice>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Disclosure
+        className="mt-4"
+        label={
+          <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="font-medium text-neutral-200">More settings</span>
+            <span className="text-xs text-neutral-500">
+              {moreSettingsSummary({
+                successContract,
+                launchDate,
+                weeklyMinutes,
+                publisherVoice,
+              })}
+            </span>
+          </span>
+        }
+      >
+        <div className="space-y-5 p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {successContract && (
+              <label className="block text-xs text-neutral-400">
                 Comparable baseline · optional
                 <input
                   type="number"
                   min="0"
-                  step={successContract.primarySignal === "revenue" ? "0.01" : "1"}
+                  step={step}
                   value={successContract.baseline ?? ""}
                   placeholder="Not known"
                   onChange={(event) => {
@@ -195,142 +258,75 @@ export function LaunchSetup({
                       setSuccessContract({ ...successContract, baseline });
                     }
                   }}
-                  className="mt-1.5 min-h-11 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-neutral-100 outline-none focus:border-accent-500"
+                  className={INPUT}
                 />
+                <span className="mt-1 block text-xs text-neutral-500">
+                  The result of a genuinely comparable earlier test. Leave it blank when you
+                  have none; PostBeacon will not invent improvement.
+                </span>
               </label>
-              <div className="text-xs text-neutral-400">
-                Final decision window
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  {(["24h", "72h"] as const).map((window) => (
-                    <button
-                      type="button"
-                      key={window}
-                      onClick={() =>
-                        setSuccessContract({
-                          ...successContract,
-                          evaluationWindow: window,
-                        })
-                      }
-                      className={`min-h-11 rounded-md border text-sm transition-colors ${
-                        successContract.evaluationWindow === window
-                          ? "border-accent-500 bg-accent-600/25 text-accent-100"
-                          : "border-line bg-surface-2 text-neutral-300 hover:border-neutral-600"
-                      }`}
-                    >
-                      {window}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-neutral-500">
-              Baseline is the result from a genuinely comparable earlier test. Leave it
-              blank when you do not have one; PostBeacon will not invent improvement.
-            </p>
-          </div>
-        )}
-      </div>
-
-      <details className="mt-4 rounded-lg border border-line bg-surface-2/50">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.02]">
-          <span>
-            <span className="block text-sm font-medium text-neutral-200">
-              Plan preferences
-            </span>
-            <span className="mt-0.5 block text-xs text-neutral-500">
-              Optional · relative dates and safe brand voice work by default
-            </span>
-          </span>
-          <span className="text-xs font-medium text-accent-300">Customize ↓</span>
-        </summary>
-
-        <div className="border-t border-line p-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+            )}
             <label className="block text-xs text-neutral-400">
-              When do you want to launch?
+              Launch date · optional
               <input
                 type="date"
                 value={launchDate}
                 onChange={(e) => setLaunchDate(e.target.value)}
-                className="mt-1.5 block w-full rounded-md border border-line bg-surface-2 px-2 py-1.5 text-sm text-neutral-100 outline-none focus:border-accent-500"
+                className={INPUT}
               />
-              <span className="mt-1 block text-[11px] text-neutral-600">
+              <span className="mt-1 block text-xs text-neutral-500">
                 Day 1 of the calendar. Leave empty to plan in relative days.
               </span>
             </label>
-            <div className="text-xs text-neutral-400">
-              How much time can you give this weekly?
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {BUDGETS.map((b) => (
-                  <button
-                    key={b.minutes}
-                    onClick={() =>
-                      setWeeklyMinutes(weeklyMinutes === b.minutes ? undefined : b.minutes)
-                    }
-                    className={`min-h-11 rounded-full border px-3 py-1.5 text-xs transition-colors ${
-                      weeklyMinutes === b.minutes
-                        ? "border-accent-500 bg-accent-600/20 text-accent-200"
-                        : "border-line bg-surface-2 text-neutral-300 hover:border-neutral-600"
-                    }`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-              <span className="mt-1 block text-[11px] text-neutral-600">
-                Today&apos;s action list budgets itself against this.
-              </span>
-            </div>
           </div>
 
-          <div className="mt-5 border-t border-line pt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-              Publishing voice
-            </h3>
-            <p className="mt-1 text-xs text-neutral-500">
-              This controls who the drafts are allowed to speak as. It never invents a
-              biography to make a post sound personal.
-            </p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  {
-                    id: "brand",
-                    label: "Brand voice · safe default",
-                    detail: "Product/team language. No personal stories or credentials.",
-                  },
-                  {
-                    id: "founder",
-                    label: "Founder voice",
-                    detail: "First person is allowed, but only with confirmed facts.",
-                  },
-                ] as const
-              ).map((voice) => {
-                const selected = (publisherVoice ?? "brand") === voice.id;
-                return (
-                  <button
-                    type="button"
-                    key={voice.id}
-                    onClick={() => setPublisherVoice(voice.id)}
-                    className={`min-h-20 rounded-lg border p-3 text-left transition-colors ${
-                      selected
-                        ? "border-accent-500 bg-accent-600/15"
-                        : "border-line bg-surface-2 hover:border-neutral-600"
-                    }`}
-                  >
-                    <span className="block text-sm font-medium text-neutral-100">
-                      {voice.label}
-                    </span>
-                    <span className="mt-1 block text-xs text-neutral-500">
-                      {voice.detail}
-                    </span>
-                  </button>
-                );
-              })}
+          <div className="text-xs text-neutral-400">
+            Weekly time · optional
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {WEEKLY_BUDGETS.map((budget) => (
+                <Choice
+                  key={budget.minutes}
+                  selected={weeklyMinutes === budget.minutes}
+                  onClick={() =>
+                    setWeeklyMinutes(
+                      weeklyMinutes === budget.minutes ? undefined : budget.minutes
+                    )
+                  }
+                  className="rounded-full px-3 py-1.5"
+                >
+                  {budget.label}
+                </Choice>
+              ))}
+            </div>
+            <span className="mt-1 block text-xs text-neutral-500">
+              Today&apos;s action list budgets itself against this.
+            </span>
+          </div>
+
+          <div className="text-xs text-neutral-400">
+            Publishing voice
+            <span className="mt-1 block text-xs text-neutral-500">
+              Who the drafts may speak as. It never invents a biography to make a post sound
+              personal.
+            </span>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {VOICES.map((voice) => (
+                <Choice
+                  key={voice.id}
+                  selected={(publisherVoice ?? "brand") === voice.id}
+                  onClick={() => setPublisherVoice(voice.id)}
+                  className="rounded-lg p-3 text-left"
+                >
+                  <span className="font-medium text-neutral-100">{voice.label}</span>
+                  <span className="mt-1 block text-xs text-neutral-500">
+                    {voice.detail}
+                  </span>
+                </Choice>
+              ))}
             </div>
           </div>
         </div>
-      </details>
+      </Disclosure>
     </Card>
   );
 }

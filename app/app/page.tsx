@@ -1,8 +1,5 @@
 "use client";
 
-import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
-import { OutreachCard } from "@/components/app/results/OutreachCard";
-import { RoundCard } from "@/components/app/results/RoundCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLaunchFlow, type Step } from "@/hooks/useLaunchFlow";
@@ -24,12 +21,7 @@ import { AgentPlanCard } from "@/components/app/AgentPlanCard";
 import { deriveAgentPlan, type AgentAction } from "@/lib/agentPlan";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { UrlStep } from "@/components/app/UrlStep";
-import { ProfileForm } from "@/components/app/ProfileForm";
-import { FactLedger } from "@/components/app/FactLedger";
-import { LaunchSetup } from "@/components/app/LaunchSetup";
-import { SourceCoverageReceipt } from "@/components/app/SourceCoverageReceipt";
-import { DiagnosisSummary } from "@/components/app/DiagnosisSummary";
-import { EvidenceReview } from "@/components/app/EvidenceReview";
+import { DiagnoseStep } from "@/components/app/DiagnoseStep";
 import { StrategyView } from "@/components/app/StrategyView";
 import { ResultsView } from "@/components/app/ResultsView";
 import { ProjectBar } from "@/components/app/ProjectBar";
@@ -404,7 +396,8 @@ function AppFlow({
   });
 
   // In the workspace the plan is its own surface (Agent), opened; on the setup
-  // steps it stays the collapsed bar above the step.
+  // steps it is a closed bar: above Diagnose and Strategy, below the URL field
+  // on Analyze.
   const inWorkspace = f.step === "results";
   const agentPlanCard = (
     <AgentPlanCard
@@ -538,79 +531,14 @@ function AppFlow({
       {f.step === "input" && <div className="mt-6">{agentPlanCard}</div>}
 
       {f.step === "profile" && f.profile && (
-        <div className="space-y-6">
-          <DiagnosisSummary
-            profile={f.profile}
-            facts={f.facts}
-            successContract={f.successContract}
-          />
-          <FactLedger
-            facts={f.facts}
-            // The growth goal has one home in LaunchSetup below. Keeping the
-            // same question in two adjacent cards made the intake feel broken.
-            questions={f.questions.filter((question) => question.id !== "conversionGoal")}
-            mode="questions"
-            onConfirm={f.confirmFact}
-            onCorrect={f.correctFact}
-            onDelete={f.deleteFact}
-            onAnswer={f.answerQuestion}
-          />
-          <LaunchSetup
-            launchDate={f.launchDate}
-            setLaunchDate={f.setLaunchDate}
-            weeklyMinutes={f.workspace.weeklyMinutes}
-            setWeeklyMinutes={f.setWeeklyMinutes}
-            successContract={f.successContract}
-            stage={f.profile.stage}
-            setSuccessContract={f.setSuccessContract}
-            publisherVoice={f.profile.publisherVoice}
-            setPublisherVoice={(publisherVoice) => {
-              const profile = f.profile;
-              if (profile) f.setProfile({ ...profile, publisherVoice });
-            }}
-          />
-          {/* Shortest path to value: one task needs the facts and the goal above,
-              not the full channel plan. Same card and state as on Today. */}
-          <WeeklyTaskCard
-            key={`weekly:${f.demo}:${f.weeklyTask.task?.id ?? ""}`}
-            controller={f.weeklyTask}
-            workspace={f.workspace}
-            facts={f.facts}
-            productName={f.profile.name}
-            productUrl={f.url}
-            demo={f.demo}
-          />
-          <RoundCard controller={f.round} />
-          {f.successContract && <OutreachCard controller={f.outreach} />}
-          <EvidenceReview facts={f.facts}>
-            {f.analysisReceipt && (
-              <SourceCoverageReceipt
-                receipt={f.analysisReceipt}
-                loading={f.loading}
-                example={f.demo}
-                onReanalyze={(sources) =>
-                  guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
-                }
-              />
-            )}
-            <FactLedger
-              facts={f.facts}
-              questions={[]}
-              mode="evidence"
-              onConfirm={f.confirmFact}
-              onCorrect={f.correctFact}
-              onDelete={f.deleteFact}
-              onAnswer={f.answerQuestion}
-            />
-          </EvidenceReview>
-          <ProfileForm
-            profile={f.profile}
-            setProfile={f.setProfile}
-            loading={f.loading}
-            onBack={f.reset}
-            onNext={() => guardHistory("strategy", () => void f.buildStrategy())}
-          />
-        </div>
+        <DiagnoseStep
+          f={f}
+          profile={f.profile}
+          onBuildStrategy={() => guardHistory("strategy", () => void f.buildStrategy())}
+          onReanalyze={(sources) =>
+            guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
+          }
+        />
       )}
 
       {f.step === "strategy" && f.strategy && (
