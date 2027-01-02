@@ -1,6 +1,9 @@
 # Beta status — what the agent does, and what waits for the owner
 
-Updated 2026-12-27. One page for "what can a founder do on postbeacon.app today".
+Updated 2027-01-01. One page for "what can a founder do on postbeacon.app today".
+
+Production serves `main` at `72c4fdc` (M29.1). Everything built after that is in its own
+section, "Built locally, not deployed", and is not part of what a founder can use today.
 
 ## Live in production
 
@@ -18,7 +21,7 @@ Updated 2026-12-27. One page for "what can a founder do on postbeacon.app today"
 | 24h and 72h check-ins for an invitation | live | Record what you saw, "Nothing yet" or "I didn't check"; no verdict |
 | Contact marked invited, paused or don't contact again | live | People to contact; your own report, nothing is sent |
 | Edit and copy the signed-out preview draft | live | Signed-out preview; the edit stays in the browser |
-| Agent plan with every step in one place | live | Top of `/app` |
+| Agent plan with every step in one place | live | Agent, in the navigation (its own surface since M29.0) |
 
 ## Built and deployed, switched off
 
@@ -28,12 +31,76 @@ the steps listed. None of them can be turned on from this repository.
 | Capability | Switch | What only the owner can do |
 | --- | --- | --- |
 | Scheduled posting to X and LinkedIn through Buffer | `BUFFER_PUBLISHING_ENABLED` | Register a Buffer OAuth app; set `BUFFER_CLIENT_ID`, `BUFFER_CLIENT_SECRET`, `BUFFER_REDIRECT_URI`, `BUFFER_TOKEN_ENCRYPTION_KEY` in Vercel; connect a real account; approve one exact test post. See `M26.C5-approved-buffer-scheduling.md` |
-| Daily public-source research | `AGENT_RUNS_ENABLED`, `AGENT_MISSIONS_ENABLED` | Confirm both flags in Vercel; approve the paid search and model use. See `M26.C3-daily-research-pilot.md` |
 | Reminder emails | `NEXT_PUBLIC_EMAIL_REMINDERS_ENABLED` | Configure Resend and a verified sender |
 | Billing | Polar variables | Configure Polar; pricing is hidden during beta |
 
 The current value of each production switch was not read for this page: the Vercel CLI
 on the build machine is signed out.
+
+## Daily search: recorded as switched on, never run end to end
+
+Until 2027-01-01 this page listed daily public-source research under "switched off" and
+asked the owner to confirm two flags. `CLAUDE.md` said two different things: a changelog
+entry that the search key was absent, and a production section listing the key and both
+flags as present. The M30 audit found the disagreement. What the repository's dated
+records say, in order:
+
+| When | Record | Where |
+| --- | --- | --- |
+| 2026-10-26, morning | `AGENT_RUNS_ENABLED` and `AGENT_MISSIONS_ENABLED` enabled in production after both migrations and their audits passed; `SEARCH_API_KEY` absent, so daily search reported itself unavailable | `M26.C3-daily-research-pilot.md`, "Authorized production Beta rollout" |
+| 2026-10-26, afternoon (2026-10-27 UTC; `AGENTS.md` dates it 2026-10-27) | The owner saved `SEARCH_API_KEY` as a Production secret and the app was redeployed. One authorized task ran: one search, five results, two candidates, both source reads failed, **no model request**, no invitation. The test authorization was paused | same document, "Search configuration and bounded acceptance" |
+| 2026-11-30 | The three variable **names** were read in the production project | `CLAUDE.md`, "Deploy (Vercel)" |
+
+What the code requires (read on this branch): daily search can run only when both flags
+are the string `true` and both `SEARCH_API_KEY` and `OPENAI_API_KEY` are set
+(`agentMissionsEnabled`, `lib/agentMissionServer.ts`); the daily tick is in `vercel.json`
+at 12:00 UTC and needs `CRON_SECRET`; a founder must still authorize exact queries and
+hosts, with both consents and a 30-day expiry.
+
+So the earlier row was wrong by these records: the switches are recorded as on, not off.
+What is **not established**, and cannot be from this repository: the current values (only
+names were read, on 2026-11-30, and nothing was read for this page); whether any founder
+has an active authorization; and whether a run has ever gone from a search through a
+verified source to a model request. That last path, a naturally scheduled run, a real
+expiry and two-account isolation have no record of having been exercised. Treat daily
+search as available to a signed-in founder and unproven, and confirm the values in Vercel
+before relying on either reading.
+
+## Built locally, not deployed (M29.2, M30.0–M30.3)
+
+None of this is on production. M29.2 is an open pull request (#48). M30.0 to M30.3 and
+the new landing page exist only as local commits on the branch `m30/integration`
+(`78d9768`): not pushed, not merged, not deployed. No SQL, environment variable or
+dependency changed, the draft schema is still v14, and no model request was made while
+building, testing or reviewing it. Programme and status: `M30-plan.md`.
+
+| Built | What a founder would see after a deploy | Checked how |
+| --- | --- | --- |
+| M29.2 setup | Diagnose is one short page with one button; the agent plan is closed on Analyze | Real browser, example project, 1024×768 and 375×812: 3236 → 1267 px, 90 → 30 controls. See `M29.2-shorter-setup.md` |
+| M30.0 one decision | Home, Results, the Agent page, the Copilot briefing and the badge name the same next move; after a post the move is "wait for the check", not "post again" | Tests and two reviews' executed probes. See `M30.0-correctness.md` |
+| M30.0 data rules | The example never becomes a project; an agent run stays in its project; deleting the open project closes it; another site in a saved project asks first; data from a newer build is read-only; one result per check with an explicit correction | Tests only. Nothing against Supabase |
+| M30.0 truth check | A rule of the reducer, not only of the page; honest disclaimers for a regulated product pass; cost is linear in the text (979 ms → 25 ms on 99k characters of one claim) | Tests; old and new gate compared on 40,000 generated drafts, 0 differences |
+| M30.0 goal default | A new paying-customers goal is first read by replies, not "Revenue ≥ $1 within 72h"; stored goals unchanged | Tests only |
+| M30.1 Home and navigation | Four destinations: Home, Agent, Campaigns, Results (Product is a link). Home: the product, one field for a new update, one task, the week's four figures, agent activity | Real browser, example project, draft-ready state, six sizes: the primary button at 599 px (1280×720 and 1440×900), 621 px (1024×768), 730 px (768×1024), floating above the bottom bar at 390×844 and 375×812; no horizontal overflow; no console error. Every other state: tests only |
+| M30.2 workbench | Draft first; Save and Cancel; one Undo; whole versions with Compare; a rewrite arrives as a proposal; "Did you publish it?" after a copy or an open; a short record dialog | Dialog measured: 74 words and 532 px at 1280×720 (was 217 words, 1033 px); 95 words with the confirm button inside the screen at 375×812. Editing, Undo, Compare and a real rewrite: tests only |
+| M30.3 Agent | A box for "what should we work on", the current objective, what needs approval, what is in progress, recent activity; the nine steps closed under "How the agent works" | Tests only |
+| Landing page | "You built it. Now get people to try it.", the six real steps, what PostBeacon does not do | Tests only; not measured in a browser by its builder |
+
+The example project made only `/api/providers` and `/api/usage` requests during the
+browser pass.
+
+Not verified for any row above: anything signed in; anything against Supabase; any real
+model request; a real device; the agent tools, daily search and scheduled posting with
+server state; the read-only state on a real newer-schema project.
+
+Known and open in this build, from the two independent reviews: Results offers "Open the
+X / Twitter draft" while the task is "Fix this draft"; an accepted rewrite and its Undo
+are tagged as the founder's own edit; a fully rewritten draft is still "Prepared by the
+agent"; research with 0 sources reads "1 model request · Waits for your decision"; the
+result form and the history dialog keep their own modal markup; a signed-in edit has no
+local copy and two tabs on one project overwrite each other. The operator's
+`/api/metrics` report still counts an experiment at its first scheduled result while the
+interface counts it at the deciding one.
 
 ## Not built, on purpose
 
@@ -96,6 +163,9 @@ a real request. The wording mostly repeated the founder's own sentences. See
 
 ## Still not verified on production
 
+- M29.0 and M29.1 (deployed with `main`): anything signed in. The header row beside the
+  sidebar, the Copilot button above the bottom bar, a project switch, Copilot from
+  "More", a real save before the jump to Agent, a real print dialog, the iOS safe area.
 - Mobile width while signed in (the desktop browser used could not be narrowed to 375 px).
 - The agent run (Rank my channels / Run through to drafts), confirming a weekly task
   through to verified, and recording a contact message as sent.
