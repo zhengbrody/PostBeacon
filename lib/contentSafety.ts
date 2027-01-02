@@ -351,11 +351,42 @@ const OPENS_WITH_ANOTHER =
 const SCARCE = String.raw`(?:spots?|seats?|slots?|places|invites?|licen[cs]es|copies|openings)`;
 const SCARCITY = new RegExp(
   [
-    String.raw`\b(?:only|just)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|a\s+handful\s+of)\s+(?:\w+\s+)?${SCARCE}\s+(?:left|remaining|remain)\b(?!\s+(?:to\b|(?:in|on)\s+my\b))(?![^.!?]*\b(?:if|when|once)\s+you\b)`,
+    String.raw`\b(?:only|just)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|a\s+handful\s+of)\s+(?:\w+\s+)?${SCARCE}\s+(?:left|remaining|remain)\b(?!\s+(?:to\b|(?:in|on)\s+my\b))`,
     String.raw`\b${SCARCE}\s+(?:(?:are|is)\s+)?(?:filling\s+(?:up\s+)?fast|going\s+fast|almost\s+gone|running\s+out)(?=\s*(?:[.!,]|$))`,
   ].join("|"),
   "gi"
 );
+// "Only 2 seats left if you add a third person" is how the product behaves:
+// a count that is followed, before the sentence stops, by "if/when/once you"
+// claims no shortage. Read from positions found once per sentence, so a long
+// run of claims is not walked to its end for each of them.
+const SCARCE_LEFT = /(?:left|remaining|remain)$/i;
+const CONDITION_ON_READER = /\b(?:if|when|once)\s+you\b/gi;
+const SENTENCE_STOP = /[.!?]/g;
+const firstAtOrAfter = (sorted: number[], position: number): number | undefined => {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] < position) low = middle + 1;
+    else high = middle;
+  }
+  return sorted[low];
+};
+const scarcityClaimed = (sentence: string): ((match: RegExpExecArray) => boolean) => {
+  let conditions: number[] | undefined;
+  let stops: number[] | undefined;
+  return (match) => {
+    if (!SCARCE_LEFT.test(match[0])) return true;
+    const end = match.index + match[0].length;
+    conditions ??= [...sentence.matchAll(CONDITION_ON_READER)].map((found) => found.index);
+    const condition = firstAtOrAfter(conditions, end);
+    if (condition === undefined) return true;
+    stops ??= [...sentence.matchAll(SENTENCE_STOP)].map((found) => found.index);
+    const stop = firstAtOrAfter(stops, end);
+    return stop !== undefined && stop < condition;
+  };
+};
 // What the product shows or watches, or the writer's own count. "Only 1 slot
 // left in the rotation if you add four people" is how the product behaves.
 const SCARCITY_NOT_CLAIMED =
@@ -641,7 +672,17 @@ function ownWords(excerpt: string, read: Readable, original: string): string {
 
 /** The words right before a match that belong to its own clause (bounded). */
 const sameClause = (before: string): string =>
-  (before.split(CLAUSE_BREAK).pop() ?? "").slice(-200);
+  (before.slice(-CLAUSE_WINDOW).split(CLAUSE_BREAK).pop() ?? "").slice(-200);
+// Only the last 200 characters of the clause are read, so a break further
+// back than this cannot change them; a long text is not split once per claim.
+const CLAUSE_WINDOW = 600;
+/**
+ * The last stretch of the words before a match. Every pattern tested on it is
+ * anchored at the end ("over ", "teams of 2 to ") and far shorter than this,
+ * so the answer is the same as on the whole text without walking it each time.
+ */
+const tail = (before: string): string => before.slice(-TAIL_WINDOW);
+const TAIL_WINDOW = 240;
 
 /** Word endings off, so "guarantees", "guaranteed" and "guarantee" compare equal. */
 const stem = (word: string): string =>
@@ -844,6 +885,8 @@ function metricClaims(text: string, reading: ClaimReading | FactReading): Metric
   const draft = "before" in reading ? reading : undefined;
   const fact = "before" in reading ? undefined : reading;
   const claims: MetricClaim[] = [];
+  // The sentence in lower case, made once however many figures it holds.
+  let context: string | undefined;
   // Where a fact states the figure after its noun ("Users: 10,000").
   const labelled = new Set<number>();
   const factMarks = (start: number, end: number) => {
@@ -854,10 +897,10 @@ function metricClaims(text: string, reading: ClaimReading | FactReading): Metric
     const near = clause.trim().split(/\s+/).slice(-4).join(" ");
     return {
       denied: DENIED_FIGURE.test(near),
-      above: ABOVE.test(before),
+      above: ABOVE.test(tail(before)),
       notTraction:
         NOT_TRACTION.test(near) ||
-        ALLOWANCE_FRAME.test(before) ||
+        ALLOWANCE_FRAME.test(tail(before)) ||
         /^\s+(?:per|each)\b/i.test(text.slice(end)),
       foreign: someoneElse(clause, fact?.productName ?? ""),
     };
@@ -869,7 +912,8 @@ function metricClaims(text: string, reading: ClaimReading | FactReading): Metric
     const noun = metricNoun(groups.noun ?? "");
     const end = match.index + match[0].length;
     const before = text.slice(0, match.index);
-    if (AT_LEAST.test(before) && figure.value !== undefined) figure.atLeast = figure.value;
+    if (AT_LEAST.test(tail(before)) && figure.value !== undefined)
+      figure.atLeast = figure.value;
     if (!draft) {
       claims.push({
         start: match.index,
@@ -881,8 +925,8 @@ function metricClaims(text: string, reading: ClaimReading | FactReading): Metric
       continue;
     }
     // "0 users so far". "1'000" and "l0,000" end in zeros and are not zero.
-    if (groups.digit?.trim() === "0" && /(?:^|[\s(])$/.test(before)) continue;
-    if (SIZE_OF_GROUP.test(before)) continue;
+    if (groups.digit?.trim() === "0" && /(?:^|[\s(])$/.test(before.slice(-1))) continue;
+    if (SIZE_OF_GROUP.test(tail(before))) continue;
     const audienceOnly = !METRIC_NOUN_ONLY.test(groups.noun ?? "");
     if (audienceOnly && groups.digit !== undefined && !((figure.value ?? 0) >= 1000))
       continue;
@@ -905,8 +949,8 @@ function metricClaims(text: string, reading: ClaimReading | FactReading): Metric
       legacy,
       traction,
       denied: DENIED_FIGURE.test(clauseBefore(before)),
-      above: ABOVE.test(before),
-      context: text.toLowerCase(),
+      above: ABOVE.test(tail(before)),
+      context: (context ??= text.toLowerCase()),
     });
   }
   for (const match of text.matchAll(TRUSTED_BY)) {
@@ -936,8 +980,8 @@ function metricClaims(text: string, reading: ClaimReading | FactReading): Metric
       legacy: false,
       traction: true,
       denied: DENIED_FIGURE.test(clauseBefore(text.slice(0, match.index))),
-      above: ABOVE.test(before),
-      context: text.toLowerCase(),
+      above: ABOVE.test(tail(before)),
+      context: (context ??= text.toLowerCase()),
     });
   }
   if (!draft) {
@@ -1380,6 +1424,21 @@ function inventedResultSentence(
   );
 }
 
+/**
+ * What `CLAUSE_BREAK.test(sentence.slice(0, index))` answers, from the first
+ * break in the sentence, so the words before each claim are not searched again.
+ */
+function breaksBefore(sentence: string, firstBreak: number, index: number): boolean {
+  // "although" is the longest break: one that starts this early ends before `index`.
+  if (firstBreak !== -1 && firstBreak + 8 <= index) return true;
+  if (firstBreak !== -1 && firstBreak < index)
+    return CLAUSE_BREAK.test(sentence.slice(0, index));
+  // No break of the sentence lies before `index`; the slice can still end in
+  // a joining word that the sentence continues ("…but" + "ter").
+  return BREAK_WORD_AT_CUT.test(tail(sentence.slice(0, index)));
+}
+const BREAK_WORD_AT_CUT = /(?:^|\W)(?:but|though|although|however)$/i;
+
 /* ---------- praise, scarcity, promised savings ---------- */
 
 /**
@@ -1390,10 +1449,13 @@ function unsupportedClaim(
   text: string,
   pattern: RegExp,
   excused: RegExp,
-  stated: (sentence: string, claim: string) => boolean
+  stated: (sentence: string, claim: string) => boolean,
+  /** A narrower reading of one match, prepared once per sentence. */
+  claimedIn?: (sentence: string) => (match: RegExpExecArray) => boolean
 ): string | undefined {
-  // A text can repeat a claim many times; each wording is settled once.
-  const settled = new Map<string, boolean>();
+  // A text can repeat a claim many times; each wording is settled once per
+  // sentence it stands in.
+  const settledBySentence = new Map<string, Map<string, boolean>>();
   return sentences(text).find((whole) => {
     // A question claims nothing, but a claim with a question tagged on does.
     let sentence = whole;
@@ -1402,13 +1464,20 @@ function unsupportedClaim(
       if (claimed === undefined || ASKED.test(claimed.trim())) return false;
       sentence = claimed;
     }
+    const conditional = CONDITIONAL_OPENING.test(sentence);
+    // Where the sentence first breaks into another clause, found once.
+    const firstBreak = conditional ? sentence.search(CLAUSE_BREAK) : -1;
+    const claimed = claimedIn?.(sentence);
+    let settled = settledBySentence.get(sentence);
     for (const match of sentence.matchAll(pattern)) {
+      if (claimed && !claimed(match)) continue;
       const before = sentence.slice(0, match.index);
-      if (CONDITIONAL_OPENING.test(sentence) && !CLAUSE_BREAK.test(before)) continue;
-      if (excused.test(sameClause(before)) || OPENS_A_QUOTE.test(before)) continue;
-      const claim = `${sentence}\n${match[0].toLowerCase()}`;
-      if (!settled.has(claim)) settled.set(claim, stated(sentence, match[0]));
-      if (!settled.get(claim)) return true;
+      if (conditional && !breaksBefore(sentence, firstBreak, match.index)) continue;
+      if (excused.test(sameClause(before)) || OPENS_A_QUOTE.test(tail(before))) continue;
+      const wording = match[0].toLowerCase();
+      if (!settled) settledBySentence.set(sentence, (settled = new Map()));
+      if (!settled.has(wording)) settled.set(wording, stated(sentence, match[0]));
+      if (!settled.get(wording)) return true;
     }
     return false;
   });
@@ -1623,6 +1692,39 @@ export function auditDraftSafety(
   profile: ProductProfile,
   platformId?: string
 ): DraftSafetyReport {
+  // One edit is read by the workbench, the handoff, the share kit and the
+  // reducer; the same draft against the same ledger is judged once. Plan state
+  // is never changed in place, so the ledger and profile objects identify it.
+  let known = recentReports.get(facts);
+  if (known?.profile !== profile) {
+    known = { profile, reports: new Map() };
+    recentReports.set(facts, known);
+  }
+  const key = `${platformId ?? ""}\u0000${post.hook}\u0000${post.body}`;
+  let report = known.reports.get(key);
+  if (!report) {
+    report = judgeDraft(post, facts, profile, platformId);
+    if (known.reports.size >= RECENT_REPORTS) {
+      const oldest = known.reports.keys().next();
+      if (!oldest.done) known.reports.delete(oldest.value);
+    }
+    known.reports.set(key, report);
+  }
+  // Each caller gets its own copy.
+  return { ready: report.ready, issues: report.issues.map((found) => ({ ...found })) };
+}
+const RECENT_REPORTS = 12;
+const recentReports = new WeakMap<
+  Fact[],
+  { profile: ProductProfile; reports: Map<string, DraftSafetyReport> }
+>();
+
+function judgeDraft(
+  post: Pick<PlatformPost, "hook" | "body">,
+  facts: Fact[],
+  profile: ProductProfile,
+  platformId?: string
+): DraftSafetyReport {
   const original = `${post.hook}\n${post.body}`.trim();
   const read = readable(original);
   const text = read.text;
@@ -1803,13 +1905,19 @@ export function auditDraftSafety(
     );
   }
 
-  const scarcity = unsupportedClaim(text, SCARCITY, SCARCITY_NOT_CLAIMED, (sentence) => {
-    const needed = neededFigures(sentence);
-    return supportedBy(
-      sentence,
-      ownStatements().filter((own) => needed.every((figure) => own.figures.has(figure)))
-    );
-  });
+  const scarcity = unsupportedClaim(
+    text,
+    SCARCITY,
+    SCARCITY_NOT_CLAIMED,
+    (sentence) => {
+      const needed = neededFigures(sentence);
+      return supportedBy(
+        sentence,
+        ownStatements().filter((own) => needed.every((figure) => own.figures.has(figure)))
+      );
+    },
+    scarcityClaimed
+  );
   if (scarcity) {
     add(
       issue(

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { auditDraftSafety } from "@/lib/contentSafety";
 import type { DraftSafetyCode } from "@/lib/contentSafety";
 import type { Fact, ProductProfile } from "@/lib/types";
+import { costGrowth } from "./helpers/costGrowth";
 
 // Every sentence an independent review executed against the second truth-gate
 // pass. Precision wins: an honest founder is never blocked by a new rule, a
@@ -332,14 +333,31 @@ describe("a claim with a question tagged on, a condition, and the clause of an e
 });
 
 describe("the gate stays fast on a long repeated claim", () => {
-  it.each<[string, string]>([
-    ["figures in one sentence", "10k users, ".repeat(4500)],
-    ["a tagged question", `${"only 3 spots left, ".repeat(2600)}want one?`],
-    ["another product, sentence after sentence", "Datadog has 10k users. ".repeat(2100)],
-  ])("%s", (_name, body) => {
-    const facts = ["Cronwise has 10,000 users in 40 countries.", body.slice(0, 20000)];
-    const started = performance.now();
-    codes(body, facts);
-    expect(performance.now() - started).toBeLessThan(1500);
+  // The work must grow with the text, not with its square: four times the
+  // text may cost at most eight times the work (a quadratic step costs 16).
+  // The fastest of several runs is compared, so a busy machine cannot fail it.
+  it.each<[string, (times: number) => string, number]>([
+    ["figures in one sentence", (times) => "10k users, ".repeat(times), 4500],
+    [
+      "a tagged question",
+      (times) => `${"only 3 spots left, ".repeat(times)}want one?`,
+      2600,
+    ],
+    [
+      "another product, sentence after sentence",
+      (times) => "Datadog has 10k users. ".repeat(times),
+      2100,
+    ],
+  ])("%s", (_name, draft, times) => {
+    const growth = costGrowth((size) => {
+      const body = draft(size);
+      const facts = [
+        "Cronwise has 10,000 users in 40 countries.",
+        body.slice(0, 20000),
+      ].map(fact);
+      // A new ledger each run, so every run does the work.
+      return () => auditDraftSafety({ hook: "Cron monitoring", body }, [...facts], profile);
+    }, times);
+    expect(growth).toBeLessThan(8);
   });
 });
