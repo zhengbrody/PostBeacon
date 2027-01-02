@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 14,
+  "url": "https://mindmarket.app",
+  "profile": {
+    "name": "MindMarket",
+    "tagline": "Interactive portfolio stress testing",
+    "valueProp": "Interactive portfolio stress testing with selectable sample portfolios and adjustable market decline scenarios.",
+    "audience": "Individual investors who want to understand portfolio risk",
+    "differentiators": [],
+    "features": [
+      "Interactive portfolio stress test",
+      "Selectable sample portfolios",
+      "Adjustable market decline scenarios"
+    ],
+    "tone": "plain",
+    "category": "portfolio risk tool",
+    "conversionGoal": "Get five relevant users to try the interactive demo and provide meaningful feedback",
+    "confidence": "medium",
+    "confidenceNote": "Test scenario. These are statements the founder confirmed, not observations of the website.",
+    "publisherVoice": "founder"
+  },
+  "facts": [
+    {
+      "id": "name",
+      "field": "name",
+      "claim": "MindMarket",
+      "sourceType": "user",
+      "status": "user-confirmed",
+      "confidence": 1,
+      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+    },
+    {
+      "id": "audience",
+      "field": "audience",
+      "claim": "Individual investors who want to understand portfolio risk",
+      "sourceType": "user",
+      "status": "user-confirmed",
+      "confidence": 1,
+      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+    },
+    {
+      "id": "f-stress",
+      "claim": "MindMarket has an interactive portfolio stress test with selectable sample portfolios and adjustable market decline scenarios.",
+      "sourceType": "user",
+      "status": "user-confirmed",
+      "confidence": 1,
+      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+    },
+    {
+      "id": "conversionGoal",
+      "field": "conversionGoal",
+      "claim": "Get five relevant users to try the interactive demo and provide meaningful feedback",
+      "sourceType": "user",
+      "status": "user-confirmed",
+      "confidence": 1,
+      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+    },
+    {
+      "id": "f-pricing",
+      "field": "pricing",
+      "claim": "",
+      "sourceType": "model",
+      "status": "unknown",
+      "confidence": 0,
+      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+    },
+    {
+      "id": "f-account",
+      "field": "signup",
+      "claim": "",
+      "sourceType": "model",
+      "status": "unknown",
+      "confidence": 0,
+      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+    }
+  ],
+  "analysisReceipt": null,
+  "strategy": {
+    "positioning": "An interactive stress test people can run on a sample portfolio. A what-if, not a forecast.",
+    "overallStrategy": "One X thread plus direct messages to people the founder already knows who fit the audience. The goal is five tries with feedback, and a direct message is the only handoff whose reach is known.",
+    "recommendations": [
+      {
+        "platformId": "twitter",
+        "platformName": "X / Twitter",
+        "score": 60,
+        "priority": "medium",
+        "rationale": "Chosen by the test scenario, not by a ranking. No audience size or reach is claimed.",
+        "angle": "Run one scenario on a sample portfolio and say what was missing.",
+        "bestMove": "Post the three-part thread, then message people you already know.",
+        "provenance": "inferred",
+        "fallback": true
+      }
+    ]
+  },
+  "result": {
+    "content": [
+      {
+        "platformId": "twitter",
+        "platformName": "X / Twitter",
+        "posts": [
+          {
+            "hook": "What would a steep market decline do to a portfolio?\nMindMarket now has an interactive portfolio stress test: choose a sample portfolio, adjust the market decline scenario, and run it.",
+            "body": "How to try it: open the demo, choose one of the sample portfolios, then change the market decline scenario and run it again.\nA stress test is a what-if, not a forecast. Not investment advice.\n\nIf you think about portfolio risk and have a few minutes, try one scenario: https://mindmarket.app\nOne question: which scenario did you want to set that the demo did not offer?",
+            "imageSuggestion": "Three screenshots with sample portfolios only: before, the scenario being adjusted, the result.",
+            "bestTime": "Not known. No posting time was measured for this product.",
+            "caveats": "No figure, no forecast, no recommendation to buy or sell. Sample portfolios only."
+          }
+        ]
+      }
+    ],
+    "schedule": [
+      {
+        "day": 1,
+        "platformId": "twitter",
+        "platformName": "X / Twitter",
+        "action": "Post the three-part thread about the stress test."
+      }
+    ]
+  },
+  "posted": {
+    "twitter-0": true
+  },
+  "selected": [
+    "twitter"
+  ],
+  "launchDate": "",
+  "workspace": {
+    "reminderPreferences": {
+      "email": false,
+      "updatedAt": ""
+    },
+    "experiments": [
+      {
+        "id": "exp-thread",
+        "platformId": "twitter",
+        "platformName": "X / Twitter",
+        "community": "",
+        "angle": "Run one scenario on a sample portfolio and say what was missing.",
+        "variant": "What would a steep market decline do to a portfolio?\nMindMarket now has an interactive portfolio stress test: choose a sample portfolio, adjust the market decline scenario, and run it.",
+        "hypothesis": "Fictional test data: people who think about portfolio risk will run one scenario.",
+        "publishedAt": "2027-01-04T09:00:00.000Z",
+        "status": "analyzed",
+        "postIdx": 0,
+        "outcomes": [
+          {
+            "id": "exp-thread-24h",
+            "checkpoint": "24h",
+            "recordedAt": "2027-01-05T10:00:00.000Z",
+            "replies": 1,
+            "custom": 1,
+            "qualitativeFeedback": "Fictional test data: one person replied to the thread and ran a scenario.",
+            "verdict": {
+              "call": "promising",
+              "assessment": "early",
+              "reason": "Early progress: 1 relevant people who tried the demo and gave feedback toward a 5 target. The final window is 72h.",
+              "advice": "Leave the post as it is and record the 72h checkpoint before making the final channel decision.",
+              "decidedAt": "2027-01-05T10:00:00.000Z"
+            }
+          },
+          {
+            "id": "exp-thread-72h",
+            "checkpoint": "72h",
+            "recordedAt": "2027-01-07T10:00:00.000Z",
+            "replies": 1,
+            "custom": 1,
+            "qualitativeFeedback": "Fictional test data: no further reply on the thread. Views of the thread: not recorded.",
+            "verdict": {
+              "call": "weak",
+              "assessment": "target-missed",
+              "reason": "Target missed: 1 relevant people who tried the demo and gave feedback against a minimum of 5 at 72h.",
+              "advice": "Choose another test on X / Twitter or pause this direction. One observed result does not identify the cause or disprove the whole strategy.",
+              "decidedAt": "2027-01-07T10:00:00.000Z"
+            }
+          }
+        ],
+        "successContract": {
+          "primaryGoal": "Get five relevant users to try the interactive demo and provide meaningful feedback",
+          "primarySignal": "custom",
+          "minimumResult": 5,
+          "evaluationWindow": "72h",
+          "customSignalLabel": "Relevant people who tried the demo and gave feedback"
+        },
+        "snapshot": {
+          "audience": "Individual investors who want to understand portfolio risk",
+          "publisherVoice": "founder",
+          "facts": [
+            {
+              "id": "name",
+              "field": "name",
+              "claim": "MindMarket",
+              "evidence": "",
+              "status": "user-confirmed",
+              "sourceType": "user",
+              "confidence": 1,
+              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+            },
+            {
+              "id": "audience",
+              "field": "audience",
+              "claim": "Individual investors who want to understand portfolio risk",
+              "evidence": "",
+              "status": "user-confirmed",
+              "sourceType": "user",
+              "confidence": 1,
+              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+            },
+            {
+              "id": "f-stress",
+              "field": "",
+              "claim": "MindMarket has an interactive portfolio stress test with selectable sample portfolios and adjustable market decline scenarios.",
+              "evidence": "",
+              "status": "user-confirmed",
+              "sourceType": "user",
+              "confidence": 1,
+              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+            },
+            {
+              "id": "conversionGoal",
+              "field": "conversionGoal",
+              "claim": "Get five relevant users to try the interactive demo and provide meaningful feedback",
+              "evidence": "",
+              "status": "user-confirmed",
+              "sourceType": "user",
+              "confidence": 1,
+              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+            },
+            {
+              "id": "f-pricing",
+              "field": "pricing",
+              "claim": "",
+              "evidence": "",
+              "status": "unknown",
+              "sourceType": "model",
+              "confidence": 0,
+              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+            },
+            {
+              "id": "f-account",
+              "field": "signup",
+              "claim": "",
+              "evidence": "",
+              "status": "unknown",
+              "sourceType": "model",
+              "confidence": 0,
+              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+            }
+          ],
+          "draft": {
+            "hook": "What would a steep market decline do to a portfolio?\nMindMarket now has an interactive portfolio stress test: choose a sample portfolio, adjust the market decline scenario, and run it.",
+            "body": "How to try it: open the demo, choose one of the sample portfolios, then change the market decline scenario and run it again.\nA stress test is a what-if, not a forecast. Not investment advice.\n\nIf you think about portfolio risk and have a few minutes, try one scenario: https://mindmarket.app\nOne question: which scenario did you want to set that the demo did not offer?"
+          },
+          "variable": "exploratory",
+          "heldConstant": "Intended variable only; no controlled comparison claimed",
+          "successContract": {
+            "primaryGoal": "Get five relevant users to try the interactive demo and provide meaningful feedback",
+            "primarySignal": "custom",
+            "minimumResult": 5,
+            "evaluationWindow": "72h",
+            "customSignalLabel": "Relevant people who tried the demo and gave feedback"
+          }
+        },
+        "verdict": {
+          "call": "weak",
+          "assessment": "target-missed",
+          "reason": "Target missed: 1 relevant people who tried the demo and gave feedback against a minimum of 5 at 72h.",
+          "advice": "Choose another test on X / Twitter or pause this direction. One observed result does not identify the cause or disprove the whole strategy.",
+          "decidedAt": "2027-01-07T10:00:00.000Z"
+        }
+      }
+    ],
+    "taskLog": [],
+    "auditLog": [],
+    "successContract": {
+      "primaryGoal": "Get five relevant users to try the interactive demo and provide meaningful feedback",
+      "primarySignal": "custom",
+      "minimumResult": 5,
+      "evaluationWindow": "72h",
+      "customSignalLabel": "Relevant people who tried the demo and gave feedback"
+    },
+    "rounds": [
+      {
+        "id": "round-1",
+        "revision": 7,
+        "status": "confirmed",
+        "change": "Interactive portfolio stress testing with selectable sample portfolios and adjustable market decline scenarios.",
+        "availability": "public",
+        "audience": "Individual investors who want to understand portfolio risk",
+        "tryAction": "Choose a sample portfolio, adjust the market decline scenario and run it",
+        "question": "Which scenario did you want to set that the demo did not offer?",
+        "createdAt": "2027-01-04T09:00:00.000Z",
+        "updatedAt": "2027-01-07T10:00:00.000Z",
+        "invitation": {
+          "directMessage": "I added an interactive portfolio stress test to MindMarket (https://mindmarket.app). You choose a sample portfolio and adjust the market decline scenario. If you have a few minutes, would you run one scenario? Which scenario did you want to set that the demo did not offer?",
+          "source": "founder",
+          "factIds": [],
+          "followUp": "No rush on this. The stress test demo is still there if you want a look, and it is fine to skip it."
+        },
+        "confirmedAt": "2027-01-04T09:00:00.000Z",
+        "frozenFacts": [],
+        "handoff": {
+          "sentAt": "2027-01-04T09:00:00.000Z"
+        },
+        "checkIns": [
+          {
+            "checkpoint": "24h",
+            "recordedAt": "2027-01-05T10:00:00.000Z",
+            "replies": 0,
+            "tried": 0
+          },
+          {
+            "checkpoint": "72h",
+            "recordedAt": "2027-01-07T10:00:00.000Z",
+            "replies": 1,
+            "tried": 1,
+            "note": "Fictional test data: one person ran a scenario and asked for a sector-only decline."
+          }
+        ]
+      }
+    ],
+    "plannedExperiments": [],
+    "outreach": [
+      {
+        "id": "contact-b",
+        "revision": 4,
+        "label": "Fictional tester B",
+        "need": "Fictional test data: said they want to see how a portfolio behaves when markets fall.",
+        "origin": "founder",
+        "status": "replied",
+        "createdAt": "2027-01-04T09:00:00.000Z",
+        "updatedAt": "2027-01-05T05:00:00.000Z",
+        "message": "I added an interactive portfolio stress test to MindMarket (https://mindmarket.app). You choose a sample portfolio and adjust the market decline scenario. If you have a few minutes, would you run one scenario? Which scenario did you want to set that the demo did not offer?",
+        "messageSource": "founder",
+        "sentAt": "2027-01-04T09:00:00.000Z",
+        "invitedRound": {
+          "roundId": "round-1",
+          "change": "Interactive portfolio stress testing with selectable sample portfolios and adjustable market decline scenarios.",
+          "at": "2027-01-04T09:00:00.000Z"
+        },
+        "reply": "Fictional test data: \"Ran it on one of the samples. I could move the whole market down, but I wanted to see what happens if only one sector falls. Is that possible? And is there a paid version?\"",
+        "closedAt": "2027-01-05T05:00:00.000Z"
+      }
+    ]
+  },
+  "memory": {
+    "bannedClaims": [],
+    "angles": [
+      {
+        "angle": "Run one scenario on a sample portfolio and say what was missing.",
+        "platformId": "twitter",
+        "verdict": "losing",
+        "experimentId": "exp-thread",
+        "outcomeId": "exp-thread-72h",
+        "at": "2027-01-07T10:00:00.000Z",
+        "evidenceState": "early evidence"
+      }
+    ],
+    "rewriteFeedback": [],
+    "userEditedFields": [
+      "post:twitter#0"
+    ]
+  }
+}

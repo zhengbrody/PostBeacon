@@ -13,6 +13,7 @@ import {
   roundCheckInStates,
   roundCheckInSummary,
   roundHandoffLabel,
+  roundInputsRefusal,
   roundIsPublic,
   roundIssues,
   type RoundInputs,
@@ -21,6 +22,25 @@ import {
 import type { RoundController } from "@/hooks/useRound";
 import { usePrefillOffer, type PrefillOffer } from "@/hooks/usePrefillOffer";
 import { PrefillChoice } from "@/components/app/results/PrefillChoice";
+import {
+  ROUND_PREFILL_MARK,
+  ROUND_PREFILL_SOURCE_LABEL,
+  ROUND_SCREENSHOT_REMINDER,
+  ROUND_SITUATIONS,
+  STRANGER_ANSWERS,
+  STRANGER_QUESTION,
+  reusableAnswers,
+  roundPrefill,
+  roundScreenshotJobs,
+  strangerAnswerEffect,
+  type RoundPrefill,
+  type RoundPrefillField,
+  type RoundPrefillSource,
+  type RoundSituation,
+  type RoundSuggestion,
+} from "@/lib/roundPrefill";
+import { silenceReadout } from "@/lib/silenceReadout";
+import { SilenceNote } from "@/components/app/results/SilenceNote";
 import type { Round, RoundAvailability, RoundCheckIn } from "@/lib/types";
 
 const INPUT = `w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500 ${TOUCH_TARGET}`;
@@ -28,7 +48,6 @@ const INPUT = `w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-
 const CHECK = `flex items-center gap-2 text-xs text-neutral-300 ${TOUCH_TARGET}`;
 const SUMMARY = "cursor-pointer text-xs font-medium max-sm:py-3.5";
 const LABEL = "mb-1 block text-xs font-medium text-neutral-400";
-const AVAILABILITIES = Object.keys(ROUND_AVAILABILITY_LABEL) as RoundAvailability[];
 
 const newId = () =>
   `rd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -56,42 +75,232 @@ const PIECES: { field: RoundInvitationField; label: string; hint: string; rows: 
     },
   ];
 
-const EMPTY: RoundInputs = {
+/** A new form. "Checked by me" is the answer that offers no public post. */
+const EMPTY: FormInputs = {
   change: "",
   availability: "self-checked",
   audience: "",
   tryAction: "",
   question: "",
 };
+const FIELDS: RoundPrefillField[] = ["change", "audience", "tryAction", "question"];
+type FormInputs = Omit<RoundInputs, "availability"> & { availability?: RoundAvailability };
+type Pending = Partial<Record<RoundPrefillField, RoundPrefillSource>>;
 
-/** The five answers. Used to start a round and to change an open draft. */
+/** Which suggested answers a form starts with, each still waiting for the founder. */
+function suggested(prefill: RoundPrefill | undefined): Pending {
+  const pending: Pending = {};
+  if (prefill)
+    for (const field of FIELDS)
+      if (prefill.inputs[field] && prefill.sources[field])
+        pending[field] = prefill.sources[field];
+  return pending;
+}
+
+/** Under a field that still holds a suggestion: where it came from, and a yes. */
+function SuggestedMark({
+  source,
+  onUse,
+}: {
+  source: RoundPrefillSource | undefined;
+  onUse: () => void;
+}) {
+  if (!source) return null;
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-accent-200">
+      <span>
+        {ROUND_PREFILL_MARK}. From {ROUND_PREFILL_SOURCE_LABEL[source]}.
+      </span>
+      <button type="button" className={`underline ${TOUCH_TARGET}`} onClick={onUse}>
+        Use this
+      </button>
+    </p>
+  );
+}
+
+/** Answers the founder can pick instead of typing. Picking is their choice. */
+function Chips({
+  label,
+  items,
+  onPick,
+}: {
+  label: string;
+  items: RoundSuggestion[];
+  onPick: (text: string) => void;
+}) {
+  if (!items.length) return null;
+  return (
+    <div className="mt-1.5" role="group" aria-label={label}>
+      <p className="text-xs text-neutral-500">{label}</p>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {items.map((item) => (
+          <button
+            key={item.text}
+            type="button"
+            title={`From ${ROUND_PREFILL_SOURCE_LABEL[item.source]}`}
+            className={`rounded-full border border-line px-2.5 py-1 text-left text-xs text-neutral-300 hover:border-accent-500 ${TOUCH_TARGET}`}
+            onClick={() => onPick(item.text)}
+          >
+            {item.text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The five answers. Used to start a round and to change an open draft. A new
+ * round starts from what is already known (`prefill`): each such answer is
+ * marked as a suggestion until the founder edits it or says "Use this", and
+ * how far the change is gets asked every time.
+ */
 function AnswersForm({
   initial,
+  prefill,
+  prefillKey = "",
   offer,
   idPrefix,
   submitLabel,
+  productUrl,
+  lastAnswers,
   onSubmit,
   children,
 }: {
-  initial: RoundInputs;
+  initial: FormInputs;
+  /** Suggestions for a new round. Absent when an open draft is being changed. */
+  prefill?: RoundPrefill;
+  /** Changes when the suggestions should be taken again (another task chosen). */
+  prefillKey?: string;
   /** A sentence for "What changed" from elsewhere on the page. */
   offer?: PrefillOffer;
   idPrefix: string;
   submitLabel: string;
+  productUrl?: string;
+  /** The answers of the last invitation, for "promote again". */
+  lastAnswers?: Pick<RoundInputs, RoundPrefillField>;
   onSubmit: (inputs: RoundInputs) => void;
   children?: React.ReactNode;
 }) {
-  const [inputs, setInputs] = useState(initial);
-  const set = (patch: Partial<RoundInputs>) => setInputs((prev) => ({ ...prev, ...patch }));
-  const offered = usePrefillOffer(offer, inputs.change, (change) => set({ change }));
+  const [inputs, setInputs] = useState<FormInputs>(() => ({
+    ...initial,
+    // Announcing a verified task: how far it is gets asked, never assumed.
+    ...(prefill?.originTaskId ? { availability: undefined } : {}),
+    ...(prefill
+      ? Object.fromEntries(
+          FIELDS.flatMap((field) =>
+            prefill.inputs[field] && !initial[field] ? [[field, prefill.inputs[field]]] : []
+          )
+        )
+      : {}),
+  }));
+  const [pending, setPending] = useState<Pending>(() =>
+    Object.fromEntries(
+      Object.entries(suggested(prefill)).filter(
+        ([field]) => !initial[field as RoundPrefillField]
+      )
+    )
+  );
+  const [seenKey, setSeenKey] = useState(prefillKey);
+  const [situation, setSituation] = useState<RoundSituation | "">("");
+  const [refusal, setRefusal] = useState("");
+  const settle = (field: RoundPrefillField) =>
+    setPending(({ [field]: _done, ...rest }) => rest);
+  /** The founder's own edit or pick: the answer is theirs from here on. */
+  const edit = (field: RoundPrefillField, value: string) => {
+    setInputs((prev) => ({ ...prev, [field]: value }));
+    settle(field);
+    setRefusal("");
+  };
+  // Another task was chosen: take its suggestions, but only into a field that
+  // is empty or still holds an earlier suggestion. Typed words are kept.
+  if (prefill && prefillKey !== seenKey) {
+    setSeenKey(prefillKey);
+    const fresh = suggested(prefill);
+    const nextInputs = { ...inputs };
+    const nextPending = { ...pending };
+    for (const field of FIELDS) {
+      if (inputs[field].trim() && !pending[field]) continue;
+      nextInputs[field] = prefill.inputs[field];
+      if (fresh[field]) nextPending[field] = fresh[field];
+      else delete nextPending[field];
+    }
+    // A task the founder verified is not thereby public: the question is
+    // asked again, with no answer chosen for them.
+    if (prefill.originTaskId) delete nextInputs.availability;
+    setInputs(nextInputs);
+    setPending(nextPending);
+  }
+  const offered = usePrefillOffer(offer, inputs.change, (change) => edit("change", change));
+  const guide = ROUND_SITUATIONS.find((item) => item.id === situation);
+  const mismatch =
+    guide && inputs.availability && !guide.answers.includes(inputs.availability);
   return (
     <form
       className="mt-3 grid gap-3 sm:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(inputs);
+        const { availability, ...answers } = inputs;
+        // A missing answer is said first, in the machine's own words.
+        const missing = roundInputsRefusal({
+          ...answers,
+          availability: availability ?? "self-checked",
+        });
+        if (missing) return setRefusal(missing);
+        if (!availability) return setRefusal(`Answer “${STRANGER_QUESTION}” first.`);
+        if (Object.keys(pending).length)
+          return setRefusal(
+            "Some answers are still suggestions. Edit each one, or choose “Use this”."
+          );
+        setRefusal("");
+        onSubmit({ ...answers, availability });
       }}
     >
+      {prefill && (
+        <div className="sm:col-span-2">
+          <label htmlFor={`${idPrefix}-situation`} className={LABEL}>
+            What kind of update is this? (optional)
+          </label>
+          <select
+            id={`${idPrefix}-situation`}
+            className={INPUT}
+            value={situation}
+            onChange={(e) => setSituation(e.target.value as RoundSituation | "")}
+          >
+            <option value="">Not sure</option>
+            {ROUND_SITUATIONS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          {guide && (
+            <div className="mt-1 space-y-1 text-xs leading-relaxed text-neutral-400">
+              <p>{guide.does}</p>
+              {guide.cannot && (
+                <p className="text-amber-300">What this form cannot do: {guide.cannot}</p>
+              )}
+              {guide.reuseLast &&
+                (lastAnswers ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    touch
+                    onClick={() => {
+                      setInputs((prev) => ({ ...prev, ...lastAnswers }));
+                      setPending({});
+                      setRefusal("");
+                    }}
+                  >
+                    Use the answers of my last invitation
+                  </Button>
+                ) : (
+                  <p>You have no earlier invitation to start from yet.</p>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="sm:col-span-2">
         <label htmlFor={`${idPrefix}-change`} className={LABEL}>
           What changed
@@ -103,8 +312,9 @@ function AnswersForm({
           maxLength={ROUND_LIMITS.change}
           value={inputs.change}
           placeholder="One sentence, in your own words. Paste a line from your release notes."
-          onChange={(e) => set({ change: e.target.value })}
+          onChange={(e) => edit("change", e.target.value)}
         />
+        <SuggestedMark source={pending.change} onUse={() => settle("change")} />
         {offered.waiting !== undefined && (
           <PrefillChoice
             text={offered.waiting}
@@ -115,9 +325,9 @@ function AnswersForm({
         )}
       </div>
       <fieldset className="sm:col-span-2">
-        <legend className={LABEL}>How far is it</legend>
+        <legend className={LABEL}>{STRANGER_QUESTION}</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {AVAILABILITIES.map((value) => (
+          {STRANGER_ANSWERS.map(({ value, answer }) => (
             <label
               key={value}
               className={`flex min-h-8 items-center gap-2 text-xs text-neutral-300 ${TOUCH_TARGET}`}
@@ -126,17 +336,32 @@ function AnswersForm({
                 type="radio"
                 name={`${idPrefix}-availability`}
                 checked={inputs.availability === value}
-                onChange={() => set({ availability: value })}
+                onChange={() => {
+                  setInputs((prev) => ({ ...prev, availability: value }));
+                  setRefusal("");
+                }}
               />
-              {ROUND_AVAILABILITY_LABEL[value]}
+              <span>
+                {answer}{" "}
+                <span className="text-neutral-500">
+                  ({ROUND_AVAILABILITY_LABEL[value]})
+                </span>
+              </span>
             </label>
           ))}
         </div>
         <p className="mt-1 text-xs text-neutral-500">
-          {roundIsPublic(inputs.availability)
-            ? "People can reach it, so the invitation may include a public post."
-            : "Not public yet: the invitation is one-to-one only, with no public post."}
+          {strangerAnswerEffect(inputs.availability, productUrl)}
         </p>
+        {mismatch && guide && (
+          <p className="mt-1 text-xs text-amber-300">
+            For “{guide.label}” the answers that fit are:{" "}
+            {guide.answers
+              .map((value) => STRANGER_ANSWERS.find((item) => item.value === value)?.answer)
+              .join(" or ")}
+            . Your answer is kept as you gave it.
+          </p>
+        )}
       </fieldset>
       <div>
         <label htmlFor={`${idPrefix}-audience`} className={LABEL}>
@@ -148,8 +373,9 @@ function AnswersForm({
           maxLength={ROUND_LIMITS.audience}
           value={inputs.audience}
           placeholder="A group, not a name"
-          onChange={(e) => set({ audience: e.target.value })}
+          onChange={(e) => edit("audience", e.target.value)}
         />
+        <SuggestedMark source={pending.audience} onUse={() => settle("audience")} />
       </div>
       <div>
         <label htmlFor={`${idPrefix}-try`} className={LABEL}>
@@ -161,8 +387,16 @@ function AnswersForm({
           maxLength={ROUND_LIMITS.tryAction}
           value={inputs.tryAction}
           placeholder="One action that takes a few minutes"
-          onChange={(e) => set({ tryAction: e.target.value })}
+          onChange={(e) => edit("tryAction", e.target.value)}
         />
+        <SuggestedMark source={pending.tryAction} onUse={() => settle("tryAction")} />
+        {prefill && (
+          <Chips
+            label="Or start from one of these and edit it:"
+            items={prefill.tryChips}
+            onPick={(text) => edit("tryAction", text)}
+          />
+        )}
       </div>
       <div className="sm:col-span-2">
         <label htmlFor={`${idPrefix}-question`} className={LABEL}>
@@ -174,10 +408,22 @@ function AnswersForm({
           maxLength={ROUND_LIMITS.question}
           value={inputs.question}
           placeholder="Something they can answer in one line"
-          onChange={(e) => set({ question: e.target.value })}
+          onChange={(e) => edit("question", e.target.value)}
         />
+        {prefill && (
+          <Chips
+            label="Pick one and edit it, or write your own:"
+            items={prefill.questionChips}
+            onPick={(text) => edit("question", text)}
+          />
+        )}
       </div>
       {children && <div className="sm:col-span-2">{children}</div>}
+      {refusal && (
+        <p className="text-xs text-amber-300 sm:col-span-2" role="alert">
+          {refusal}
+        </p>
+      )}
       <div className="sm:col-span-2">
         <Button touch size="sm" type="submit">
           {submitLabel}
@@ -187,7 +433,41 @@ function AnswersForm({
   );
 }
 
+/** Three optional screenshots, written by code from "the one thing to try". */
+function ScreenshotIdeas({ tryAction }: { tryAction: string }) {
+  const jobs = roundScreenshotJobs(tryAction);
+  if (!jobs.length) return null;
+  return (
+    <details className="mt-3">
+      <summary className={`${SUMMARY} text-neutral-400`}>
+        Three screenshots you could take (optional)
+      </summary>
+      <ol className="mt-2 space-y-2 text-xs text-neutral-400">
+        {jobs.map((job) => (
+          <li key={job.title} className="break-words">
+            <span className="text-neutral-200">{job.title}</span>
+            {" · "}
+            {job.shot} <span className="text-neutral-500">Focus: {job.focus}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-xs text-neutral-500">
+        {ROUND_SCREENSHOT_REMINDER} PostBeacon sees no screen and takes no screenshot.
+      </p>
+    </details>
+  );
+}
+
 function Answers({ round }: { round: Round }) {
+  return (
+    <>
+      <AnswerList round={round} />
+      <ScreenshotIdeas tryAction={round.tryAction} />
+    </>
+  );
+}
+
+function AnswerList({ round }: { round: Round }) {
   return (
     <dl className="mt-3 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[auto_1fr]">
       {(
@@ -640,6 +920,10 @@ function CheckIns({ round, controller }: { round: Round; controller: RoundContro
   const open = due?.checkpoint ?? (states[0].state === "not-due" ? "early" : undefined);
   const earlyLeft =
     ROUND_LIMITS.earlyNotes - entries.filter((e) => e.checkpoint === "early").length;
+  // What a check-in with no response does and does not show; never a verdict.
+  const silence = silenceReadout(round, undefined, {
+    invited: controller.invitedWith(round.id),
+  });
 
   return (
     <div className="mt-3 rounded-lg border border-line/60 px-3 py-3">
@@ -666,6 +950,7 @@ function CheckIns({ round, controller }: { round: Round; controller: RoundContro
           </li>
         ))}
       </ul>
+      {silence && <SilenceNote readout={silence} />}
       {open && (open !== "early" || earlyLeft > 0) && (
         <CheckInForm
           // Reset only by a saved entry. When the clock turns an early note into
@@ -880,6 +1165,7 @@ function ConfirmedRound({
 export function RoundCard({
   controller,
   prefill,
+  announce,
 }: {
   controller: RoundController;
   /**
@@ -888,9 +1174,24 @@ export function RoundCard({
    * invitation was started from it, it is not offered again.
    */
   prefill?: PrefillOffer;
+  /** A verified task whose "Announce this" was pressed. A new `count` is a new press. */
+  announce?: { taskId: string; count: number };
 }) {
   const { round, archived, tasks } = controller;
   const [taskId, setTaskId] = useState("");
+  // "Announce this" on a verified task: the task is chosen here, and the form
+  // takes its summary as a suggestion. Nothing is started for the founder.
+  const [announced, setAnnounced] = useState(0);
+  if (announce && announce.count !== announced) {
+    setAnnounced(announce.count);
+    if (tasks.some((task) => task.id === announce.taskId)) setTaskId(announce.taskId);
+  }
+  const suggestions = roundPrefill({
+    workspace: controller.workspace,
+    profile: controller.profile,
+    facts: controller.facts,
+    ...(taskId ? { taskId } : {}),
+  });
 
   return (
     <Card className="no-print mb-6 p-4 sm:p-5" id="round">
@@ -915,9 +1216,13 @@ export function RoundCard({
           <AnswersForm
             key={archived.length}
             initial={EMPTY}
+            prefill={suggestions}
+            prefillKey={taskId}
             offer={prefill}
             idPrefix="round-new"
             submitLabel="Start invitation"
+            productUrl={controller.productUrl}
+            lastAnswers={reusableAnswers(controller.workspace.rounds)}
             onSubmit={(inputs) => {
               const refusal = controller.send({
                 type: "start",

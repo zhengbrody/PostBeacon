@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { activeRound } from "@/lib/round";
 import type { useLaunchFlow } from "@/hooks/useLaunchFlow";
 import { Button } from "@/components/ui/Button";
 import { DiagnosisSummary } from "@/components/app/DiagnosisSummary";
@@ -92,6 +93,8 @@ export function DiagnoseStep({
   // view, opened (its `openSignal`) and focused. The jump is then handed back,
   // so returning to Diagnose later does not repeat it.
   const toolRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
+  // M30.4 "Announce this" on a verified task opens the update row below.
+  const [announce, setAnnounce] = useState<{ taskId: string; count: number }>();
   useEffect(() => {
     if (!jump) return;
     const frame = requestAnimationFrame(() => {
@@ -125,9 +128,19 @@ export function DiagnoseStep({
         productName={profile.name}
         productUrl={f.url}
         demo={f.demo}
+        onAnnounce={
+          activeRound(f.workspace.rounds)
+            ? undefined
+            : (taskId) => {
+                setAnnounce({ taskId, count: (announce?.count ?? 0) + 1 });
+                const row = toolRows.current.round;
+                row?.scrollIntoView?.({ behavior: "instant", block: "start" });
+                row?.focus({ preventScroll: true });
+              }
+        }
       />
     ) : id === "round" ? (
-      <RoundCard controller={f.round} />
+      <RoundCard controller={f.round} announce={announce} />
     ) : id === "outreach" ? (
       <OutreachCard controller={f.outreach} />
     ) : null;
@@ -213,7 +226,10 @@ export function DiagnoseStep({
             <ToolDisclosure
               title={title}
               status={toolStatuses[id] ?? { text: "", attention: false }}
-              openSignal={jump?.id === id ? jump.count : 0}
+              openSignal={
+                (jump?.id === id ? jump.count : 0) +
+                (id === "round" ? (announce?.count ?? 0) : 0)
+              }
               autoOpen={false}
             >
               {toolCard(id)}

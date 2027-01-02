@@ -402,6 +402,7 @@ export function WeeklyTaskCard({
   productUrl,
   demo,
   prefill,
+  onAnnounce,
 }: {
   controller: WeeklyTaskController;
   workspace: WorkspaceState;
@@ -414,6 +415,8 @@ export function WeeklyTaskCard({
    * user-pain field while no task exists. A new `count` is a new request.
    */
   prefill?: PrefillOffer;
+  /** Opens the update form for a task the founder marked verified. */
+  onAnnounce?: (taskId: string) => void;
 }) {
   const { task, history, planning, message, send } = controller;
   const defaults = weeklyTaskIntakeDefaults(workspace);
@@ -780,6 +783,18 @@ export function WeeklyTaskCard({
                 <p className="break-all text-xs text-neutral-400">
                   Evidence link (not checked): {task.evidence.proofUrl}
                 </p>
+              )}
+              {onAnnounce && (
+                <div>
+                  <Button variant="outline" onClick={() => onAnnounce(task.id)}>
+                    Announce this
+                  </Button>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    Opens the update form with what you wrote above as a suggestion.
+                    Verified by you is not public: you are asked whether a stranger can open
+                    it, and nothing is posted or sent.
+                  </p>
+                </div>
               )}
               <Button onClick={() => send({ type: "closed", taskId: task.id, at: now() })}>
                 Close and plan next week&apos;s task

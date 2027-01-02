@@ -514,6 +514,12 @@ function cleanInputs(inputs: RoundInputs): RoundInputs | string {
   return { change, availability: inputs.availability, audience, tryAction, question };
 }
 
+/** Why these answers cannot start or change a round, or "" when they can. */
+export function roundInputsRefusal(inputs: RoundInputs): string {
+  const cleaned = cleanInputs(inputs);
+  return typeof cleaned === "string" ? cleaned : "";
+}
+
 /** A verified weekly task the founder may announce, by id. */
 function verifiedTaskTitle(workspace: RoundSlice, taskId: string): string | undefined {
   const current = workspace.weeklyTask;

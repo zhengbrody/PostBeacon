@@ -238,6 +238,8 @@ function ResultsWorkspace({
   const prefillCount = useRef(0);
   const prefillTool = (tool: "round" | "weekly-task", text: string) =>
     setToolPrefill({ tool, text, count: ++prefillCount.current });
+  // M30.4 "Announce this" on a verified task: the update form takes the task.
+  const [announce, setAnnounce] = useState<{ taskId: string; count: number }>();
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [publishFor, setPublishFor] = useState<{
     platformId: string;
@@ -439,7 +441,10 @@ function ResultsWorkspace({
       moveScope.result === result;
     // A sentence typed for one project is never offered to another, nor to
     // the example.
-    if (!firstSave) setToolPrefill(undefined);
+    if (!firstSave) {
+      setToolPrefill(undefined);
+      setAnnounce(undefined);
+    }
     setMoveScope({
       ownerId,
       demo,
@@ -830,6 +835,15 @@ function ResultsWorkspace({
           productUrl={productUrl ?? ""}
           demo={demo}
           prefill={toolPrefill?.tool === "weekly-task" ? toolPrefill : undefined}
+          onAnnounce={
+            // Read-only, or an invitation already open: there is nothing to start.
+            onRefused || activeRound(workspace.rounds)
+              ? undefined
+              : (taskId) => {
+                  setAnnounce({ taskId, count: ++prefillCount.current });
+                  openTool("round");
+                }
+          }
         />
       );
     if (id === "round")
@@ -838,6 +852,7 @@ function ResultsWorkspace({
           key={`round:${moveScope.count}`}
           controller={round}
           prefill={toolPrefill?.tool === "round" ? toolPrefill : undefined}
+          announce={announce}
         />
       );
     if (id === "outreach") return todayRow(<OutreachCard controller={outreach} />);
