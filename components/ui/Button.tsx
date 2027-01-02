@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { ComponentProps } from "react";
+import { usePrimaryAllowed } from "./PrimaryScope";
 
 type Variant = "primary" | "ghost" | "outline";
 type Size = "sm" | "md";
@@ -14,7 +17,7 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "px-3 py-1.5 text-xs",
+  sm: "px-3 py-1.5 text-[13px]",
   md: "px-5 py-2.5 text-sm",
 };
 
@@ -29,6 +32,12 @@ function classes(variant: Variant, size: Size, className?: string, touch?: boole
   return `${base} ${variants[variant]} ${sizes[size]} ${touch ? TOUCH_TARGET : ""} ${className ?? ""}`;
 }
 
+/** Outside the screen's one task (`PrimaryScope`), a filled button is outlined. */
+function useShownVariant(variant: Variant): Variant {
+  const allowed = usePrimaryAllowed();
+  return variant === "primary" && !allowed ? "outline" : variant;
+}
+
 /**
  * `type` defaults to "button": inside a `<form>` only a button that says
  * `type="submit"` submits it.
@@ -41,8 +50,9 @@ export function Button({
   className,
   ...props
 }: ComponentProps<"button"> & { variant?: Variant; size?: Size; touch?: boolean }) {
+  const shown = useShownVariant(variant);
   return (
-    <button type={type} className={classes(variant, size, className, touch)} {...props} />
+    <button type={type} className={classes(shown, size, className, touch)} {...props} />
   );
 }
 
@@ -52,5 +62,6 @@ export function ButtonLink({
   className,
   ...props
 }: ComponentProps<typeof Link> & { variant?: Variant; size?: Size }) {
-  return <Link className={classes(variant, size, className)} {...props} />;
+  const shown = useShownVariant(variant);
+  return <Link className={classes(shown, size, className)} {...props} />;
 }

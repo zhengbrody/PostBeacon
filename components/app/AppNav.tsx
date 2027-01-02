@@ -4,7 +4,7 @@ type OnSelect = (id: AppNavId) => void;
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="min-w-5 rounded-full bg-accent-600/20 px-1.5 text-center text-xs font-semibold text-accent-200">
+    <span className="min-w-5 rounded-full bg-accent-600/20 px-1.5 text-center text-[13px] font-semibold text-accent-200">
       <span className="sr-only">, </span>
       {value}
       <span className="sr-only"> waiting</span>
@@ -33,7 +33,7 @@ export function AppSidebar({
               disabled={!item.enabled}
               aria-current={item.active ? "page" : undefined}
               onClick={() => onSelect(item.id)}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[15px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 item.active
                   ? "bg-accent-600/15 text-accent-200"
                   : "text-neutral-400 hover:bg-white/5 hover:text-neutral-100"
@@ -50,7 +50,8 @@ export function AppSidebar({
 }
 
 /**
- * The same items below `lg`: a fixed bar; Setup lives in the page header there.
+ * The same items below `lg`: a fixed bar of the four surfaces, each at least
+ * 56 px tall; Product lives in the page header there.
  * The page renders it after the content, so focus reaches it last, and only
  * one of the two "Workspace" navs is displayed at any width.
  */
@@ -78,7 +79,7 @@ export function AppBottomBar({
               disabled={!item.enabled}
               aria-current={item.active ? "page" : undefined}
               onClick={() => onSelect(item.id)}
-              className={`flex min-h-14 w-full items-center justify-center gap-1 border-t-2 px-1 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`flex min-h-14 w-full items-center justify-center gap-1 border-t-2 px-1 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 item.active
                   ? "border-accent-500 text-accent-300"
                   : "border-transparent text-neutral-400 hover:text-neutral-100"
@@ -94,16 +95,22 @@ export function AppBottomBar({
   );
 }
 
-/** Setup below `lg`, rendered in the page header row. */
-export function SetupNavLink({ item, onSelect }: { item: AppNavItem; onSelect: OnSelect }) {
+/** Product (the setup steps) below `lg`, rendered in the page header row. */
+export function ProductNavLink({
+  item,
+  onSelect,
+}: {
+  item: AppNavItem;
+  onSelect: OnSelect;
+}) {
   return (
-    <nav aria-label="Setup" className="no-print lg:hidden">
+    <nav aria-label="Product" className="no-print lg:hidden">
       <button
         type="button"
         disabled={!item.enabled}
         aria-current={item.active ? "page" : undefined}
         onClick={() => onSelect(item.id)}
-        className={`inline-flex min-h-11 items-center rounded-lg px-3 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
           item.active
             ? "bg-accent-600/15 text-accent-200"
             : "text-neutral-400 hover:bg-white/5 hover:text-neutral-100"

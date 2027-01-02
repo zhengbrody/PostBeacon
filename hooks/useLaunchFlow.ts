@@ -8,6 +8,8 @@ import { useRound } from "./useRound";
 import { useGrowthAgent } from "./useGrowthAgent";
 import { createAsyncScope, StaleRequestError } from "@/lib/asyncScope";
 import { clearDraft, loadDraft } from "@/lib/storage";
+import { NEWER_SCHEMA_MESSAGE } from "@/lib/schemaVersion";
+import { refuseCommands } from "@/lib/readOnly";
 import { clearOpenProject } from "@/lib/openProject";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { PLATFORMS } from "@/lib/platforms";
@@ -20,6 +22,7 @@ import {
   effectiveExperimentVerdict,
   completedScheduledVerdict,
 } from "@/lib/experimentHistory";
+import type { AgentAction } from "@/lib/agentPlan";
 import { verdictFor } from "@/lib/today";
 import { PRODUCT_EVENTS, trackProductEvent } from "@/lib/productAnalytics";
 import {
@@ -33,6 +36,7 @@ import {
 import {
   flowReducer,
   initialFlowState,
+  type FlowState,
   type LoadedProject,
   type Step,
 } from "./launchFlowReducer";
@@ -56,6 +60,26 @@ import type {
 
 export type { Step };
 
+/** The state a request was computed from; it is compared by identity. */
+type RequestInputs = (state: FlowState) => readonly unknown[];
+const NO_INPUTS: RequestInputs = () => [];
+const productInputs: RequestInputs = (s) => [
+  s.profile,
+  s.facts,
+  s.workspace.successContract,
+];
+const planInputs: RequestInputs = (s) => [...productInputs(s), s.strategy];
+/** Regenerating replaces a channel's unpublished drafts, so they are inputs too. */
+const channelInputs =
+  (platformId: string): RequestInputs =>
+  (s) => [
+    ...productInputs(s),
+    s.result?.content.find((channel) => channel.platformId === platformId)?.posts,
+  ];
+
+export const INPUTS_CHANGED_MESSAGE =
+  "What this request was based on changed while it was running, so its answer was not used and nothing was changed. Run it again when you are ready.";
+
 /**
  * The whole 4-step launch flow as one hook. All plan state lives in the pure
  * reducer (hooks/launchFlowReducer.ts) — this hook adds the async API actions
@@ -78,6 +102,9 @@ export function useLaunchFlow(accountId?: string | null) {
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState("");
+  // Which plan step the request in flight belongs to, so the agent plan calls
+  // only that step "Working". Read-only for the page; null for any other request.
+  const [loadingStep, setLoadingStep] = useState<AgentAction | null>(null);
   const [error, setError] = useState("");
   const [paywall, setPaywall] = useState<"auth" | "limit" | null>(null);
   const weeklyTask = useWeeklyTask(
@@ -98,6 +125,11 @@ export function useLaunchFlow(accountId?: string | null) {
   // Bumps in the same render a saved project or draft is loaded, so autosave
   // can tell "just opened" from "edited" (hooks/useAutosave.ts).
   const [loadRevision, setLoadRevision] = useState(0);
+  // Bumps whenever the page turns to another workspace: a saved project, the
+  // example, a blank start or another account. Work that belongs to one
+  // workspace (an agent run) is bound to it; a project id alone cannot say
+  // this, because a new project receives its id after its first save.
+  const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
 
   useEffect(() => {
     api
@@ -116,36 +148,59 @@ export function useLaunchFlow(accountId?: string | null) {
     requests.current.invalidate();
     setLoading(false);
     setLoadingMsg("");
+    setLoadingStep(null);
   }, []);
+  /** Every way of leaving the open workspace: its requests and runs end here. */
+  const leaveWorkspace = useCallback(() => {
+    cancelPending();
+    setWorkspaceEpoch((epoch) => epoch + 1);
+  }, [cancelPending]);
 
   useEffect(() => () => requests.current.invalidate(), []);
 
+  /**
+   * One model request at a time. Its answer is applied unless the request no
+   * longer belongs here: the workspace or account was left (that aborts it,
+   * silently), or one of the things it was computed from (`inputs`) changed
+   * while it ran (that is said, because the request was paid for). Anything
+   * else the founder did meanwhile — a contact, a note, a weekly task — is
+   * not a reason to throw a finished answer away.
+   */
   const run = useCallback(
-    async (fn: (check: () => void, signal: AbortSignal) => Promise<void>, msg: string) => {
-      const source = currentState.current;
+    async (
+      fn: (check: () => void, signal: AbortSignal) => Promise<void>,
+      msg: string,
+      inputs: RequestInputs = NO_INPUTS,
+      step: AgentAction | null = null
+    ) => {
+      // A project saved by a newer build is shown, never changed: no step
+      // may spend a model request on it.
+      if (currentState.current.newerSchemaVersion !== undefined) {
+        setError(NEWER_SCHEMA_MESSAGE);
+        return false;
+      }
+      const used = inputs(currentState.current);
       const ticket = requests.current.begin(() => {
-        const current = currentState.current;
-        return (
-          current.url === source.url &&
-          current.profile === source.profile &&
-          current.facts === source.facts &&
-          current.result === source.result &&
-          current.strategy === source.strategy &&
-          current.selected === source.selected &&
-          current.workspace === source.workspace &&
-          current.memory === source.memory &&
-          current.launchDate === source.launchDate
-        );
+        const now = inputs(currentState.current);
+        return now.length === used.length && now.every((value, i) => value === used[i]);
       });
       setError("");
       setLoading(true);
       setLoadingMsg(msg);
+      setLoadingStep(step);
       try {
         await fn(ticket.check, ticket.signal);
         return true;
       } catch (e) {
-        if (ticket.current() && !(e instanceof StaleRequestError))
-          setError(e instanceof Error ? e.message : "Something went wrong");
+        // Aborted = this workspace was left or a newer request took over.
+        if (!ticket.signal.aborted)
+          setError(
+            e instanceof StaleRequestError
+              ? INPUTS_CHANGED_MESSAGE
+              : e instanceof Error
+                ? e.message
+                : "Something went wrong"
+          );
         return false;
       } finally {
         // A state-changing success no longer matches its source references, so
@@ -153,6 +208,7 @@ export function useLaunchFlow(accountId?: string | null) {
         if (!ticket.signal.aborted) {
           setLoading(false);
           setLoadingMsg("");
+          setLoadingStep(null);
         }
         ticket.release();
       }
@@ -169,49 +225,58 @@ export function useLaunchFlow(accountId?: string | null) {
   };
 
   const analyze = (evidenceSources: EvidenceSourceInput[] = []) =>
-    run(async (check, signal) => {
-      const { profile, facts, questions, meta, receipt } = await api.analyze(
-        url,
-        provider,
-        evidenceSources,
-        signal
-      );
-      check();
-      adoptFallback(meta);
-      dispatch({
-        type: "ANALYZED",
-        profile,
-        facts: facts ?? [],
-        questions: questions ?? [],
-        receipt,
-      });
-      trackProductEvent(PRODUCT_EVENTS.analysisCompleted, {
-        mode: "signed-in",
-        provider: meta.provider,
-      });
-    }, "Validating and analyzing your submitted sources…");
+    run(
+      async (check, signal) => {
+        const { profile, facts, questions, meta, receipt } = await api.analyze(
+          url,
+          provider,
+          evidenceSources,
+          signal
+        );
+        check();
+        adoptFallback(meta);
+        dispatch({
+          type: "ANALYZED",
+          profile,
+          facts: facts ?? [],
+          questions: questions ?? [],
+          receipt,
+        });
+        trackProductEvent(PRODUCT_EVENTS.analysisCompleted, {
+          mode: "signed-in",
+          provider: meta.provider,
+        });
+      },
+      "Validating and analyzing your submitted sources…",
+      (s) => [s.url]
+    );
 
   const buildStrategy = () =>
-    run(async (check, signal) => {
-      if (!profile) return;
-      if (!state.workspace.successContract) {
-        throw new Error("Define how this experiment will be judged before continuing.");
-      }
-      const strategy = await api.strategy(
-        profile,
-        provider,
-        facts,
-        state.workspace.successContract,
-        signal
-      );
-      check();
-      adoptFallback(strategy.meta);
-      dispatch({ type: "STRATEGY_BUILT", strategy });
-      trackProductEvent(PRODUCT_EVENTS.strategyCompleted, {
-        mode: "signed-in",
-        provider: strategy.meta?.provider ?? provider,
-      });
-    }, "Scanning every platform & ranking your channels…");
+    run(
+      async (check, signal) => {
+        if (!profile) return;
+        if (!state.workspace.successContract) {
+          throw new Error("Say what result would count before continuing.");
+        }
+        const strategy = await api.strategy(
+          profile,
+          provider,
+          facts,
+          state.workspace.successContract,
+          signal
+        );
+        check();
+        adoptFallback(strategy.meta);
+        dispatch({ type: "STRATEGY_BUILT", strategy });
+        trackProductEvent(PRODUCT_EVENTS.strategyCompleted, {
+          mode: "signed-in",
+          provider: strategy.meta?.provider ?? provider,
+        });
+      },
+      "Scanning every platform & ranking your channels…",
+      productInputs,
+      "strategy"
+    );
 
   const researchOpportunities = (input: TrialResearchInput, deepseekConsent = false) => {
     if (!state.demo) {
@@ -304,66 +369,46 @@ export function useLaunchFlow(accountId?: string | null) {
   };
 
   const generate = () =>
-    run(async (check, signal) => {
-      if (!profile) return;
-      setPaywall(null);
-      try {
-        const result = await api.generate(
-          profile,
-          selected,
-          provider,
-          facts,
-          state.workspace.successContract,
-          signal
-        );
-        check();
-        adoptFallback(result.content.find((c) => c.meta?.fallbackFrom)?.meta);
-        dispatch({ type: "GENERATED", result });
-        setGenerations((n) => n + 1);
-        trackProductEvent(PRODUCT_EVENTS.planGenerated, {
-          mode: "signed-in",
-          provider:
-            result.content.find((channel) => channel.meta?.provider)?.meta?.provider ??
+    run(
+      async (check, signal) => {
+        if (!profile) return;
+        setPaywall(null);
+        try {
+          const result = await api.generate(
+            profile,
+            selected,
             provider,
-        });
-      } catch (e) {
-        check();
-        if (isGateError(e, "auth")) return setPaywall("auth");
-        if (isGateError(e, "paywall")) return setPaywall("limit");
-        throw e;
-      }
-    }, "Preparing one focused experiment…");
+            facts,
+            state.workspace.successContract,
+            signal
+          );
+          check();
+          adoptFallback(result.content.find((c) => c.meta?.fallbackFrom)?.meta);
+          dispatch({ type: "GENERATED", result });
+          setGenerations((n) => n + 1);
+          trackProductEvent(PRODUCT_EVENTS.planGenerated, {
+            mode: "signed-in",
+            provider:
+              result.content.find((channel) => channel.meta?.provider)?.meta?.provider ??
+              provider,
+          });
+        } catch (e) {
+          check();
+          if (isGateError(e, "auth")) return setPaywall("auth");
+          if (isGateError(e, "paywall")) return setPaywall("limit");
+          throw e;
+        }
+      },
+      "Preparing one post…",
+      (s) => [...planInputs(s), s.selected],
+      "generate"
+    );
 
   // Rewrite one platform's content in place, leaving the rest of the results intact.
   const regeneratePost = (platformId: string) =>
-    run(async (check, signal) => {
-      if (!profile) return;
-      const { posts, playbook, meta } = await api.regenerate(
-        profile,
-        platformId,
-        provider,
-        facts,
-        state.workspace.successContract,
-        signal
-      );
-      check();
-      adoptFallback(meta);
-      dispatch({
-        type: "CHANNEL_CONTENT_REPLACED",
-        channel: { platformId, posts, playbook, meta },
-      });
-    }, "Rewriting this channel…");
-
-  // Write content for one more channel after generation (add), or retry one
-  // that failed — the reducer slots it into content/calendar/selection and
-  // clears any failure entry, all in one transition.
-  const upsertChannel = (platformId: string, msg: string) => {
-    const platform = PLATFORMS.find((p) => p.id === platformId);
-    if (!platform) return Promise.resolve();
-    return run(async (check, signal) => {
-      if (!profile) return;
-      setPaywall(null);
-      try {
+    run(
+      async (check, signal) => {
+        if (!profile) return;
         const { posts, playbook, meta } = await api.regenerate(
           profile,
           platformId,
@@ -375,16 +420,76 @@ export function useLaunchFlow(accountId?: string | null) {
         check();
         adoptFallback(meta);
         dispatch({
-          type: "CHANNEL_UPSERTED",
+          type: "CHANNEL_CONTENT_REPLACED",
           channel: { platformId, posts, playbook, meta },
         });
-      } catch (e) {
+      },
+      "Rewriting this channel…",
+      channelInputs(platformId)
+    );
+
+  /**
+   * One request for a rewrite of a channel's drafts, handed back and not
+   * applied: the founder compares it with the draft first. Empty when the
+   * request brought nothing (the reason is in `error`).
+   */
+  const proposeRewrite = async (platformId: string): Promise<PlatformPost[]> => {
+    let proposed: PlatformPost[] = [];
+    await run(
+      async (check, signal) => {
+        if (!profile) return;
+        const { posts, meta } = await api.regenerate(
+          profile,
+          platformId,
+          provider,
+          facts,
+          state.workspace.successContract,
+          signal
+        );
         check();
-        if (isGateError(e, "auth")) return setPaywall("auth");
-        if (isGateError(e, "paywall")) return setPaywall("limit");
-        throw e;
-      }
-    }, msg);
+        adoptFallback(meta);
+        proposed = posts;
+      },
+      "Writing another version…",
+      channelInputs(platformId)
+    );
+    return proposed;
+  };
+
+  // that failed — the reducer slots it into content/calendar/selection and
+  // clears any failure entry, all in one transition.
+  const upsertChannel = (platformId: string, msg: string) => {
+    const platform = PLATFORMS.find((p) => p.id === platformId);
+    if (!platform) return Promise.resolve();
+    return run(
+      async (check, signal) => {
+        if (!profile) return;
+        setPaywall(null);
+        try {
+          const { posts, playbook, meta } = await api.regenerate(
+            profile,
+            platformId,
+            provider,
+            facts,
+            state.workspace.successContract,
+            signal
+          );
+          check();
+          adoptFallback(meta);
+          dispatch({
+            type: "CHANNEL_UPSERTED",
+            channel: { platformId, posts, playbook, meta },
+          });
+        } catch (e) {
+          check();
+          if (isGateError(e, "auth")) return setPaywall("auth");
+          if (isGateError(e, "paywall")) return setPaywall("limit");
+          throw e;
+        }
+      },
+      msg,
+      channelInputs(platformId)
+    );
   };
 
   const addChannel = (platformId: string) => {
@@ -403,155 +508,167 @@ export function useLaunchFlow(accountId?: string | null) {
   const generateVariant = (experiment: Experiment) => {
     const verdict = effectiveExperimentVerdict(experiment);
     if (!verdict) return Promise.resolve();
-    return run(async (check, signal) => {
-      if (!profile || !state.strategy) return;
-      const platform = PLATFORMS.find((p) => p.id === experiment.platformId);
-      const res = await api.copilot(
-        {
-          provider,
-          profile,
-          strategy: state.strategy,
-          result: state.result,
-          facts,
-          workspace: state.workspace,
-          memory: state.memory,
-          launchDate: state.launchDate,
-          action: "rewrite",
-          targetPlatformId: experiment.platformId,
-          question: variantDirection(experiment, verdict),
-        },
-        signal
-      );
-      check();
-      adoptFallback(res.meta);
-      const variant = res.actions.find(
-        (a) => a.tool === "generate_variant" && a.hook && a.body
-      );
-      if (
-        !variant ||
-        variant.tool !== "generate_variant" ||
-        !variant.hook ||
-        !variant.body
-      ) {
-        throw new Error("No variant came back — try again.");
-      }
-      dispatch({
-        type: "VARIANT_ADDED",
-        platformId: experiment.platformId,
-        post: {
-          hook: variant.hook,
-          body: variant.body,
-          imageSuggestion: "",
-          bestTime: platform?.bestTime ?? "",
-          caveats: "",
-        },
-        note: `Generated a follow-up variant for ${experiment.platformName}`,
-      });
-    }, `Writing a follow-up variant for ${experiment.platformName}…`);
-  };
-
-  const preparePlannedExperiment = (id: string) =>
-    run(async (check, signal) => {
-      const plan = state.workspace.plannedExperiments?.find(
-        (item) => item.id === id && item.status === "planned"
-      );
-      const source = state.workspace.experiments.find(
-        (item) => item.id === plan?.sourceExperimentId
-      );
-      if (!plan || !source || !profile || !state.strategy || !state.result) return;
-      const sourcePost =
-        source.snapshot?.draft ??
-        state.result.content.find((item) => item.platformId === source.platformId)?.posts[
-          source.postIdx
-        ];
-      if (!sourcePost)
-        throw new Error(
-          "The source draft is unavailable. Choose an exploratory experiment instead."
-        );
-      const existing = state.result.content.find(
-        (item) => item.platformId === plan.platformId
-      );
-      if ((existing?.posts.length ?? 0) >= 12)
-        throw new Error(
-          "This channel has reached the 12-draft limit. Export your history and start a new plan."
-        );
-      let post: PlatformPost;
-      if (state.demo) {
-        post = {
-          hook: "Example follow-up: try another opening",
-          body: sourcePost.body,
-          imageSuggestion: "Example data only",
-          bestTime: "",
-          caveats: "Fictional walkthrough; nothing is posted or sent to a model.",
-        };
-      } else {
-        const seed = { ...sourcePost, imageSuggestion: "", bestTime: "", caveats: "" };
-        const contextResult = {
-          ...state.result,
-          content: [
-            ...state.result.content.filter((item) => item.platformId !== plan.platformId),
-            { platformId: plan.platformId, platformName: plan.platformName, posts: [seed] },
-          ],
-        };
+    return run(
+      async (check, signal) => {
+        if (!profile || !state.strategy) return;
+        const platform = PLATFORMS.find((p) => p.id === experiment.platformId);
         const res = await api.copilot(
           {
             provider,
-            profile: {
-              ...profile,
-              audience: source.snapshot?.audience ?? profile.audience,
-              publisherVoice: source.snapshot?.publisherVoice ?? profile.publisherVoice,
-            },
+            profile,
             strategy: state.strategy,
-            result: contextResult,
-            facts: source.snapshot?.facts ?? facts,
-            workspace: {
-              ...state.workspace,
-              experiments: [
-                ...state.workspace.experiments
-                  .filter((item) => item.id !== source.id)
-                  .slice(-29),
-                source,
-              ],
-            },
+            result: state.result,
+            facts,
+            workspace: state.workspace,
             memory: state.memory,
             launchDate: state.launchDate,
             action: "rewrite",
-            targetPlatformId: plan.platformId,
-            targetPostIdx: 0,
-            question: followUpDirection(plan, source),
+            targetPlatformId: experiment.platformId,
+            question: variantDirection(experiment, verdict),
           },
           signal
         );
         check();
         adoptFallback(res.meta);
-        const proposal = res.actions.find(
-          (item) =>
-            item.tool === "generate_variant" &&
-            item.platformId === plan.platformId &&
-            item.hook &&
-            item.body
+        const variant = res.actions.find(
+          (a) => a.tool === "generate_variant" && a.hook && a.body
         );
         if (
-          !proposal ||
-          proposal.tool !== "generate_variant" ||
-          !proposal.hook ||
-          !proposal.body
-        )
+          !variant ||
+          variant.tool !== "generate_variant" ||
+          !variant.hook ||
+          !variant.body
+        ) {
+          throw new Error("No variant came back — try again.");
+        }
+        dispatch({
+          type: "VARIANT_ADDED",
+          platformId: experiment.platformId,
+          post: {
+            hook: variant.hook,
+            body: variant.body,
+            imageSuggestion: "",
+            bestTime: platform?.bestTime ?? "",
+            caveats: "",
+          },
+          note: `Generated a follow-up variant for ${experiment.platformName}`,
+        });
+      },
+      `Writing a follow-up variant for ${experiment.platformName}…`,
+      planInputs
+    );
+  };
+
+  const preparePlannedExperiment = (id: string) =>
+    run(
+      async (check, signal) => {
+        const plan = state.workspace.plannedExperiments?.find(
+          (item) => item.id === id && item.status === "planned"
+        );
+        const source = state.workspace.experiments.find(
+          (item) => item.id === plan?.sourceExperimentId
+        );
+        if (!plan || !source || !profile || !state.strategy || !state.result) return;
+        const sourcePost =
+          source.snapshot?.draft ??
+          state.result.content.find((item) => item.platformId === source.platformId)?.posts[
+            source.postIdx
+          ];
+        if (!sourcePost)
           throw new Error(
-            "No complete draft was returned. The experiment is still queued; retry when ready."
+            "The source draft is unavailable. Choose a different follow-up instead."
           );
-        post = {
-          hook: plan.variable === "cta" ? sourcePost.hook : proposal.hook,
-          body:
-            plan.variable === "hook" && source.snapshot ? sourcePost.body : proposal.body,
-          imageSuggestion: "",
-          bestTime: "",
-          caveats: "Manual experiment; no causal inference is claimed.",
-        };
-      }
-      check();
-      dispatch({ type: "PLANNED_DRAFT_PREPARED", id, post });
-    }, "Preparing the queued experiment — nothing will be posted…");
+        const existing = state.result.content.find(
+          (item) => item.platformId === plan.platformId
+        );
+        if ((existing?.posts.length ?? 0) >= 12)
+          throw new Error(
+            "This channel has reached the 12-draft limit. Export your history and start a new plan."
+          );
+        let post: PlatformPost;
+        if (state.demo) {
+          post = {
+            hook: "Example follow-up: try another opening",
+            body: sourcePost.body,
+            imageSuggestion: "Example data only",
+            bestTime: "",
+            caveats: "Fictional walkthrough; nothing is posted or sent to a model.",
+          };
+        } else {
+          const seed = { ...sourcePost, imageSuggestion: "", bestTime: "", caveats: "" };
+          const contextResult = {
+            ...state.result,
+            content: [
+              ...state.result.content.filter((item) => item.platformId !== plan.platformId),
+              {
+                platformId: plan.platformId,
+                platformName: plan.platformName,
+                posts: [seed],
+              },
+            ],
+          };
+          const res = await api.copilot(
+            {
+              provider,
+              profile: {
+                ...profile,
+                audience: source.snapshot?.audience ?? profile.audience,
+                publisherVoice: source.snapshot?.publisherVoice ?? profile.publisherVoice,
+              },
+              strategy: state.strategy,
+              result: contextResult,
+              facts: source.snapshot?.facts ?? facts,
+              workspace: {
+                ...state.workspace,
+                experiments: [
+                  ...state.workspace.experiments
+                    .filter((item) => item.id !== source.id)
+                    .slice(-29),
+                  source,
+                ],
+              },
+              memory: state.memory,
+              launchDate: state.launchDate,
+              action: "rewrite",
+              targetPlatformId: plan.platformId,
+              targetPostIdx: 0,
+              question: followUpDirection(plan, source),
+            },
+            signal
+          );
+          check();
+          adoptFallback(res.meta);
+          const proposal = res.actions.find(
+            (item) =>
+              item.tool === "generate_variant" &&
+              item.platformId === plan.platformId &&
+              item.hook &&
+              item.body
+          );
+          if (
+            !proposal ||
+            proposal.tool !== "generate_variant" ||
+            !proposal.hook ||
+            !proposal.body
+          )
+            throw new Error(
+              "No complete draft was returned. The post is still under Up next; retry when ready."
+            );
+          post = {
+            hook: plan.variable === "cta" ? sourcePost.hook : proposal.hook,
+            body:
+              plan.variable === "hook" && source.snapshot ? sourcePost.body : proposal.body,
+            imageSuggestion: "",
+            bestTime: "",
+            caveats: "Manual experiment; no causal inference is claimed.",
+          };
+        }
+        check();
+        dispatch({ type: "PLANNED_DRAFT_PREPARED", id, post });
+      },
+      "Preparing the next post — nothing will be posted…",
+      planInputs
+    );
 
   // ---- Copilot action engine (M16). The ONLY bridge from a proposal to
   // ---- state, and it only runs from an explicit user confirmation.
@@ -652,7 +769,7 @@ export function useLaunchFlow(accountId?: string | null) {
   };
 
   const loadProject = (p: LoadedProject) => {
-    cancelPending();
+    leaveWorkspace();
     setLoadRevision((revision) => revision + 1);
     dispatch({ type: "PROJECT_LOADED", project: p, demo: false });
   };
@@ -660,10 +777,10 @@ export function useLaunchFlow(accountId?: string | null) {
   // Load the baked-in example plan (no API call, works with zero keys). Marked
   // as `demo` so autosave skips it and it never overwrites the user's own draft.
   const loadDemo = useCallback(() => {
-    cancelPending();
+    leaveWorkspace();
     setError("");
     dispatch({ type: "PROJECT_LOADED", project: DEMO_PROJECT, demo: true });
-  }, [cancelPending]);
+  }, [leaveWorkspace]);
 
   // Resume / discard the in-progress draft surfaced on mount.
   const resumeDraft = () => {
@@ -682,7 +799,7 @@ export function useLaunchFlow(accountId?: string | null) {
   // Auth user A -> signed-out/user B must not leave A's in-memory plan or
   // browser draft visible to the next account on the same device.
   const resetAccountBoundary = useCallback(() => {
-    cancelPending();
+    leaveWorkspace();
     clearDraft();
     setPendingDraft(null);
     setError("");
@@ -692,7 +809,7 @@ export function useLaunchFlow(accountId?: string | null) {
     // copy back after the wipe rather than leaving a blank or reopened page.
     if (demoDeepLink())
       dispatch({ type: "PROJECT_LOADED", project: DEMO_PROJECT, demo: true });
-  }, [cancelPending]);
+  }, [leaveWorkspace]);
 
   // On mount: a `?demo=1` deep link opens the example; otherwise we *offer* to
   // resume a browser draft (a banner on the input step) rather than silently
@@ -736,6 +853,9 @@ export function useLaunchFlow(accountId?: string | null) {
     ]
   );
 
+  const readOnly = state.newerSchemaVersion !== undefined;
+  const refuseReadOnly = () => setError(NEWER_SCHEMA_MESSAGE);
+
   return {
     step: state.step,
     setStep: (step: Step) => dispatch({ type: "STEP_SET", step }),
@@ -747,6 +867,7 @@ export function useLaunchFlow(accountId?: string | null) {
     retentionDays,
     loading,
     loadingMsg,
+    loadingStep,
     error,
     profile: state.profile,
     setProfile: (p: ProductProfile) => dispatch({ type: "PROFILE_SET", profile: p }),
@@ -768,6 +889,7 @@ export function useLaunchFlow(accountId?: string | null) {
     posted: state.posted,
     togglePosted: (id: string) => dispatch({ type: "POSTED_TOGGLED", id }),
     regeneratePost,
+    proposeRewrite,
     updatePost: (platformId: string, idx: number, patch: Partial<PlatformPost>) =>
       dispatch({ type: "POST_PATCHED", platformId, idx, patch }),
     updateStrategy: (patch: Partial<MarketingStrategy>) =>
@@ -785,6 +907,8 @@ export function useLaunchFlow(accountId?: string | null) {
     launchDate: state.launchDate,
     setLaunchDate: (date: string) => dispatch({ type: "LAUNCH_DATE_SET", date }),
     projectId: state.projectId,
+    /** The open project was saved by a newer build: it is shown but never saved. */
+    readOnly,
     setProjectId: (id: string) => dispatch({ type: "PROJECT_ID_SET", id }),
     paywall,
     setPaywall,
@@ -800,7 +924,7 @@ export function useLaunchFlow(accountId?: string | null) {
     generate,
     openPreparedDemo: () => dispatch({ type: "FOCUSED_RESULT_OPENED" }),
     reset: () => {
-      cancelPending();
+      leaveWorkspace();
       // Starting over is a decision to leave the open project, so a reload must
       // not bring it back. Leaving the example decides nothing about real work.
       if (!state.demo) clearOpenProject();
@@ -808,6 +932,7 @@ export function useLaunchFlow(accountId?: string | null) {
     },
     loadProject,
     loadRevision,
+    workspaceEpoch,
     snapshot,
     // ---- workspace (M15) ----
     workspace: state.workspace,
@@ -817,10 +942,12 @@ export function useLaunchFlow(accountId?: string | null) {
       dispatch({ type: "PLANNED_EXPERIMENT_CANCELLED", id }),
     preparePlannedExperiment,
     researchOpportunities,
-    growthAgent,
-    weeklyTask,
-    outreach,
-    round,
+    // Read-only: the tool cards show what is saved, and none of their
+    // commands (a proposal, drafts, wording, an agent task) can run.
+    growthAgent: readOnly ? refuseCommands(growthAgent, refuseReadOnly) : growthAgent,
+    weeklyTask: readOnly ? refuseCommands(weeklyTask, refuseReadOnly) : weeklyTask,
+    outreach: readOnly ? refuseCommands(outreach, refuseReadOnly) : outreach,
+    round: readOnly ? refuseCommands(round, refuseReadOnly) : round,
     reviewAgentResearch,
     clearOpportunityResearch: () => dispatch({ type: "OPPORTUNITY_RESEARCH_CLEARED" }),
     queueOpportunity: (

@@ -8,18 +8,21 @@ import {
   deriveAppNav,
   type AppNavInput,
   type NavStep,
+  toSurface,
+  type LegacySurface,
   type Surface,
 } from "@/lib/appNav";
 
 const ALL: NavStep[] = ["input", "profile", "strategy", "results"];
-const SURFACES: Surface[] = ["today", "agent", "plan", "timeline", "review"];
+const SURFACES: Surface[] = ["today", "agent", "plan", "results"];
+const LEGACY: LegacySurface[] = ["timeline", "review"];
 const workspace = (patch: Partial<AppNavInput> = {}) =>
   deriveAppNav({
     step: "results",
     surface: "today",
     hasResult: true,
     reachable: ALL,
-    dueRecordCount: 0,
+    waitingCount: 0,
     ...patch,
   });
 const active = (nav: ReturnType<typeof deriveAppNav>) =>
@@ -33,7 +36,7 @@ describe("mode", () => {
         surface: "today",
         hasResult: false,
         reachable: ["input", "profile", "strategy"],
-        dueRecordCount: 3,
+        waitingCount: 3,
       });
       expect(nav).toEqual({ mode: "setup", showStepper: true, items: [] });
     }
@@ -45,15 +48,20 @@ describe("mode", () => {
 });
 
 describe("workspace items", () => {
-  it("lists the five surfaces, then Setup, in one fixed order", () => {
+  it("lists the four destinations, then Product, in one fixed order", () => {
     expect(workspace().items.map((item) => [item.id, item.label])).toEqual([
-      ["today", "Today"],
+      ["today", "Home"],
       ["agent", "Agent"],
-      ["plan", "Library"],
-      ["timeline", "Progress"],
-      ["review", "Review"],
-      ["setup", "Setup"],
+      ["plan", "Campaigns"],
+      ["results", "Results"],
+      ["setup", "Product"],
     ]);
+  });
+
+  it("has no Conversations or Settings destination: they would be empty pages", () => {
+    const labels = workspace().items.map((item) => item.label);
+    expect(labels).not.toContain("Conversations");
+    expect(labels).not.toContain("Settings");
   });
 
   it("marks exactly the open surface and hides the Stepper there", () => {
@@ -65,7 +73,15 @@ describe("workspace items", () => {
     expect(DEFAULT_SURFACE).toBe("today");
   });
 
-  it("marks Setup, and only Setup, on every setup step and shows the Stepper", () => {
+  it("marks Results for the ids Progress and Review had before they merged", () => {
+    for (const surface of LEGACY) {
+      expect(toSurface(surface)).toBe("results");
+      expect(active(workspace({ surface }))).toEqual(["results"]);
+    }
+    for (const surface of SURFACES) expect(toSurface(surface)).toBe(surface);
+  });
+
+  it("marks Product, and only Product, on every setup step and shows the Stepper", () => {
     for (const step of ["input", "profile", "strategy"] as const) {
       for (const surface of SURFACES) {
         const nav = workspace({ step, surface });
@@ -75,11 +91,11 @@ describe("workspace items", () => {
     }
   });
 
-  it("carries the waiting check-ins on Today and nowhere else", () => {
-    const nav = workspace({ dueRecordCount: 2, surface: "review" });
+  it("carries the waiting check-ins on Home and nowhere else", () => {
+    const nav = workspace({ waitingCount: 2, surface: "review" });
     expect(nav.items.find((item) => item.id === "today")!.count).toBe(2);
     expect(nav.items.filter((item) => "count" in item)).toHaveLength(1);
-    expect(workspace({ dueRecordCount: 0 }).items.some((item) => "count" in item)).toBe(
+    expect(workspace({ waitingCount: 0 }).items.some((item) => "count" in item)).toBe(
       false
     );
   });
@@ -88,7 +104,7 @@ describe("workspace items", () => {
     expect(workspace().items.every((item) => item.enabled)).toBe(true);
   });
 
-  it("disables the surfaces, not Setup, when the workspace is not reachable", () => {
+  it("disables the surfaces, not Product, when the workspace is not reachable", () => {
     const nav = workspace({ step: "profile", reachable: ["input", "profile"] });
     expect(nav.items.filter((item) => item.enabled).map((item) => item.id)).toEqual([
       "setup",
@@ -103,7 +119,14 @@ describe("where a click leads", () => {
     }
   });
 
-  it("opens Diagnose for Setup and leaves the surface alone", () => {
+  it("opens Results for an old Progress or Review id", () => {
+    for (const surface of LEGACY) {
+      expect(appNavTarget(surface, ALL)).toEqual({ step: "results", surface: "results" });
+      expect(appNavTarget(surface, ["input", "profile"])).toBeNull();
+    }
+  });
+
+  it("opens Diagnose for Product and leaves the surface alone", () => {
     expect(appNavTarget("setup", ALL)).toEqual({ step: "profile" });
   });
 
@@ -157,11 +180,14 @@ describe("which workspace a surface belongs to", () => {
   });
 
   it("keeps the surface when a project is saved for the first time", () => {
-    expect(after({ projectId: "p1" }, { projectId: "" })).toBe("review");
+    expect(after({ projectId: "p1" }, { projectId: "" })).toBe("results");
   });
 
   it("keeps the surface a nav click chose while entering the workspace", () => {
-    expect(after({ inWorkspace: true }, { inWorkspace: false })).toBe("review");
+    expect(after({ inWorkspace: true }, { inWorkspace: false })).toBe("results");
+    expect(
+      surfaceAfter({ ...open, inWorkspace: false }, { ...open, inWorkspace: true }, "agent")
+    ).toBe("agent");
   });
 
   it("compares every part of the context", () => {

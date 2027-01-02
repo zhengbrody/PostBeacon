@@ -123,7 +123,7 @@ describe("visible task-first CMO workbench", () => {
           createElement(OpportunityWorkbench, { ...ui.props, research: receipt })
         )
       );
-      expect(current()).toContain("Review a trial kit");
+      expect(current()).toContain("Review a trial invitation");
       const confirmed: PlannedExperiment = {
         id: "trial-1",
         templateId: "product-trial",
@@ -147,7 +147,7 @@ describe("visible task-first CMO workbench", () => {
           })
         )
       );
-      expect(current()).toContain("Put it into Today");
+      expect(current()).toContain("Put it on Home");
       expect(current()).toContain("Confirmed in your workspace");
       await ui.edit("2. One useful task to try", "A different unsubmitted task");
       expect(current()).toContain("Your Brief");
@@ -170,7 +170,7 @@ describe("visible task-first CMO workbench", () => {
         channel.value = "linkedin";
         channel.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      await act(async () => ui.button("Preview fictional trial kit").click());
+      await act(async () => ui.button("Preview fictional trial invitation").click());
       expect(ui.props.onResearch).toHaveBeenLastCalledWith(
         expect.objectContaining({ platformId: "linkedin", venue: "Own profile" }),
         false
@@ -180,7 +180,7 @@ describe("visible task-first CMO workbench", () => {
         channel.value = "twitter";
         channel.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      await act(async () => ui.button("Preview fictional trial kit").click());
+      await act(async () => ui.button("Preview fictional trial invitation").click());
       expect(ui.props.onResearch).toHaveBeenLastCalledWith(
         expect.objectContaining({ platformId: "twitter", venue: "My chosen community" }),
         false
@@ -199,7 +199,7 @@ describe("visible task-first CMO workbench", () => {
         channel.value = "linkedin";
         channel.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      await act(async () => ui.button("Preview fictional trial kit").click());
+      await act(async () => ui.button("Preview fictional trial invitation").click());
       expect(ui.props.onResearch).toHaveBeenLastCalledWith(
         expect.objectContaining({ platformId: "linkedin", venue: "Own X profile" }),
         false
@@ -215,7 +215,7 @@ describe("visible task-first CMO workbench", () => {
       expect(ui.container.textContent).toContain(contract.primaryGoal);
       expect(ui.container.textContent).toContain("no external demand evidence");
       expect(ui.container.querySelector("details")?.open).toBe(false);
-      expect(ui.button("Preview fictional trial kit").disabled).toBe(false);
+      expect(ui.button("Preview fictional trial invitation").disabled).toBe(false);
     } finally {
       await ui.close();
     }
@@ -224,7 +224,7 @@ describe("visible task-first CMO workbench", () => {
     const ui = await mount();
     try {
       await ui.edit("2. One useful task to try", "Inspect a sample job timeline");
-      await act(async () => ui.button("Preview fictional trial kit").click());
+      await act(async () => ui.button("Preview fictional trial invitation").click());
       expect(ui.props.onResearch).toHaveBeenCalledWith(
         expect.objectContaining({
           mode: "product-led",
@@ -242,7 +242,7 @@ describe("visible task-first CMO workbench", () => {
     const ui = await mount({ demo: false });
     try {
       await ui.edit("2. One useful task to try", "My task while execution is off");
-      expect(ui.button("Prepare my trial kit").disabled).toBe(true);
+      expect(ui.button("Prepare my trial invitation").disabled).toBe(true);
       expect(ui.container.textContent).toContain("not enabled");
       expect(ui.container.querySelector('a[href="/app?demo=1"]')).not.toBeNull();
       expect(ui.props.onResearch).not.toHaveBeenCalled();
@@ -253,18 +253,18 @@ describe("visible task-first CMO workbench", () => {
   it("reviews a product-led kit without a source and requires both confirmations", async () => {
     const ui = await mount({ research: research() });
     try {
-      await act(async () => ui.button("Review this trial kit").click());
+      await act(async () => ui.button("Review this trial invitation").click());
       expect(ui.container.textContent).toContain("Invitation draft");
       expect(ui.container.textContent).toContain("not generated attachments");
-      expect(ui.button("Confirm trial into Today").disabled).toBe(true);
+      expect(ui.button("Add this trial to Home").disabled).toBe(true);
       const boxes = [
         ...ui.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
       ];
       await act(async () => boxes[0].click());
-      expect(ui.button("Confirm trial into Today").disabled).toBe(true);
+      expect(ui.button("Add this trial to Home").disabled).toBe(true);
       await act(async () => boxes[1].click());
-      expect(ui.button("Confirm trial into Today").disabled).toBe(false);
-      await act(async () => ui.button("Confirm trial into Today").click());
+      expect(ui.button("Add this trial to Home").disabled).toBe(false);
+      await act(async () => ui.button("Add this trial to Home").click());
       expect(ui.props.onQueue).toHaveBeenCalledWith(
         "brief-research",
         "trial-1",
@@ -278,15 +278,15 @@ describe("visible task-first CMO workbench", () => {
   it("invalidates the selected kit after demo edits instead of reusing approval", async () => {
     const ui = await mount({ research: research() });
     try {
-      await act(async () => ui.button("Review this trial kit").click());
+      await act(async () => ui.button("Review this trial invitation").click());
       for (const box of ui.container.querySelectorAll<HTMLInputElement>(
         'input[type="checkbox"]'
       ))
         await act(async () => box.click());
       await ui.edit("3. One question you want answered", "What did you expect instead?");
       expect(ui.container.textContent).toContain("Brief edits have not been applied");
-      expect(ui.container.textContent).not.toContain("Your review · trial kit");
-      expect(ui.button("Review this trial kit").disabled).toBe(true);
+      expect(ui.container.textContent).not.toContain("Your review · trial invitation");
+      expect(ui.button("Review this trial invitation").disabled).toBe(true);
       expect(ui.props.onQueue).not.toHaveBeenCalled();
     } finally {
       await ui.close();
@@ -319,10 +319,10 @@ describe("visible task-first CMO workbench", () => {
       const radios = ui.container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
       await act(async () => radios[1].click());
       expect(ui.container.textContent).toContain("Demand source 1 URL");
-      expect(ui.button("Preview fictional trial kit").disabled).toBe(true);
+      expect(ui.button("Preview fictional trial invitation").disabled).toBe(true);
       await act(async () => radios[0].click());
       expect(ui.container.textContent).not.toContain("Demand source 1 URL");
-      expect(ui.button("Preview fictional trial kit").disabled).toBe(false);
+      expect(ui.button("Preview fictional trial invitation").disabled).toBe(false);
     } finally {
       await ui.close();
     }
@@ -335,16 +335,16 @@ describe("visible task-first CMO workbench", () => {
       agent: { ...props.agent, enabled: true },
     });
     try {
-      expect(ui.button("Prepare my trial kit").disabled).toBe(true);
+      expect(ui.button("Prepare my trial invitation").disabled).toBe(true);
       const consent = ui.container.querySelector<HTMLInputElement>(
         'input[type="checkbox"]'
       );
       if (!consent) throw new Error("Missing DeepSeek acknowledgement");
       await act(async () => consent.click());
-      expect(ui.button("Prepare my trial kit").disabled).toBe(false);
+      expect(ui.button("Prepare my trial invitation").disabled).toBe(false);
       await ui.edit("2. One useful task to try", "Changed public test instructions");
       expect(consent.checked).toBe(false);
-      expect(ui.button("Prepare my trial kit").disabled).toBe(true);
+      expect(ui.button("Prepare my trial invitation").disabled).toBe(true);
     } finally {
       await ui.close();
     }
@@ -383,10 +383,10 @@ describe("visible task-first CMO workbench", () => {
         'input[type="checkbox"]'
       )!;
       await act(async () => consent.click());
-      expect(ui.button("Prepare my trial kit").disabled).toBe(false);
+      expect(ui.button("Prepare my trial invitation").disabled).toBe(false);
       await act(async () => ui.button("Review draft proposals").click());
       expect(consent.checked).toBe(false);
-      expect(ui.button("Prepare my trial kit").disabled).toBe(true);
+      expect(ui.button("Prepare my trial invitation").disabled).toBe(true);
       expect(ui.props.onReviewAgent).toHaveBeenCalledWith("saved-run");
       expect(
         [...ui.container.querySelectorAll("input")].some(

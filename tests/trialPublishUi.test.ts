@@ -69,10 +69,10 @@ const inlineProps = (): ComponentProps<typeof InlinePostWorkbench> => ({
   posted: {},
   loading: false,
   onUpdatePost: vi.fn(),
-  onRegenerate: vi.fn(),
+  onProposeRewrite: vi.fn(),
   onPublish: vi.fn(),
   onAskCopilot: vi.fn(),
-  onOpenLibrary: vi.fn(),
+  onOpenCampaigns: vi.fn(),
   productUrl: DEMO_PROJECT.url,
   plan,
   trialPlans: [plan],
@@ -92,6 +92,12 @@ async function mountInline(
     await act(async () => root.render(createElement(InlinePostWorkbench, props)));
   };
   await render();
+  // The contract and share kit exist only while "Why this move" is open (M30.0).
+  await act(async () =>
+    [...container.querySelectorAll("button")]
+      .find((node) => node.textContent?.startsWith("Why this move"))
+      ?.click()
+  );
   const button = (label: string) => {
     const item = [...container.querySelectorAll("button")].find(
       (node) => node.textContent === label
@@ -128,7 +134,7 @@ describe("reviewed product-trial draft exits", () => {
       expect(ui.container.textContent).toContain("Internal evidence IDs");
       expect(ui.container.textContent).not.toContain("Truth check passed");
       expect(ui.button("Copy draft").disabled).toBe(true);
-      expect(ui.button("I published it →").disabled).toBe(true);
+      expect(ui.button("I already posted this").disabled).toBe(true);
     } finally {
       await ui.close();
     }
@@ -149,7 +155,7 @@ describe("reviewed product-trial draft exits", () => {
       expect(ui.container.textContent).toContain(appended.body);
       expect(ui.container.textContent).not.toContain("Variable changed · Hook");
       expect(ui.container.textContent).not.toContain("New variant selected");
-      await act(async () => ui.button("I published it →").click());
+      await act(async () => ui.button("I already posted this").click());
       expect(ui.props.onPublish).toHaveBeenCalledWith("twitter", 1);
     } finally {
       await ui.close();
@@ -163,7 +169,7 @@ describe("reviewed product-trial draft exits", () => {
     const ui = await mountInline();
     try {
       expect(ui.button("Copy draft").disabled).toBe(false);
-      expect(ui.button("Send draft to X composer ↗").disabled).toBe(false);
+      expect(ui.button("Review & open X ↗").disabled).toBe(false);
       expect(ui.button("Copy X thread").disabled).toBe(true);
       expect(ui.button("Copy LinkedIn version").disabled).toBe(true);
       expect(ui.container.textContent).toContain(
@@ -173,7 +179,7 @@ describe("reviewed product-trial draft exits", () => {
       expect(writeText).toHaveBeenCalledWith(
         `${content.posts[0].hook}\n\n${content.posts[0].body}`
       );
-      await act(async () => ui.button("Send draft to X composer ↗").click());
+      await act(async () => ui.button("Review & open X ↗").click());
       expect(new URL(String(open.mock.calls[0][0])).searchParams.get("text")).toContain(
         trial.entryUrl
       );
@@ -210,8 +216,8 @@ describe("reviewed product-trial draft exits", () => {
       });
       for (const label of [
         "Copy draft",
-        "Send draft to X composer ↗",
-        "I published it →",
+        "Review & open X ↗",
+        "I already posted this",
         "Copy X thread",
         "Copy LinkedIn version",
       ]) {
@@ -246,10 +252,10 @@ describe("reviewed product-trial draft exits", () => {
         },
       });
       expect(ui.button("Copy draft").disabled).toBe(true);
-      expect(ui.button("Send draft to X composer ↗").disabled).toBe(true);
-      expect(ui.button("I published it →").disabled).toBe(true);
+      expect(ui.button("Review & open X ↗").disabled).toBe(true);
+      expect(ui.button("I already posted this").disabled).toBe(true);
       expect(ui.container.textContent).toContain("entry link that you did not approve");
-      await act(async () => ui.button("Send draft to X composer ↗").click());
+      await act(async () => ui.button("Review & open X ↗").click());
       expect(open).not.toHaveBeenCalled();
     } finally {
       open.mockRestore();
@@ -283,19 +289,19 @@ describe("reviewed product-trial draft exits", () => {
     try {
       expect(ui.button("Copy draft").disabled).toBe(true);
       const pickVariant = (index: number) =>
-        act(async () => {
-          const variant = ui.container.querySelector(
-            'select[aria-label="Draft variant"]'
-          ) as HTMLSelectElement;
-          variant.value = String(index);
-          variant.dispatchEvent(new Event("change", { bubbles: true }));
-        });
+        act(async () =>
+          (
+            ui.container.querySelectorAll('[aria-label="Versions"] button[aria-pressed]')[
+              index
+            ] as HTMLButtonElement
+          ).click()
+        );
       await pickVariant(1);
       expect(ui.container.textContent).toContain("Second comparison boundary");
       expect(ui.container.textContent).not.toContain("Primary comparison boundary");
       expect(ui.button("Copy draft").disabled).toBe(false);
-      expect(ui.button("Send draft to X composer ↗").disabled).toBe(false);
-      await act(async () => ui.button("I published it →").click());
+      expect(ui.button("Review & open X ↗").disabled).toBe(false);
+      await act(async () => ui.button("I already posted this").click());
       expect(ui.props.onPublish).toHaveBeenCalledWith("twitter", 1);
       await pickVariant(0);
       expect(ui.button("Copy draft").disabled).toBe(true);
@@ -343,7 +349,7 @@ describe("source-free trial publish confirmation", () => {
       );
       const confirm = () =>
         [...container.querySelectorAll("button")].find(
-          (item) => item.textContent === "Start tracking"
+          (item) => item.textContent === "Record this post"
         );
       expect(confirm()?.disabled).toBe(false);
       const select = container.querySelector("select");
@@ -432,7 +438,7 @@ describe("source-free trial publish confirmation", () => {
       expect(container.textContent).not.toContain("Demand source:");
       const confirm = () => {
         const button = [...container.querySelectorAll("button")].find(
-          (node) => node.textContent === "Start tracking"
+          (node) => node.textContent === "Record this post"
         );
         if (!button) throw new Error("Missing publish confirmation");
         return button;
@@ -440,7 +446,7 @@ describe("source-free trial publish confirmation", () => {
       expect(confirm().disabled).toBe(false);
       await render({ currentTrialContextKey: "new-facts-same-ids" });
       expect(confirm().disabled).toBe(true);
-      expect(container.textContent).toContain("prepare a fresh trial kit");
+      expect(container.textContent).toContain("prepare a fresh trial invitation");
       await act(async () => confirm().click());
       expect(props.onConfirm).not.toHaveBeenCalled();
     } finally {
@@ -484,6 +490,7 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
       onToggleEmailReminders: vi.fn(),
       onTogglePosted: vi.fn(),
       onRegenerate: vi.fn(),
+      onProposeRewrite: vi.fn(),
       onUpdatePost: vi.fn(),
       onUpdateStrategy: vi.fn(),
       onUpdateRecommendation: vi.fn(),
@@ -536,17 +543,17 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
     };
     try {
       await render();
-      await act(async () => button("I published it →").click());
-      await act(async () => button("Start tracking").click());
+      await act(async () => button("I already posted this").click());
+      await act(async () => button("Record this post").click());
       expect(onPublishExperiment).toHaveBeenCalledTimes(1);
-      expect(container.textContent).not.toContain("X / Twitter experiment started");
+      expect(container.textContent).not.toContain("Post on X / Twitter recorded");
       expect(button("Recording…").disabled).toBe(true);
       await act(async () => button("Recording…").click());
       expect(onPublishExperiment).toHaveBeenCalledTimes(1);
       const accepted = onPublishExperiment.mock.calls[0][0];
       props.workspace = { ...props.workspace, experiments: [accepted] };
       await render();
-      expect(container.textContent).toContain("X / Twitter experiment started");
+      expect(container.textContent).toContain("Post on X / Twitter recorded");
       expect(container.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       await act(async () => root.unmount());

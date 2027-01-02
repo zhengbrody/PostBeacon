@@ -73,8 +73,43 @@ describe("M19 experiment lifecycle projection", () => {
       NOW
     );
     expect(lifecycle.nextCheckpoint).toBe("72h");
-    expect(lifecycle.headline).toContain("Early read captured");
-    expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(true);
+    expect(lifecycle.headline).toContain("24h result recorded · 72h check in");
+    // What to do next is the next move's sentence, never the stored advice.
+    expect(lifecycle.detail).not.toContain("keep the angle");
+    // What the two checks mean is said once per screen by the surface.
+    expect(lifecycle.detail).toBe("people replied");
+    // A first signal measures; Learn completes at the deciding check.
+    expect(lifecycle.steps.find((step) => step.id === "measure")?.done).toBe(true);
+    expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(false);
+    expect(lifecycle.complete).toBe(false);
+  });
+
+  it("completes Learn at 24h only for a goal that is judged at 24h", () => {
+    const verdict = {
+      call: "promising" as const,
+      reason: "people replied",
+      advice: "",
+      decidedAt: NOW.toISOString(),
+    };
+    const read = (evaluationWindow: "24h" | "72h", checkpoints: ("24h" | "72h")[]) =>
+      experimentLifecycle(
+        experiment({
+          publishedAt: hoursBefore(80),
+          outcomes: checkpoints.map((checkpoint) => ({ ...outcome(checkpoint), verdict })),
+          status: "analyzed",
+          verdict,
+          successContract: {
+            primaryGoal: "Signups",
+            primarySignal: "signups",
+            minimumResult: 1,
+            evaluationWindow,
+          },
+        }),
+        NOW
+      ).steps.find((step) => step.id === "learn")?.done;
+    expect(read("24h", ["24h"])).toBe(true);
+    expect(read("72h", ["24h"])).toBe(false);
+    expect(read("72h", ["24h", "72h"])).toBe(true);
   });
 
   it("shows a manual signal without falsely completing the Learn step", () => {
@@ -90,7 +125,8 @@ describe("M19 experiment lifecycle projection", () => {
       }),
       NOW
     );
-    expect(lifecycle.headline).toContain("Early read saved");
+    expect(lifecycle.headline).toContain("Note saved · 24h check in");
+    expect(lifecycle.detail).toContain("it is not a result");
     expect(lifecycle.nextCheckpoint).toBe("24h");
     expect(lifecycle.steps.find((step) => step.id === "measure")?.done).toBe(false);
     expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(false);
@@ -102,7 +138,7 @@ describe("M19 experiment lifecycle projection", () => {
       NOW
     );
     expect(lifecycle.complete).toBe(true);
-    expect(lifecycle.headline).toBe("Experiment complete");
+    expect(lifecycle.headline).toBe("The deciding result is in");
   });
 
   it("selects the latest unfinished experiment for visible follow-up", () => {

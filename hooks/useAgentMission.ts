@@ -60,7 +60,7 @@ export function useAgentMission(
           error:
             failure instanceof Error
               ? failure.message
-              : "Daily research settings could not be loaded.",
+              : "Daily search settings could not be loaded.",
         }));
       }
     );
@@ -102,7 +102,7 @@ export function useAgentMission(
           error:
             failure instanceof Error
               ? failure.message
-              : "Daily research settings could not be changed.",
+              : "Daily search settings could not be changed.",
         }));
     } finally {
       // A→B→A cannot let an old finally unlock a newer command.

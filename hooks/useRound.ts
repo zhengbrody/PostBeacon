@@ -174,6 +174,13 @@ export function useRound(
     tasks: announceableTasks(state.workspace),
     facts: state.facts,
     profile: state.profile,
+    workspace: state.workspace,
+    productUrl: state.url,
+    /** How many contacts the founder marked as invited with this round. */
+    invitedWith: (roundId: string) =>
+      (state.workspace.outreach ?? []).filter(
+        (contact) => contact.invitedRound?.roundId === roundId
+      ).length,
     demo: state.demo,
     drafting: busy === scope,
     message: message?.scope === scope ? message.text : "",

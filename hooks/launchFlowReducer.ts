@@ -20,10 +20,11 @@ import {
 } from "@/lib/facts";
 import { orderByRecommendation, scheduleEntryFor, sortSchedule } from "@/lib/plan";
 import { verdictFor } from "@/lib/today";
-import { migrateWorkspaceHistory } from "@/lib/experimentHistory";
+import { migrateWorkspaceHistory, outcomeVerdict } from "@/lib/experimentHistory";
 import { draftExecutionKey } from "@/lib/experimentIdentity";
 import { auditDraftSafety } from "@/lib/contentSafety";
 import { archiveExperiments } from "@/lib/historyGuard";
+import { isNewerSchema } from "@/lib/schemaVersion";
 import { normalizeAnalysisReceipt } from "@/lib/sourceCoverage";
 import { defaultSuccessContract, normalizeSuccessContract } from "@/lib/successContract";
 import { rankRecommendations, recommendedPlatformId } from "@/lib/strategyDecision";
@@ -76,6 +77,9 @@ import type {
 
 export type Step = "input" | "profile" | "strategy" | "results";
 
+/** The id of the built-in example (lib/demo.ts). It is never a saved project. */
+export const EXAMPLE_PROJECT_ID = "demo";
+
 export interface FlowState {
   step: Step;
   url: string;
@@ -92,6 +96,8 @@ export interface FlowState {
   demo: boolean; // viewing the baked-in example (autosave paused)
   workspace: WorkspaceState; // M15 — experiments, task log, weekly budget
   memory: ProductMemory; // M16 — lean product memory (never the chat transcript)
+  /** Set when the open project was saved by a newer build: shown, never saved. */
+  newerSchemaVersion?: number;
 }
 
 export const emptyWorkspace: WorkspaceState = {
@@ -110,6 +116,8 @@ export const emptyMemory: ProductMemory = {
 
 const MEMORY_CAPS = { bannedClaims: 20, angles: 20, rewriteFeedback: 30, edits: 40 };
 const AUDIT_CAP = 100;
+/** Drafts one channel may hold (variants and queued drafts stop at the same number). */
+const MAX_CHANNEL_DRAFTS = 12;
 
 export const initialFlowState: FlowState = {
   step: "input",
@@ -139,6 +147,7 @@ interface ChannelPayload {
 
 /** A saved project/draft in any historical shape (see lib/storage.ts). */
 export interface LoadedProject {
+  schemaVersion?: number;
   id?: string;
   url?: string;
   profile?: ProductProfile | null;
@@ -152,6 +161,7 @@ export interface LoadedProject {
   workspace?: WorkspaceState;
   memory?: ProductMemory;
   meta?: {
+    schemaVersion?: number;
     selected?: string[];
     launchDate?: string;
     facts?: Fact[];
@@ -379,6 +389,168 @@ function withUserEdits(s: FlowState, fields: string[]): FlowState {
   return { ...s, memory: { ...s.memory, userEditedFields: merged } };
 }
 
+/**
+ * A fresh analysis starts a fresh plan: anything derived from the previous
+ * product (strategy/result/selection/marks) is stale by definition and
+ * dropped, so steps 3-4 can never show the old product.
+ */
+function analyzed(s: FlowState, a: Extract<FlowAction, { type: "ANALYZED" }>): FlowState {
+  return {
+    ...s,
+    demo: false,
+    profile: a.profile,
+    facts: a.facts,
+    analysisReceipt: normalizeAnalysisReceipt(a.receipt),
+    questions: a.questions,
+    strategy: null,
+    selected: [],
+    result: null,
+    posted: {},
+    workspace: {
+      ...emptyWorkspace,
+      weeklyMinutes: s.workspace.weeklyMinutes,
+      reminderPreferences: s.workspace.reminderPreferences,
+      // A confirmed task is a self-contained snapshot and survives
+      // re-analysis; an unconfirmed one answered the old facts.
+      ...(s.workspace.weeklyTask?.confirmedAt
+        ? { weeklyTask: s.workspace.weeklyTask }
+        : {}),
+      weeklyTaskHistory: s.workspace.weeklyTaskHistory,
+      // Published experiments ride along so normalize() archives them.
+      experiments: s.workspace.experiments,
+      archivedExperiments: s.workspace.archivedExperiments,
+      // People already contacted, invited, paused or marked "don't contact
+      // again" stay on record across a re-analysis; unsent drafts are dropped.
+      ...(outreachAfterReanalysis(s.workspace.outreach ?? []).length
+        ? { outreach: outreachAfterReanalysis(s.workspace.outreach ?? []) }
+        : {}),
+      // An invitation is the founder's own record of what they said and
+      // posted; a new reading of the page does not change it.
+      ...(s.workspace.rounds ? { rounds: s.workspace.rounds } : {}),
+      ...(a.profile.conversionGoal?.trim()
+        ? { successContract: defaultSuccessContract(a.profile.conversionGoal) }
+        : {}),
+    },
+    // Tone + banned claims are durable preferences; angle verdicts,
+    // rewrite feedback and edit tracking belong to the old plan.
+    memory: {
+      ...emptyMemory,
+      tone: s.memory.tone,
+      bannedClaims: s.memory.bannedClaims,
+    },
+    step: "profile",
+  };
+}
+
+/**
+ * One read per scheduled checkpoint. A second 24h (or 72h) entry is the
+ * founder correcting the first: it takes that entry's place, keeps its position
+ * in the history and says what it replaced, so the earlier read is never
+ * silently overwritten and never counted twice. Early notes are not scheduled
+ * reads and are all kept.
+ */
+function withOutcome(outcomes: Outcome[], outcome: Outcome): Outcome[] {
+  const same = outcomes.findIndex((item) => item.id === outcome.id);
+  if (same >= 0) return outcomes.map((item, idx) => (idx === same ? outcome : item));
+  const earlier =
+    outcome.checkpoint === "manual"
+      ? -1
+      : outcomes.findLastIndex((item) => item.checkpoint === outcome.checkpoint);
+  if (earlier < 0) return [...outcomes, outcome];
+  const replaced = outcomes[earlier];
+  // A correction fixes what was entered; it is not a new result. It keeps the
+  // entry's id (so the mirror row is written over, not left beside it), and
+  // the time the check was first recorded and decided (so an old experiment
+  // does not re-enter "completed this week"). When it was corrected is the
+  // correction's own `replacedAt`.
+  const corrected: Outcome = {
+    ...outcome,
+    id: replaced.id,
+    recordedAt: replaced.recordedAt,
+    ...(outcome.verdict
+      ? {
+          verdict: {
+            ...outcome.verdict,
+            decidedAt: replaced.verdict?.decidedAt ?? replaced.recordedAt,
+          },
+        }
+      : {}),
+    correction: {
+      replacedAt: outcome.recordedAt,
+      previousRecordedAt: replaced.recordedAt,
+      ...(replaced.verdict ? { previousCall: replaced.verdict.call } : {}),
+      count: (replaced.correction?.count ?? 0) + 1,
+    },
+  };
+  return outcomes.map((item, idx) => (idx === earlier ? corrected : item));
+}
+
+/**
+ * A regenerated channel gets new drafts, but a draft that was published (or is
+ * the reviewed draft of a ready trial) is a record: it stays at its index, so
+ * its experiment keeps pointing at the text that was posted. New drafts fill
+ * the other places and are appended after them; a hand-made "posted" mark and
+ * the hand-edit note belong to the draft they were made on and go with it.
+ */
+function channelRegenerated(s: FlowState, channel: ChannelPayload): FlowState {
+  const current = s.result?.content.find((c) => c.platformId === channel.platformId);
+  if (!s.result || !current) return s;
+  const kept = new Set<number>();
+  for (const experiment of s.workspace.experiments)
+    if (experiment.platformId === channel.platformId) kept.add(experiment.postIdx);
+  for (const plan of s.workspace.plannedExperiments ?? [])
+    if (
+      plan.platformId === channel.platformId &&
+      plan.postIdx !== undefined &&
+      (plan.status === "ready" || plan.status === "published")
+    )
+      kept.add(plan.postIdx);
+  const fresh = [...channel.posts];
+  const lastKept = Math.max(-1, ...[...kept].filter((idx) => idx < current.posts.length));
+  const posts: PlatformPost[] = [];
+  const replaced = new Set<number>();
+  for (let idx = 0; idx <= lastKept; idx += 1) {
+    const next = kept.has(idx) ? undefined : fresh.shift();
+    // A place before a kept draft cannot be removed without moving that draft.
+    posts.push(next ?? current.posts[idx]);
+    if (next) replaced.add(idx);
+  }
+  for (const post of fresh.slice(0, Math.max(0, MAX_CHANNEL_DRAFTS - posts.length))) {
+    replaced.add(posts.length);
+    posts.push(post);
+  }
+  for (let idx = posts.length; idx < current.posts.length; idx += 1) replaced.add(idx);
+  const isReplaced = (key: string, separator: string) => {
+    const prefix = channel.platformId + separator;
+    return key.startsWith(prefix) && replaced.has(Number(key.slice(prefix.length)));
+  };
+  return {
+    ...s,
+    result: {
+      ...s.result,
+      content: s.result.content.map((c) =>
+        c.platformId === channel.platformId
+          ? {
+              ...c,
+              posts,
+              playbook: channel.playbook ?? c.playbook,
+              meta: channel.meta ?? c.meta,
+            }
+          : c
+      ),
+    },
+    posted: Object.fromEntries(
+      Object.entries(s.posted).filter(([key]) => !isReplaced(key, "-"))
+    ),
+    memory: {
+      ...s.memory,
+      userEditedFields: s.memory.userEditedFields.filter(
+        (field) => !field.startsWith("post:") || !isReplaced(field.slice(5), "#")
+      ),
+    },
+  };
+}
+
 function transition(s: FlowState, a: FlowAction): FlowState {
   switch (a.type) {
     case "RESET":
@@ -445,7 +617,8 @@ function transition(s: FlowState, a: FlowAction): FlowState {
         result: p.result || null,
         posted: p.posted || {},
         launchDate: p.launchDate || p.meta?.launchDate || "",
-        projectId: p.id || "",
+        // The example's id names no saved project, whatever carried it here.
+        projectId: !a.demo && p.id === EXAMPLE_PROJECT_ID ? "" : p.id || "",
         // Facts: flat field (local draft) or meta (Supabase row); pre-M13
         // saves have neither → empty ledger.
         facts: loadedFacts,
@@ -463,6 +636,9 @@ function transition(s: FlowState, a: FlowAction): FlowState {
         // Memory: v5 flat field or meta; pre-M16 saves → empty memory.
         memory: refreshLearningMemory(p.memory ?? p.meta?.memory ?? emptyMemory, workspace),
         demo: a.demo,
+        ...(!a.demo && isNewerSchema(p.schemaVersion ?? p.meta?.schemaVersion)
+          ? { newerSchemaVersion: p.schemaVersion ?? p.meta?.schemaVersion }
+          : {}),
         // Open at the deepest step the loaded data supports.
         ...(p.result
           ? { step: "results" as Step }
@@ -474,60 +650,12 @@ function transition(s: FlowState, a: FlowAction): FlowState {
       };
     }
 
-    case "ANALYZED":
-      // A fresh analysis starts a fresh plan: anything derived from the
-      // previous product (strategy/result/selection/marks) is stale by
-      // definition and dropped, so steps 3-4 can never show the old product.
-      return {
-        ...s,
-        demo: false,
-        profile: a.profile,
-        facts: a.facts,
-        analysisReceipt: normalizeAnalysisReceipt(a.receipt),
-        questions: a.questions,
-        strategy: null,
-        selected: [],
-        result: null,
-        posted: {},
-        workspace: {
-          ...emptyWorkspace,
-          weeklyMinutes: s.workspace.weeklyMinutes,
-          reminderPreferences: s.workspace.reminderPreferences,
-          // A confirmed task is a self-contained snapshot and survives
-          // re-analysis; an unconfirmed one answered the old facts.
-          // Fictional demo tasks never cross into a real project.
-          ...(!s.demo && s.workspace.weeklyTask?.confirmedAt
-            ? { weeklyTask: s.workspace.weeklyTask }
-            : {}),
-          ...(!s.demo ? { weeklyTaskHistory: s.workspace.weeklyTaskHistory } : {}),
-          // Published experiments ride along so normalize() archives them.
-          ...(!s.demo
-            ? {
-                experiments: s.workspace.experiments,
-                archivedExperiments: s.workspace.archivedExperiments,
-              }
-            : {}),
-          // People already contacted, invited, paused or marked "don't contact
-          // again" stay on record across a re-analysis; unsent drafts are dropped.
-          ...(!s.demo && outreachAfterReanalysis(s.workspace.outreach ?? []).length
-            ? { outreach: outreachAfterReanalysis(s.workspace.outreach ?? []) }
-            : {}),
-          // An invitation is the founder's own record of what they said and
-          // posted; a new reading of the page does not change it.
-          ...(!s.demo && s.workspace.rounds ? { rounds: s.workspace.rounds } : {}),
-          ...(a.profile.conversionGoal?.trim()
-            ? { successContract: defaultSuccessContract(a.profile.conversionGoal) }
-            : {}),
-        },
-        // Tone + banned claims are durable preferences; angle verdicts,
-        // rewrite feedback and edit tracking belong to the old plan.
-        memory: {
-          ...emptyMemory,
-          tone: s.memory.tone,
-          bannedClaims: s.memory.bannedClaims,
-        },
-        step: "profile",
-      };
+    case "ANALYZED": {
+      // The example is nobody's project: analysing a real URL from inside it
+      // starts from nothing (no "demo" id, launch date, workspace or memory).
+      const from = s.demo ? { ...initialFlowState, url: s.url } : s;
+      return analyzed(from, a);
+    }
 
     case "PROFILE_SET":
       return { ...s, profile: a.profile };
@@ -650,24 +778,7 @@ function transition(s: FlowState, a: FlowAction): FlowState {
     }
 
     case "CHANNEL_CONTENT_REPLACED":
-      return s.result
-        ? {
-            ...s,
-            result: {
-              ...s.result,
-              content: s.result.content.map((c) =>
-                c.platformId === a.channel.platformId
-                  ? {
-                      ...c,
-                      posts: a.channel.posts,
-                      playbook: a.channel.playbook ?? c.playbook,
-                      meta: a.channel.meta ?? c.meta,
-                    }
-                  : c
-              ),
-            },
-          }
-        : s;
+      return channelRegenerated(s, a.channel);
 
     case "CHANNEL_UPSERTED": {
       // Write content for one more channel (or retry a failed one), slotting
@@ -913,10 +1024,16 @@ function transition(s: FlowState, a: FlowAction): FlowState {
         (item) => item.platformId === a.experiment.platformId
       )?.posts[a.experiment.postIdx];
       if (!draft) return s;
+      // The Truth Gate belongs to the transition, not only to the buttons that
+      // lead here: a draft that fails it is never recorded as published.
+      if (
+        !s.profile ||
+        !auditDraftSafety(draft, s.facts, s.profile, a.experiment.platformId).ready
+      )
+        return s;
       if (
         plan?.opportunity &&
         (trialPublicationIssues(plan.opportunity, draft, s.memory.bannedClaims).length ||
-          !s.profile ||
           (plan.opportunity.contextKey
             ? plan.opportunity.contextKey !==
               researchContextKey(
@@ -926,8 +1043,7 @@ function transition(s: FlowState, a: FlowAction): FlowState {
                 s.url,
                 s.memory.bannedClaims
               )
-            : plan.opportunity.mode === "product-led") ||
-          !auditDraftSafety(draft, s.facts, s.profile, plan.platformId).ready)
+            : plan.opportunity.mode === "product-led"))
       )
         return s;
       let snapshot = normalizePublishSnapshot({
@@ -993,7 +1109,7 @@ function transition(s: FlowState, a: FlowAction): FlowState {
         goal: s.profile?.conversionGoal,
         successContract: target.successContract,
       });
-      const outcome = { ...a.outcome, verdict };
+      const outcomes = withOutcome(target.outcomes, { ...a.outcome, verdict });
       const workspace: WorkspaceState = {
         ...s.workspace,
         experiments: s.workspace.experiments.map((e) =>
@@ -1001,10 +1117,12 @@ function transition(s: FlowState, a: FlowAction): FlowState {
             ? e
             : {
                 ...e,
-                outcomes: [...e.outcomes.filter((item) => item.id !== outcome.id), outcome],
-                verdict,
+                outcomes,
+                // The summary is the latest read in order, which a correction
+                // of an earlier checkpoint does not become.
+                verdict: outcomeVerdict({ ...e, outcomes })?.verdict ?? verdict,
                 status:
-                  e.status === "stopped" || outcome.invalidatedReason
+                  e.status === "stopped" || a.outcome.invalidatedReason
                     ? "stopped"
                     : "analyzed",
               }
@@ -1091,7 +1209,7 @@ function transition(s: FlowState, a: FlowAction): FlowState {
       if (!platform) return s;
       const channel = s.result.content.find((c) => c.platformId === platform.id);
       const postIdx = channel?.posts.length ?? 0;
-      if (postIdx >= 12) return s;
+      if (postIdx >= MAX_CHANNEL_DRAFTS) return s;
       const opportunitySnapshot = normalizeTrialSnapshot({
         researchId: research.id,
         contextKey: research.contextKey,
@@ -1192,7 +1310,7 @@ function transition(s: FlowState, a: FlowAction): FlowState {
       if (!plan || !s.result) return s;
       const content = s.result.content.find((item) => item.platformId === plan.platformId);
       const postIdx = content?.posts.length ?? 0;
-      if (postIdx >= 12) return s;
+      if (postIdx >= MAX_CHANNEL_DRAFTS) return s;
       const nextContent = content
         ? s.result.content.map((item) =>
             item.platformId === plan.platformId

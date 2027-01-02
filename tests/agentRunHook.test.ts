@@ -12,6 +12,8 @@ let api: {
   run: ReturnType<typeof useAgentRun>;
   sim: Sim;
   finish: (patch: Partial<Sim>) => void;
+  /** The founder turns to another workspace while a step is in flight. */
+  switchTo: (scope: string, sim: Sim) => void;
 };
 let calls: AgentAction[];
 let container: HTMLDivElement;
@@ -40,7 +42,9 @@ function Harness() {
     loading: false,
     error: false,
   });
+  const [scope, setScope] = useState("A:1:false");
   const run = useAgentRun({
+    scope,
     plan: deriveAgentPlan(input(sim)),
     loading: sim.loading,
     failed: sim.error,
@@ -53,6 +57,10 @@ function Harness() {
     run,
     sim,
     finish: (patch) => setSim((c) => ({ ...c, loading: false, ...patch })),
+    switchTo: (next, nextSim) => {
+      setScope(next);
+      setSim(nextSim);
+    },
   };
   return null;
 }
@@ -107,5 +115,42 @@ describe("useAgentRun", () => {
     act(() => api.finish({}));
     expect(calls).toEqual(["strategy"]);
     expect(api.run.stopped).toBe("incomplete");
+  });
+
+  // M30.0 P1-2: project B has a strategy and no drafts, which is exactly the
+  // state in which a run left over from project A used to start a paid generate.
+  const projectB: Sim = { strategy: true, result: false, loading: false, error: false };
+  it.each([
+    ["another project", "A:2:false"],
+    ["the example", "A:2:true"],
+    ["another account or sign-out", ":2:false"],
+  ])("ends with no further step when the founder opens %s", (_label, scope) => {
+    act(() => api.run.start());
+    expect(calls).toEqual(["strategy"]);
+    act(() => api.switchTo(scope, projectB));
+    expect(calls).toEqual(["strategy"]);
+    expect(api.run.active).toBe(false);
+    expect(api.run.stopped).toBeNull();
+    // Nothing later revives it: a render, a finished request, a failure.
+    act(() => api.finish({}));
+    act(() => api.finish({ error: true }));
+    expect(calls).toEqual(["strategy"]);
+    expect(api.run.active).toBe(false);
+  });
+
+  it("a run started in the new workspace is that workspace's own", () => {
+    act(() => api.run.start());
+    act(() => api.switchTo("A:2:false", projectB));
+    act(() => api.run.start());
+    expect(calls).toEqual(["strategy", "generate"]);
+    expect(api.run.active).toBe(true);
+  });
+
+  it("a stop message does not follow the founder either", () => {
+    act(() => api.run.start());
+    act(() => api.finish({ error: true }));
+    expect(api.run.stopped).toBe("failed");
+    act(() => api.switchTo("A:2:false", projectB));
+    expect(api.run.stopped).toBeNull();
   });
 });

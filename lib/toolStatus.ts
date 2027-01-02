@@ -16,6 +16,8 @@ export interface ToolStatus {
 /** Shown until a tool that reads its own state from the server reports it. */
 export const CHECKING_STATUS: ToolStatus = { text: "Checking…", attention: false };
 
+const WORKING = "Working";
+const QUEUED_ON_HOME = " queued on Home";
 const idle = (text: string): ToolStatus => ({ text, attention: false });
 const waiting = (text: string): ToolStatus => ({ text, attention: true });
 
@@ -119,19 +121,21 @@ export function trialKitStatus(input: {
   readyPlans: number;
 }): ToolStatus {
   if (input.agent.error) return waiting("Needs attention");
-  if (input.agent.busy || input.agent.activeRuns > 0) return waiting("Working");
+  if (input.agent.busy || input.agent.activeRuns > 0) return waiting(WORKING);
   if (input.research || input.agent.readyRuns > 0) return waiting("Ready for your review");
   // A stopped task is never shown as "not started": the founder must see it.
   if (input.agent.failedRuns > 0) return waiting("Last task stopped");
-  if (input.readyPlans > 0) return waiting(`${input.readyPlans} queued for Today`);
+  if (input.readyPlans > 0) return waiting(`${input.readyPlans}${QUEUED_ON_HOME}`);
   if (input.agent.checking) return idle("Checking…");
   return idle("Not started");
 }
 
 /**
- * M29.1 where each tool row lives, derived once. Today keeps the three tools a
+ * M29.1 where each tool row lives, derived once. Home keeps the three tools a
  * founder works by hand; the three the agent works sit on the Agent surface.
  * `ResultsView` renders both lists from here and keeps no list of its own.
+ * An Agent row that needs the founder is named in Home's "Agent activity"
+ * (`agentToolAttention` here, `withToolAttention` in `lib/agentInbox.ts`).
  */
 export type ToolId =
   | "weekly-task"
@@ -152,14 +156,14 @@ const TOOLS: ReadonlyArray<{
   surface: ToolSurface;
   needs: ToolNeed;
 }> = [
-  { id: "weekly-task", title: "This week's task", surface: "today", needs: "profile" },
-  { id: "round", title: "Update to invitation", surface: "today", needs: "profile" },
+  { id: "weekly-task", title: "Product task", surface: "today", needs: "profile" },
+  { id: "round", title: "Announce an update", surface: "today", needs: "profile" },
   { id: "outreach", title: "People to contact", surface: "today", needs: "goal" },
-  { id: "trial-kit", title: "Product trial kit", surface: "agent", needs: "saved-goal" },
-  { id: "daily-research", title: "Daily research", surface: "agent", needs: "saved-goal" },
+  { id: "trial-kit", title: "Trial invitation", surface: "agent", needs: "saved-goal" },
+  { id: "daily-research", title: "Daily search", surface: "agent", needs: "saved-goal" },
   {
     id: "scheduled-publishing",
-    title: "Scheduled publishing",
+    title: "Scheduled posting",
     surface: "agent",
     needs: "saved-goal",
   },
@@ -179,14 +183,6 @@ export interface ToolRow {
   title: string;
 }
 
-/** A row on Today that leads to a tool on the Agent surface. */
-interface ToolPointer {
-  /** The Agent row to open; absent when the agent tools are not set up yet. */
-  id?: ToolId;
-  title: string;
-  status: ToolStatus;
-}
-
 export interface ToolPlacement {
   today: ToolRow[];
   agent: ToolRow[];
@@ -195,18 +191,9 @@ export interface ToolPlacement {
    * product URL ("needs-setup"), or the project has no id yet ("needs-save").
    */
   agentTools: "ready" | "needs-setup" | "needs-save";
-  /**
-   * Agent rows whose status needs the founder, and missing agent setup. They
-   * stay visible on Today as one-line links, so moving a tool never hides
-   * something that is waiting.
-   */
-  pointers: ToolPointer[];
 }
 
-export function placeTools(
-  availability: ToolAvailability,
-  statuses: Partial<Record<ToolId, ToolStatus>> = {}
-): ToolPlacement {
+export function placeTools(availability: ToolAvailability): ToolPlacement {
   const { hasProfile, hasGoal, hasProductUrl, saved } = availability;
   const complete = hasProfile && hasGoal && hasProductUrl;
   const met: Record<ToolNeed, boolean> = {
@@ -218,21 +205,41 @@ export function placeTools(
     TOOLS.filter((tool) => tool.surface === surface && met[tool.needs]).map(
       ({ id, title }) => ({ id, title })
     );
-  const agent = rows("agent");
   const agentTools = !complete ? "needs-setup" : saved ? "ready" : "needs-save";
-  const pointers: ToolPointer[] =
-    agentTools === "ready"
-      ? agent.flatMap((row) => {
-          const status = statuses[row.id];
-          return status?.attention ? [{ ...row, status }] : [];
-        })
-      : [
-          {
-            title: "Agent tools",
-            status: waiting(
-              agentTools === "needs-setup" ? "Setup needed" : "Save the project first"
-            ),
-          },
-        ];
-  return { today: rows("today"), agent, agentTools, pointers };
+  return { today: rows("today"), agent: rows("agent"), agentTools };
+}
+
+/** An Agent-surface tool that needs the founder, as Home names it. */
+export interface ToolAttention {
+  id: ToolId;
+  title: string;
+  status: string;
+}
+
+/**
+ * The agent tools that wait for the founder: a row whose status asks for
+ * attention (not one that is only working, or whose trials already sit on
+ * Home), or the whole group when it cannot be used yet.
+ */
+export function agentToolAttention(
+  placement: ToolPlacement,
+  statuses: Record<ToolId, ToolStatus>
+): ToolAttention[] {
+  if (placement.agentTools !== "ready")
+    return [
+      {
+        id: "trial-kit",
+        title: "Agent tools",
+        status:
+          placement.agentTools === "needs-save"
+            ? "Save this project first"
+            : "Setup needed",
+      },
+    ];
+  return placement.agent.flatMap(({ id, title }) => {
+    const { text, attention } = statuses[id];
+    return attention && text !== WORKING && !text.endsWith(QUEUED_ON_HOME)
+      ? [{ id, title, status: text }]
+      : [];
+  });
 }

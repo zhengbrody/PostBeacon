@@ -2,7 +2,7 @@ import type { ExecutionStep } from "@/lib/execution";
 
 export function ExecutionProgress({ steps }: { steps: ExecutionStep[] }) {
   return (
-    <ol className="grid grid-cols-4 gap-1.5" aria-label="Experiment progress">
+    <ol className="grid grid-cols-4 gap-1.5" aria-label="Progress of this post">
       {steps.map((step) => (
         <li key={step.id} aria-current={step.active ? "step" : undefined}>
           <div
@@ -11,12 +11,12 @@ export function ExecutionProgress({ steps }: { steps: ExecutionStep[] }) {
             }`}
           />
           <div
-            className={`mt-1 flex items-center gap-1 text-xs font-medium ${
+            className={`mt-1 flex items-center gap-1 text-[13px] font-medium ${
               step.done
                 ? "text-emerald-300"
                 : step.active
                   ? "text-accent-300"
-                  : "text-neutral-600"
+                  : "text-neutral-500"
             }`}
           >
             {step.done && <span aria-hidden>✓</span>}

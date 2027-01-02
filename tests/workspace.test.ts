@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   activationProgress,
-  todayHeaderLine,
   deriveToday,
   dueCheckpoints,
   timelineEvents,
@@ -102,16 +101,15 @@ describe("deriveToday", () => {
       { strategy, result: { content: [], schedule: [] }, workspace: ws() },
       NOW
     );
-    expect(view.primaryAction.kind).toBe("research");
-    expect(view.primaryAction.title).toContain("first product trial");
-    expect(view.primaryAction.whyNow).toContain("No publish has been recorded");
-    expect(view.primaryAction.whyNow).not.toContain("Every planned post is out");
+    expect(view.actions[0].kind).toBe("research");
+    expect(view.actions[0].title).toContain("first product trial");
+    expect(view.actions[0].whyNow).toContain("No post has been recorded");
+    expect(view.actions[0].whyNow).toContain("An empty list is not a finished launch");
+    expect(view.actions[0].whyNow).not.toContain("Every planned post is out");
   });
   it("never shows more than 3 actions", () => {
     const view = deriveToday(plan(ws()), NOW);
     expect(view.actions.length).toBeLessThanOrEqual(MAX_TODAY_ACTIONS);
-    expect(view.primaryAction).toEqual(view.actions[0]);
-    expect(view.alternatives).toEqual(view.actions.slice(1));
     expect(view.mode).toBe("launch");
   });
 
@@ -119,7 +117,6 @@ describe("deriveToday", () => {
     const view = deriveToday(plan(ws({ experiments: [experiment()] })), NOW);
     expect(view.actions[0].kind).toBe("record");
     expect(view.actions[0].checkpoint).toBe("24h");
-    expect(view.dueRecordCount).toBe(1);
     expect(view.mode).toBe("growth");
   });
 
@@ -232,23 +229,11 @@ describe("deriveToday", () => {
   });
 });
 
-describe("todayHeaderLine — the one quiet line in Today's header (M29.1)", () => {
-  it("names the first-value path while it is open, then only the week", () => {
-    const launch = deriveToday(plan(ws()), NOW);
-    expect(todayHeaderLine(launch)).toBe(
-      "First-value path 1/3 · 0 completed experiments this week"
-    );
-    expect(
-      todayHeaderLine({ mode: "growth", loopsThisWeek: 1, activation: launch.activation })
-    ).toBe("1 completed experiment this week");
-  });
-});
-
 describe("activationProgress — first value without cross-user tracking", () => {
   it("moves from plan → publish → first completed learning loop", () => {
     const planOnly = activationProgress(ws());
     expect(planOnly.completed).toBe(1);
-    expect(planOnly.nextStep).toMatch(/publish/i);
+    expect(planOnly.nextStep).toMatch(/post one draft/i);
 
     const published = activationProgress(ws({ experiments: [experiment()] }));
     expect(published.completed).toBe(2);
@@ -277,7 +262,7 @@ describe("activationProgress — first value without cross-user tracking", () =>
     );
     expect(learned.completed).toBe(3);
     expect(learned.activated).toBe(true);
-    expect(learned.nextStep).toMatch(/second experiment/i);
+    expect(learned.nextStep).toMatch(/A second one this week/);
   });
 
   it("keeps an early manual read useful without calling the experiment complete", () => {
@@ -457,12 +442,11 @@ describe("weeklyReview — north star = completed learning loops", () => {
     );
     expect(review.loopsThisWeek).toBe(1);
     expect(review.loops).toHaveLength(2); // all-time list
-    expect(review.suggestions.length).toBeLessThanOrEqual(3);
   });
 
   it("surfaces the top unproven high-priority channel", () => {
     const review = weeklyReview({ strategy, workspace: ws() }, NOW);
-    expect(review.suggestions.join(" ")).toContain(P0);
+    expect(review.unprovenChannel?.platformId).toBe(P0);
   });
 });
 
@@ -635,10 +619,16 @@ describe("reducer workspace transitions", () => {
       })
     );
     expect(
-      events.some((event) => event.text.includes("24h") && event.text.includes("promising"))
+      events.some(
+        (event) =>
+          event.text.includes("24h") &&
+          event.text.includes("people engaged, no conversion yet")
+      )
     ).toBe(true);
     expect(
-      events.some((event) => event.text.includes("72h") && event.text.includes("supported"))
+      events.some(
+        (event) => event.text.includes("72h") && event.text.includes("it converted")
+      )
     ).toBe(true);
   });
 
@@ -658,11 +648,14 @@ describe("reducer workspace transitions", () => {
         ],
       })
     );
-    expect(
-      events.filter((event) => event.text.includes("Historical final verdict"))
-    ).toHaveLength(1);
+    const older = events.filter((event) => event.text.startsWith("Older result for"));
+    expect(older).toHaveLength(1);
+    expect(older[0].text).toContain("seen, little response");
+    expect(older[0].text).toContain(
+      "We don't know whether it was the 24h or the 72h check."
+    );
     expect(events.find((event) => event.text.includes("Recorded 24h"))?.text).not.toContain(
-      "weak"
+      "little response"
     );
   });
 });

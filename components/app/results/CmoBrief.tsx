@@ -20,7 +20,7 @@ export function CmoBrief({
   return (
     <div className="space-y-5">
       <div className="rounded-lg border border-accent-500/30 bg-accent-500/5 p-3">
-        <p className="text-xs font-medium text-accent-300">Your existing experiment goal</p>
+        <p className="text-xs font-medium text-accent-300">Your existing goal</p>
         <p className="mt-1 text-sm">{contract.primaryGoal}</p>
         <p className="mt-1 text-xs text-neutral-400">{successContractSummary(contract)}</p>
         <p className="mt-2 text-xs text-neutral-500">

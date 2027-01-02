@@ -94,14 +94,14 @@ export function PostCard({
           <div className="mb-2 text-sm font-semibold text-accent-300">{post.hook}</div>
           {candidates.length > 1 && (
             <div className="no-print mb-3 flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-neutral-500">A/B hooks:</span>
+              <span className="text-xs text-neutral-500">Other openings:</span>
               {candidates.map((c, i) => (
                 <button
                   key={i}
                   onClick={() => switchHook(c)}
                   className={`rounded-md px-2 py-1 text-xs transition-colors ${
                     c === post.hook
-                      ? "bg-accent-600 text-white"
+                      ? "bg-accent-500/15 text-accent-100 ring-1 ring-accent-500"
                       : "bg-surface-2 text-neutral-300 hover:text-white"
                   }`}
                 >
@@ -149,15 +149,15 @@ export function PostCard({
         </Button>
         <Button
           size="sm"
-          variant={posted ? "primary" : "outline"}
+          variant="outline"
           disabled={!posted && (!safety.ready || trialIssues.length > 0)}
           title={
             !posted && !safety.ready
-              ? "Fix the truth-check issues before starting an experiment"
+              ? "Fix the truth-check issues before recording this post"
               : undefined
           }
           onClick={posted ? onTogglePosted : onPublish}
-          className={posted ? "bg-emerald-700 hover:bg-emerald-600" : ""}
+          className={posted ? "border-emerald-600 text-emerald-200" : ""}
         >
           {posted ? "✓ Posted" : "Mark as posted"}
         </Button>

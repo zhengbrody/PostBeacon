@@ -41,6 +41,7 @@ export function ContentTab({
   plans = [],
   currentTrialContextKey,
   bannedClaims = [],
+  editedFields = [],
 }: {
   orderedContent: PlatformContent[];
   result: GenerateResult;
@@ -64,6 +65,8 @@ export function ContentTab({
   plans?: PlannedExperiment[];
   currentTrialContextKey?: string;
   bannedClaims?: string[];
+  /** Plan fields the founder changed by hand (`memory.userEditedFields`). */
+  editedFields?: string[];
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [addPick, setAddPick] = useState("");
@@ -122,6 +125,7 @@ export function ContentTab({
       plans={plans}
       currentTrialContextKey={currentTrialContextKey}
       bannedClaims={bannedClaims}
+      handEdited={editedFields.some((field) => field.startsWith(`post:${c.platformId}#`))}
       rec={recFor(c.platformId)}
       posted={posted}
       loading={loading}

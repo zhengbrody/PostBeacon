@@ -3,6 +3,7 @@ import {
   guestPreviewConfigured,
   providerFallbackNotice,
 } from "@/lib/privacy";
+import { PLATFORMS } from "@/lib/platforms";
 
 const dataLocationAnswer = guestPreviewConfigured()
   ? "Before sign-in, the one-channel preview is processed by the server and AI provider but is not written to the project database. Its result stays in this browser for up to one hour for an explicit sign-in handoff. You can edit and copy the draft there; your edits stay in the browser and are not sent to PostBeacon. Signed-in projects use owner-only Supabase rows. You can export or delete your account data in the app."
@@ -17,11 +18,15 @@ const FAQS = [
   },
   {
     q: "How does it know which platforms are right for my product?",
-    a: "It builds a fact ledger from your URL, then scores every platform for audience, intent, native-content fit, founder access, and risk. You get one next best experiment first; the full ranking remains in the workspace's Library.",
+    a: `It builds a fact ledger from your URL, then scores ${PLATFORMS.length} platforms for audience, intent, native-content fit, founder access, and risk. You get one suggestion first; the full ranking stays available in the workspace.`,
+  },
+  {
+    q: "Will it get me customers?",
+    a: "Nobody can promise that, and PostBeacon does not. It helps you put one honest, specific post or message in front of people who might care, and then shows you what came back. The only results it reports are the ones you record.",
   },
   {
     q: "Is this another marketing report I use once?",
-    a: "No. The initial analysis opens into a workspace: prepare one experiment, publish manually, record the 24h and 72h signals, receive an explainable verdict, then act on the next experiment. The product becomes more useful as your project accumulates real evidence.",
+    a: "No. The initial analysis opens into a workspace: prepare one post, publish it yourself, record the 24h and 72h results, read what they say and why, then choose the next post. The product becomes more useful as your project accumulates real evidence.",
   },
   {
     q: "I shipped an update. Do I need a full plan to tell people?",
@@ -37,26 +42,29 @@ const FAQS = [
   },
   {
     q: "Who is it for?",
-    a: "Vibecoders and indie makers with a live product who need their first users, but don't want a generic content machine or another plan they still have to translate into action.",
+    a: "Independent founders who build with AI coding tools and have a live product that needs its first users. It is not a content machine, and not another plan you still have to translate into action.",
   },
 ];
 
 export function FAQ() {
   return (
-    <section id="faq" className="mx-auto max-w-3xl px-5 py-20">
-      <h2 className="text-center text-3xl font-bold tracking-tight">FAQ</h2>
-      <div className="mt-10 divide-y divide-line">
+    <section id="faq" className="mx-auto max-w-3xl px-5 py-16">
+      <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Questions</h2>
+      <div className="mt-8 divide-y divide-line">
         {FAQS.map((f) => (
-          <details key={f.q} className="group py-4">
+          <details key={f.q} className="group py-2">
             <summary className="cursor-pointer list-none font-medium text-neutral-100 marker:content-none">
-              <span className="flex items-center justify-between gap-4">
+              <span className="flex min-h-11 items-center justify-between gap-4">
                 {f.q}
-                <span className="text-neutral-500 transition-transform group-open:rotate-45">
+                <span
+                  aria-hidden
+                  className="text-neutral-500 transition-transform group-open:rotate-45 motion-reduce:transition-none"
+                >
                   +
                 </span>
               </span>
             </summary>
-            <p className="mt-2 text-sm leading-relaxed text-neutral-400">{f.a}</p>
+            <p className="pb-3 text-base leading-relaxed text-neutral-400">{f.a}</p>
           </details>
         ))}
       </div>

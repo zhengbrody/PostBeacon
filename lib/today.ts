@@ -2,7 +2,11 @@ import { PLATFORMS } from "./platforms";
 import { HOUR, SCHEDULED_CHECKPOINTS, checkpointDueMs } from "./checkpoints";
 import { clipString } from "./coerce";
 import { growthMode, type GrowthMode } from "./growth";
-import { completedScheduledVerdict, effectiveExperimentVerdict } from "./experimentHistory";
+import {
+  completedLoopVerdict,
+  completedScheduledVerdict,
+  effectiveExperimentVerdict,
+} from "./experimentHistory";
 import {
   hasObservedReach,
   reasonForModel,
@@ -11,6 +15,7 @@ import {
   signalLabel,
 } from "./successContract";
 import { deriveAngleEvidence, measuredOutcome } from "./learningEvidence";
+import { ZERO_UNSEEN_MARK, callLabel, verdictLabel } from "./resultLabels";
 import {
   draftExecutionKey,
   draftKeyFromPostTaskId,
@@ -64,13 +69,14 @@ export interface TodayAction {
   plannedExperimentId?: string;
 }
 
+/**
+ * What is on the founder's plate, before anything is ranked: `actions` are
+ * candidates. Which one is THE next move is `decideNextMove` (lib/nextMove.ts).
+ */
 export interface TodayView {
   actions: TodayAction[];
-  primaryAction: TodayAction;
-  alternatives: TodayAction[];
   mode: GrowthMode;
   loopsThisWeek: number;
-  dueRecordCount: number; // nav badge: check-ins waiting
   plannedMinutes: number; // sum of shown due actions
   weeklyMinutes?: number;
   activation: ActivationProgress;
@@ -85,47 +91,38 @@ export interface ActivationProgress {
   nextStep: string;
 }
 
-/**
- * The one quiet line in Today's header: the first-value path while it is open,
- * then the week's completed experiments. The detail is on Progress.
- */
-export function todayHeaderLine(
-  view: Pick<TodayView, "mode" | "loopsThisWeek" | "activation">
-): string {
-  const loops = `${view.loopsThisWeek} completed ${
-    view.loopsThisWeek === 1 ? "experiment" : "experiments"
-  } this week`;
-  return view.mode === "launch"
-    ? `First-value path ${view.activation.completed}/${view.activation.total} · ${loops}`
-    : loops;
-}
-
 const hasScheduledResult = (experiment: Experiment) =>
   experiment.outcomes.some(
     (outcome) => outcome.checkpoint === "24h" || outcome.checkpoint === "72h"
   );
 
-const hasCompletedRead = (experiment: Experiment) =>
+/** A first scheduled result with a read: the first-value milestone. */
+const hasFirstRead = (experiment: Experiment) =>
   Boolean(completedScheduledVerdict(experiment)) && hasScheduledResult(experiment);
+/** Completed: the deciding check was read. */
+const hasCompletedRead = (experiment: Experiment) =>
+  Boolean(completedLoopVerdict(experiment)) && hasScheduledResult(experiment);
 
 /** The first-value path, derived locally from the user's own workspace. No
  * cross-user event collection is needed to make the next success obvious. */
 export function activationProgress(workspace: WorkspaceState): ActivationProgress {
   const published = workspace.experiments.length > 0;
   const loopsClosed = workspace.experiments.filter(hasCompletedRead).length;
-  const learned = loopsClosed > 0;
+  const learned = workspace.experiments.some(hasFirstRead);
   const milestones: ActivationProgress["milestones"] = [
     { id: "plan", label: "Plan ready", done: true },
     { id: "publish", label: "First post", done: published },
     { id: "learn", label: "First result", done: learned },
   ];
   const nextStep = !published
-    ? "Publish one draft to start your first measured experiment."
+    ? "Post one draft and record it to start."
     : !learned
-      ? "Come back for the 24h result check — the verdict closes your first loop."
-      : loopsClosed === 1
-        ? "First result reached. Complete a second experiment this week to make the workflow repeatable."
-        : `${loopsClosed} experiments completed. Keep the weekly rhythm going.`;
+      ? "Come back for the 24h check: it is your first signal."
+      : loopsClosed === 0
+        ? "First result recorded. The check that decides completes this post."
+        : loopsClosed === 1
+          ? "One post has its deciding result. A second one this week makes it a habit."
+          : `${loopsClosed} posts have their deciding result. Keep the weekly rhythm going.`;
 
   return {
     completed: milestones.filter((m) => m.done).length,
@@ -141,8 +138,13 @@ export function activationProgress(workspace: WorkspaceState): ActivationProgres
 export function dueCheckpoints(exp: Experiment, now: Date): ("24h" | "72h")[] {
   if (exp.status === "stopped") return [];
   const has = (cp: OutcomeCheckpoint) => exp.outcomes.some((o) => o.checkpoint === cp);
+  // Once the 72h result is in, a 24h check that was never recorded is past:
+  // asking for it now would ask for a number nobody can still observe.
   return SCHEDULED_CHECKPOINTS.filter(
-    (cp) => now.getTime() >= checkpointDueMs(exp.publishedAt, cp) && !has(cp)
+    (cp) =>
+      now.getTime() >= checkpointDueMs(exp.publishedAt, cp) &&
+      !has(cp) &&
+      !(cp === "24h" && has("72h"))
   );
 }
 
@@ -185,9 +187,11 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       id: recordTaskId(exp.id, cp),
       kind: "record",
       title: `Record ${cp} results — ${exp.platformName}`,
+      // What the two checks mean is said once by the surface
+      // (`checkpointExplainer`), never repeated here.
       whyNow: `Published ${hoursAgo(exp.publishedAt, now)}h ago${
         exp.community ? ` in ${exp.community}` : ""
-      } — the ${cp} signal window is the read that decides your next move.`,
+      }. The ${cp} check is open.`,
       estMinutes: RECORD_MINUTES,
       due: true,
       platformId: exp.platformId,
@@ -202,7 +206,7 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
     actions.push({
       id: `planned:${plan.id}`,
       kind: plan.status === "ready" ? "post" : "prepare",
-      title: `${plan.status === "ready" ? "Publish" : "Prepare"} next experiment — ${plan.platformName}`,
+      title: `${plan.status === "ready" ? "Post" : "Prepare"} your follow-up — ${plan.platformName}`,
       whyNow: `You confirmed this follow-up. ${plan.heldConstant}`,
       estMinutes: 20,
       due: true,
@@ -211,6 +215,7 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       plannedExperimentId: plan.id,
     });
   }
+  const owed = actions.length;
   const day = planDay(plan.launchDate, now);
   const unavailableDrafts = new Set(
     workspace.experiments.map((experiment) =>
@@ -288,24 +293,22 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       kind: firstExperiment ? "research" : "review",
       title: firstExperiment
         ? "Prepare your first product trial"
-        : "Review your experiment progress",
+        : "Look at your results so far",
       whyNow: firstExperiment
-        ? "No publish has been recorded. Use Growth Agent to prepare a trial, review its evidence and draft, then choose whether to publish. An empty queue is not a completed launch."
-        : "No scheduled action is due right now. Review recorded results and pending experiments; a check that is still waiting is not a completed learning loop.",
+        ? "No post has been recorded. The agent can prepare a trial invitation: you review its sources and its draft, then choose whether to post. An empty list is not a finished launch."
+        : "Nothing scheduled is due right now. Look at what you recorded and what is still waiting; a check that is still open is not a finished result.",
       estMinutes: RECORD_MINUTES,
       due: false,
     });
   }
 
-  const shown = actions.slice(0, MAX_TODAY_ACTIONS);
-  const primaryAction = shown[0];
+  // The cap is for scheduled posts. A due check and a follow-up the founder
+  // confirmed are never cut off, however many there are.
+  const shown = actions.slice(0, Math.max(MAX_TODAY_ACTIONS, owed));
   return {
     actions: shown,
-    primaryAction,
-    alternatives: shown.slice(1),
     mode: growthMode(workspace),
     loopsThisWeek: weeklyReview({ strategy, workspace }, now).loopsThisWeek,
-    dueRecordCount: records.length,
     plannedMinutes: shown.filter((a) => a.due).reduce((n, a) => n + a.estMinutes, 0),
     weeklyMinutes: workspace.weeklyMinutes,
     activation: activationProgress(workspace),
@@ -330,7 +333,7 @@ export function verdictFor(
     return {
       call: "no-signal",
       assessment: "invalidated",
-      reason: `Experiment invalidated: ${outcome.invalidatedReason}. Recorded observations are retained, not learned as wins or losses.`,
+      reason: `Not counted: ${outcome.invalidatedReason}. Recorded observations are retained, not learned as wins or losses.`,
       advice:
         "Resolve the issue and run a new comparable test. Do not blame the channel or draft from this observation.",
       decidedAt: outcome.recordedAt,
@@ -340,7 +343,7 @@ export function verdictFor(
       call: "no-signal",
       assessment: "insufficient",
       reason:
-        "No metrics were measured. Notes are useful, but unknown is not zero or a failed experiment.",
+        "No metrics were measured. Notes are useful, but unknown is not zero or a failed post.",
       advice:
         "Record a measured primary signal or mark the measurement unavailable. Keep the channel decision open.",
       decidedAt: outcome.recordedAt,
@@ -367,7 +370,10 @@ export function verdictFor(
         call: "supported",
         assessment: outcome.checkpoint === "manual" ? "early" : "target-reached",
         reason: `Target reached: ${unit}${value} ${label.toLowerCase()} against a minimum of ${unit}${target} by ${contract.evaluationWindow}.`,
-        advice: `Keep this angle on ${ctx.platformName}; the explicit success contract was met. Test one controlled variation instead of changing channel and message together.`,
+        // Before the deciding check the only advice is to leave the post alone.
+        advice: final
+          ? `Keep this angle on ${ctx.platformName}: your target was met. Change one thing next, not the channel and the message together.`
+          : `Leave the post as it is and record the ${contract.evaluationWindow} check before choosing a follow-up.`,
         decidedAt: outcome.recordedAt,
       };
     }
@@ -378,7 +384,7 @@ export function verdictFor(
         reason: `Directional improvement: ${unit}${value} ${label.toLowerCase()} beat the ${unit}${contract.baseline} baseline, but has not reached the ${unit}${target} target.`,
         advice: final
           ? `Keep the channel, tighten one variable, and run a second comparable test against the same baseline.`
-          : `Keep the experiment live until ${contract.evaluationWindow}; do not reset a direction that is improving early.`,
+          : `Keep the post up until ${contract.evaluationWindow}; do not reset a direction that is improving early.`,
         decidedAt: outcome.recordedAt,
       };
     }
@@ -390,7 +396,7 @@ export function verdictFor(
           value > 0
             ? `Early progress: ${unit}${value} ${label.toLowerCase()} toward a ${unit}${target} target. The final window is ${contract.evaluationWindow}.`
             : `No ${label.toLowerCase()} yet, but the agreed final window is ${contract.evaluationWindow}.`,
-        advice: `Hold the experiment steady and record the ${contract.evaluationWindow} checkpoint before making the final channel decision.`,
+        advice: `Leave the post as it is and record the ${contract.evaluationWindow} checkpoint before making the final channel decision.`,
         decidedAt: outcome.recordedAt,
       };
     }
@@ -400,7 +406,7 @@ export function verdictFor(
       return {
         call: "no-signal",
         assessment: "insufficient",
-        reason: `Zero ${label.toLowerCase()} at ${contract.evaluationWindow}, and nothing recorded shows that anyone saw the post. That says nothing about the angle or about demand.`,
+        reason: `Zero ${label.toLowerCase()} at ${contract.evaluationWindow}, and ${ZERO_UNSEEN_MARK}. That says nothing about the angle or about demand.`,
         advice: `Record what you can see on ${ctx.platformName} (views, upvotes, clicks or visits). If the reach cannot be known, send the same message to people you can reach directly before changing the angle.`,
         decidedAt: outcome.recordedAt,
       };
@@ -449,83 +455,13 @@ export function verdictFor(
           : "Barely any reach by 72h — this looks like a distribution problem, not a copy problem.";
     advice =
       outcome.checkpoint === "manual"
-        ? "Keep the experiment live and return for the scheduled 24h check-in."
+        ? "Keep the post up and return for the scheduled 24h check-in."
         : outcome.checkpoint === "24h"
           ? "Hold — record the 72h check-in before changing anything."
           : `Consider stopping this channel for now and moving the time to your next-ranked channel.`;
   }
 
   return { call, reason, advice, decidedAt: outcome.recordedAt };
-}
-
-/** ≤3 concrete next steps shown right after an outcome is saved. */
-export function nextActionsAfter(
-  exp: Experiment,
-  verdict: ExperimentVerdict,
-  strategy: MarketingStrategy | null
-): string[] {
-  if (verdict.assessment === "insufficient" || verdict.assessment === "invalidated")
-    return [
-      verdict.advice,
-      "No winning or losing memory was added.",
-      "Choose a new test only after reviewing what remains unknown.",
-    ];
-  if (verdict.assessment === "early")
-    return [
-      "Keep the agreed test unchanged until its final window.",
-      "Record only metrics you actually measured.",
-      "Early progress is not proof of a winning angle.",
-    ];
-  if (verdict.assessment)
-    return [
-      verdict.advice,
-      "Compare the stored primary signal with its target and any comparable baseline; do not substitute conversions for a different goal.",
-      "Confirm one follow-up test or pause. A single result cannot establish the cause.",
-    ];
-  const nextChannel = strategy?.recommendations.find(
-    (r) => r.platformId !== exp.platformId && r.priority !== "low"
-  );
-  switch (verdict.call) {
-    case "supported":
-      return [
-        `Generate the follow-up variant and queue it for an adjacent community`,
-        exp.community
-          ? `Reply to every comment in ${exp.community} today — converting threads die quietly`
-          : `Reply to every comment on the post today`,
-        nextChannel
-          ? `Start ${nextChannel.platformName} next — it's your top unproven channel`
-          : `Note in the review what made this one convert`,
-      ];
-    case "promising":
-      return [
-        `Tighten the CTA on the live post (edit or first-reply with a direct link)`,
-        `Record the next check-in when it's due — watch clicks → signups`,
-        `Generate a variant that keeps the hook but sharpens the ask`,
-      ];
-    case "weak":
-      return [
-        `Generate a new-angle variant for ${exp.platformName}`,
-        `Skim the qualitative replies for the objection you didn't answer`,
-        nextChannel
-          ? `If the variant also reads weak, shift to ${nextChannel.platformName}`
-          : `If the variant also reads weak, revisit positioning in the full plan`,
-      ];
-    case "no-signal":
-      return exp.outcomes.some((o) => o.checkpoint === "72h")
-        ? [
-            `Stop this experiment and reallocate the time`,
-            nextChannel
-              ? `Move to ${nextChannel.platformName} — next-ranked in your plan`
-              : `Pick the next channel from the full plan`,
-            `Post at the channel's best time window next attempt`,
-          ]
-        : [
-            exp.outcomes.some((o) => o.checkpoint === "24h")
-              ? `Wait for the 72h window before changing anything`
-              : `Wait for the 24h window before changing anything`,
-            `Meanwhile, prep the next planned channel from Today`,
-          ];
-  }
 }
 
 /** Direction handed to the copilot rewrite when generating the follow-up variant. */
@@ -540,65 +476,68 @@ export function variantDirection(exp: Experiment, verdict: ExperimentVerdict): s
 
 export interface TimelineEvent {
   at: string; // ISO
-  icon: string;
   text: string;
+  /** A recorded 24h/72h result: where its read (and its correction) opens. */
+  result?: { experimentId: string; checkpoint: OutcomeCheckpoint };
+  /** Set when that result was corrected later: when the correction was made. */
+  correctedAt?: string;
 }
 
 export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const plan of workspace.plannedExperiments ?? []) {
     const trial = plan.opportunity;
+    // Where the idea came from, and what nobody checked, stays on the record.
     const provenance = trial
       ? trial.mode === "product-led"
-        ? `Product-led trial; no external demand evidence. Product facts: ${trial.factIds?.join(", ") || "not recorded"}; rules user-checked, not independently reviewed.`
+        ? `A trial invitation from your product facts, with no outside evidence of demand. Facts: ${trial.factIds?.join(", ") || "not recorded"}. You checked the venue's rules yourself; nobody reviewed them independently.`
         : trial.source
-          ? `Product trial source: ${trial.source.url}; rules user-checked, not independently reviewed.`
-          : "Product trial source unavailable; not reconstructed."
-      : `Source execution: ${plan.sourceExperimentId}`;
+          ? `A trial invitation from this source: ${trial.source.url}. You checked the venue's rules yourself; nobody reviewed them independently.`
+          : "A trial invitation whose source was not kept. It is not reconstructed."
+      : "A follow-up to a post you recorded.";
     events.push({
       at: plan.createdAt,
-      icon: "→",
-      text: `Next experiment confirmed: ${plan.platformName} · ${plan.variable} (${plan.status}). ${provenance}`,
+      text: `You chose your next post: ${plan.platformName} (${plan.status}). ${provenance}`,
     });
   }
   for (const exp of workspace.experiments) {
     events.push({
       at: exp.publishedAt,
-      icon: "🚀",
       text: `Published on ${exp.platformName}${exp.community ? ` · ${exp.community}` : ""} — "${clipString(exp.variant, 70)}"`,
     });
     for (const o of exp.outcomes) {
       events.push({
         at: o.recordedAt,
-        icon: "📊",
-        text: `Recorded ${o.checkpoint} results for ${exp.platformName}${
-          o.verdict
-            ? ` → ${o.verdict.assessment?.replaceAll("-", " ") ?? o.verdict.call}`
-            : ""
-        }`,
+        text: `${
+          o.checkpoint === "manual"
+            ? "Saved a note before the check"
+            : `Recorded ${o.checkpoint} results`
+        } for ${exp.platformName}${o.verdict ? `: ${verdictLabel(o.verdict)}` : ""}`,
+        ...(o.checkpoint !== "manual"
+          ? { result: { experimentId: exp.id, checkpoint: o.checkpoint } }
+          : {}),
+        ...(o.correction ? { correctedAt: o.correction.replacedAt } : {}),
       });
     }
     if (exp.verdict && !exp.outcomes.some((outcome) => outcome.verdict)) {
       events.push({
         at: exp.verdict.decidedAt,
-        icon: "🗂",
-        text: `Historical final verdict for ${exp.platformName} → ${exp.verdict.call} (checkpoint unavailable)`,
+        text: `Older result for ${exp.platformName}: ${callLabel(exp.verdict.call)}. We don't know whether it was the 24h or the 72h check.`,
       });
     }
     if (exp.status === "stopped") {
       const verdict = effectiveExperimentVerdict(exp);
       events.push({
         at: verdict?.decidedAt ?? exp.publishedAt,
-        icon: "⏹",
-        text: `Stopped the ${exp.platformName} experiment`,
+        text: `Stopped following the ${exp.platformName} post`,
       });
     }
   }
   for (const t of workspace.taskLog) {
     if (t.status === "skipped") {
-      events.push({ at: t.at, icon: "⏭", text: `Skipped: ${clipString(t.title, 70)}` });
+      events.push({ at: t.at, text: `Skipped: ${clipString(t.title, 70)}` });
     } else if (t.kind === "custom") {
-      events.push({ at: t.at, icon: "✅", text: `Done: ${clipString(t.title, 70)}` });
+      events.push({ at: t.at, text: `Done: ${clipString(t.title, 70)}` });
     }
   }
   return events.sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -616,10 +555,9 @@ export interface WeeklyReview {
   }[];
   bestAngle?: string;
   bestAngleEvidence?: AngleRecord["evidenceState"];
-  /** Highest-ranked channel with no experiment yet (structured — the briefing
-   *  keys off this, never off suggestion copy). */
+  /** Highest-ranked channel with no experiment yet. Whether testing it is the
+   *  next move is `decideNextMove`'s call, not this review's. */
   unprovenChannel?: { platformId: string; platformName: string };
-  suggestions: string[]; // ≤3
 }
 
 const CALL_RANK: Record<VerdictCall, number> = {
@@ -636,10 +574,11 @@ export function weeklyReview(
   const { workspace, strategy } = plan;
   const weekAgo = now.getTime() - 7 * 24 * HOUR;
 
-  // A learning loop is COMPLETE only after a scheduled 24h/72h result produced
-  // a verdict. Manual early signals are useful reads, but never inflate retention.
+  // A learning loop is COMPLETE only after the check that decides (72h, or
+  // 24h for a goal judged at 24h) produced a verdict. A 24h first signal and a
+  // manual note are useful reads, but never count as a completed experiment.
   const completed = workspace.experiments.flatMap((experiment) => {
-    const verdict = completedScheduledVerdict(experiment);
+    const verdict = completedLoopVerdict(experiment);
     return verdict ? [{ experiment, verdict }] : [];
   });
   const loops = completed.map(({ experiment, verdict }) => ({
@@ -683,34 +622,12 @@ export function weeklyReview(
     ? workspace.experiments.find((experiment) => experiment.id === winningRead.experimentId)
     : undefined;
 
-  const suggestions: string[] = [];
-  if (best) {
-    suggestions.push(
-      `Repeat to test reliability: "${clipString(best.angle, 70)}" reached its stored target on ${best.platformName}. This evidence does not prove causality.`
-    );
-  }
   const unproven = strategy?.recommendations.find(
     (r) => !byChannel.has(r.platformId) && r.priority === "high"
   );
   const unprovenChannel = unproven
     ? { platformId: unproven.platformId, platformName: unproven.platformName }
     : undefined;
-  if (unproven) {
-    suggestions.push(
-      `${unproven.platformName} is your highest-ranked channel with no experiment yet — schedule it.`
-    );
-  }
-  const openCheckins = workspace.experiments.filter(
-    (e) => dueCheckpoints(e, now).length > 0
-  ).length;
-  if (openCheckins) {
-    suggestions.push(
-      `${openCheckins} check-in${openCheckins > 1 ? "s" : ""} waiting — loops only count once results are recorded.`
-    );
-  }
-  if (suggestions.length === 0 && loops.length === 0) {
-    suggestions.push("Publish your first planned post — the loop starts on Today.");
-  }
 
   return {
     loopsThisWeek,
@@ -719,72 +636,5 @@ export function weeklyReview(
     bestAngle: best?.angle,
     bestAngleEvidence: winningRead?.evidenceState,
     unprovenChannel,
-    suggestions: suggestions.slice(0, 3),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Proactive briefing (M16) — deterministic, zero model calls, can't hallucinate.
-
-export interface Briefing {
-  lines: string[];
-  chips: { label: string; prompt: string }[]; // hand a specific ask to the model
-}
-
-/** What the copilot opens with: today, overdue check-ins, weekly state, and
- *  the next experiment worth designing — all computed from the plan. */
-export function buildBriefing(plan: PlanSlice, now: Date): Briefing {
-  const lines: string[] = [];
-  const chips: Briefing["chips"] = [];
-
-  const today = deriveToday(plan, now);
-  const due = today.actions.filter((a) => a.due);
-  if (due.length) {
-    lines.push(
-      `Today: ${due.length} action${due.length > 1 ? "s" : ""} (~${today.plannedMinutes} min${
-        today.weeklyMinutes ? ` of your ${today.weeklyMinutes} min/week` : ""
-      }): ${due.map((a) => a.title).join(" · ")}`
-    );
-  } else {
-    lines.push(`Today: no scheduled action due. ${today.primaryAction.title}.`);
-  }
-
-  if (today.dueRecordCount > 0) {
-    lines.push(
-      `${today.dueRecordCount} check-in${today.dueRecordCount > 1 ? "s" : ""} waiting — loops only count once results are recorded.`
-    );
-    chips.push({
-      label: "What should I watch for in the results?",
-      prompt: "What should I watch for when I record the due check-in results?",
-    });
-  }
-
-  const review = weeklyReview(plan, now);
-  if (plan.workspace.experiments.length) {
-    lines.push(
-      `Loops closed this week: ${review.loopsThisWeek}${
-        review.bestAngle
-          ? ` · target-reaching angle (${review.bestAngleEvidence}): “${clipString(review.bestAngle, 60)}”`
-          : ""
-      }`
-    );
-    chips.push({
-      label: "Run my weekly review",
-      prompt:
-        "Walk me through my weekly review: what did the loops teach, which channel/angle deserves next week, what should I stop?",
-    });
-  }
-
-  if (review.unprovenChannel) {
-    lines.push(
-      `${review.unprovenChannel.platformName} is your highest-ranked channel with no experiment yet — schedule it.`
-    );
-    chips.push({
-      label: "Design the next experiment",
-      prompt:
-        "Design my next experiment (use create_experiment): pick the channel and angle from the plan, justify with evidence, and write the hypothesis.",
-    });
-  }
-
-  return { lines, chips };
 }

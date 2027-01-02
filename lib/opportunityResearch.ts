@@ -337,7 +337,7 @@ export function trialPublicationIssues(
       (claim) => claim.trim() && proposedText.includes(claim.trim().toLocaleLowerCase())
     )
   )
-    issues.push("The trial kit contains a claim you marked as never to use.");
+    issues.push("The trial invitation contains a claim you marked as never to use.");
   const links = `${draft.hook}\n${draft.body}`.match(/https?:\/\/[^\s<>"')]+/gi) ?? [];
   if (
     links.some((link) => {

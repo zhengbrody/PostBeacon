@@ -64,7 +64,8 @@ app/
     agent-runs/route.ts         C.2.0 flag-gated persistent research tasks; owner-scoped
                                  reads, atomic reservations and request-backed fenced worker
     agent-missions/{route,tick/route}.ts C.3 standing public-research authorization and
-                                 bounded operator dispatch; separately gated, not enabled
+                                 bounded operator dispatch; separately gated (recorded as
+                                 enabled in production 2026-10-26; see docs/BETA-status.md)
     buffer/{connections,callback,deliveries}/route.ts C.5 default-OFF owner-bound
                                  OAuth, exact publishing approvals and delivery receipts
     weekly-task/route.ts        M27.1 signed-in weekly-task proposal; one bounded
@@ -135,8 +136,9 @@ lib/
                         failures close before model spend; new usage RPC migration required
   plan.ts               Shared plan shaping: rank ordering, canonical calendar entries (M14)
   today.ts              Workspace engine (M15): Today derivation (≤3 actions), 24h/72h
-                        check-in due logic, one primary move + collapsed alternatives,
-                        rule-based verdicts, first-value path, timeline, weekly review
+                        check-in due logic, candidate actions (which one is next is
+                        nextMove.ts), rule-based verdicts, first-value path,
+                        timeline, weekly review
   growth.ts             M18 Launch/Growth mode boundary + stage-aware primary-goal helper
   successContract.ts    M25.1 bounded success definition, persisted-data normalizer,
                         visible summaries and checkpoint/signal helpers
@@ -166,6 +168,19 @@ lib/
   agentPlan.ts          M27 THE derived Marketing-agent plan: per step owner (agent or
                         you), status, next action and model-request count; research
                         counts only sources whose quote was really found
+  agentInbox.ts         M30.3 the Agent surface's four pure projections: objective,
+                        what needs approval (the next-move order, filtered), what is
+                        really in progress, and dated activity; nothing stored.
+                        `agentCenterInput` builds their one input and
+                        `homeAgentSummary` is what Home's "Agent activity" prints
+  appLabels.ts          M30 the control wording the landing page quotes (URL field,
+                        best first test, truth check, the publish question, add
+                        results); /app renders the same constants
+  agentIntent.ts        M30.3 fixed keyword router from the command box to ONE
+                        existing place; shows the route first, never a model request
+  agentPermissions.ts   M30.3 the printed permission list (on its own / needs you /
+                        never), each row citing its enforcing files; tested against
+                        the Copilot tool list and the API routes
   weeklyTask.ts / weeklyTaskServer.ts M27.1 one reviewed weekly product task: pure
                         plan→confirm→build→verify→verified machine, bounded proposal
                         budget, small history; PostBeacon never inspects code or repos
@@ -180,10 +195,25 @@ lib/
   guestDraftEdit.ts     M28.1 browser-only truth check for an edited guest draft
   openTab.ts            Opens a fixed destination in a new tab and reports whether the
                         browser returned one (round card's Open X)
+  roundPrefill.ts       M30.4 pure update-form suggestions from existing state (each
+                        marked "Suggested", none confirmed for the founder), the
+                        "Can a stranger open this today?" answers on the four stored
+                        values, the five situations and three screenshot ideas
+  silenceReadout.ts     M30.4 pure reading of a result nobody answered: what cannot
+                        be ruled out, one smallest adjustment, never a verdict on
+                        the product; silent beside any positive read or a pre-goal post
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
-                        countdowns and operator-controlled platform destinations
+                        countdowns and operator-controlled platform destinations;
+                        M30.2 `checkWhen` and `watchFor` for a recorded post; the
+                        bar's labels are Draft, Post, First signal, Decision
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
-                        composer shortcut; complete manual fallback, never publication
+                        composer shortcut; complete manual fallback, never publication;
+                        M30.2 the session-only prepared/copied/opened stages
+  draftVersions.ts      M30.2 a draft described from its own text (opening, length,
+                        link, closing question), version names and "what changed";
+                        no model, no score
+  draftHistory.ts       M30.2 the one-level Undo of the most recent draft replacement;
+                        `pickProposal`: a rewrite is a proposal until it is chosen
   bufferConfig/Crypto/Connections/Provider.ts C.5 fail-closed setup, AES-GCM vault,
                         browser-safe metadata and fixed OAuth/GraphQL transport
   bufferConnectionServer.ts C.5 staged PKCE/owner/browser binding, rotating refresh
@@ -200,11 +230,35 @@ lib/
   historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
                         the archive (newest 50) that keeps published experiments
   toolStatus.ts         M28.0 one-line status for a tool row; M29.1 `placeTools`: THE
-                        list of tool rows per surface (three on Today, three on
-                        Agent) and the Today pointers for Agent rows that wait
+                        list of tool rows per surface (three on Home, three on
+                        Agent), with the M30.1 row titles; `agentToolAttention`:
+                        the Agent tools that wait for the founder, as Home's
+                        "Waiting for you" rows name them
+  campaigns.ts          M30 Campaigns as a projection: current, past and updates,
+                        each row with its status and where it opens; nothing stored
+  home.ts               M30.1 what Home says, derived: the one task's headline and
+                        status line, the goal in one line, the week's figures from
+                        founder-entered records only (absent is "Not recorded",
+                        never 0); agent activity comes from `lib/agentInbox.ts`
+  setupSummary.ts       M29.2 the short Diagnose page in words: fact counts, the closed
+                        "More settings" line, why the one button cannot proceed, and
+                        the status of the two closed review rows
   appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
-                        the items (Today, Agent, Library, Progress, Review, Setup),
-                        the current one, the Today count and where a click leads
+                        the items (M30.1: Home, Agent, Campaigns, Results, then
+                        Product), the current one, the Home count and where a click
+                        leads; `toSurface` maps the old Progress and Review ids
+  nextMove.ts           M30.0 THE next move, derived: `decideNextMove` gives one
+                        primary, labelled alternatives and later moves, what is
+                        being waited on and the Today count; Today, Review, the
+                        follow-up choices, the agent plan and the Copilot briefing
+                        print it and rank nothing themselves. A post whose draft
+                        fails the truth check is never the primary
+  resultLabels.ts       M30.0 plain words for a recorded result (check, verdict,
+                        what it did to angle memory); stored enums never reach the UI
+  schemaVersion.ts      M30.0 DRAFT_SCHEMA_VERSION and the rule for data saved by a
+                        newer build: passed through, read-only, never saved
+  readOnly.ts           M30.0 `refuseCommands`: a controller with every command
+                        replaced by a refusal, for a read-only project
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
@@ -230,7 +284,8 @@ lib/
   api.ts                Browser→server typed client (used by the hook)
   projectSaveError.ts   Bounded Supabase/PostgREST project-save error copy, the save
                         step timeout and the one-line save status label
-  storage.ts            Versioned localStorage draft (DRAFT_SCHEMA_VERSION + migrateDraft;
+  storage.ts            Versioned localStorage draft (migrateDraft; the version is in
+                        schemaVersion.ts;
                         v12 adds explicit product-led mode, fact IDs and reviewed-context snapshots;
                         v13 the weekly task, v14 rounds;
                         projects.meta carries the authoritative workspace)
@@ -248,6 +303,14 @@ hooks/
                         explicit review into the reducer; no localStorage job ledger
   useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
                         commands; aborts stale work, no connect/send on focus or refresh
+  useToolJumps.ts       M30 landing on a tool's own row, on Home or Agent: open,
+                        scroll, focus
+  useHomeAgentActivity.ts M30 Home's "Agent activity", memoized over its records
+  usePrinting.ts        True while the browser prints, set before the snapshot
+  usePrefillOffer.ts    M30 a sentence offered to a form: taken when the field is
+                        empty, asked about when the founder already typed
+  useNow.ts             M30.0 the current time on a local minute timer, so a check
+                        that becomes due in an open tab changes the next move
   useAgentRun.ts        M27 runs the plan's agent steps in a row after one explicit
                         start; nothing is persisted, so a reload ends the run
   useAgentMission.ts    Standing delegations live on the server; never starts work on
@@ -257,45 +320,81 @@ hooks/
   useRound.ts           M28.1 round commands + the one wording request; stale requests abort
   useGuestDraftEdit.ts  M28.1 the guest's edit of the preview draft; browser only
 components/
-  ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure (design
-                        system primitives)
-  app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
+  ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure, Dialog
+                        (M30.2 opaque, focus-trapped modal that locks the page behind),
+                        PrimaryScope (M30 one filled button per screen: outside the
+                        screen's task a primary Button renders outlined) — design
+                        system primitives
+  app/                  Stepper, UrlStep, FactLedger (provenance UI + questions),
+                        DiagnoseStep (M29.2 Diagnose as one short page: summary,
+                        pending questions, goal, ONE primary button, then closed
+                        rows: edit the diagnosis (ProfileForm), evidence, and the
+                        three Today tool rows for the path that skips the plan),
                         SourceCoverageReceipt (real fetch/verification/provider receipt +
                         explicit bounded evidence-source inputs),
-                        DiagnosisSummary + EvidenceReview (compact first read + full proof),
-                        LaunchSetup (Success Contract + date + weekly budget),
+                        DiagnosisSummary + EvidenceReview (compact first read + full
+                        proof behind a closed row),
+                        LaunchSetup (the required goal, signal, minimum and window;
+                        baseline, date, weekly time and voice in "More settings"),
                         StrategyView (one next experiment + secondary comparisons/full
                         score library), ResultsView (workspace orchestrator:
-                        action-first Today + Agent/Library/Progress/Review surfaces,
-                        chosen by the page's one navigation),
+                        Home + Agent/Campaigns/Results surfaces, chosen by the
+                        page's one navigation; M30.1 Results is the week, the
+                        status, the history, then what next),
                         PlanSummary, CopilotPanel, ProjectBar, SignIn, AuthScreen (guest
-                        preview + explicit login handoff), DemoGuide,
+                        preview + explicit login handoff), DemoGuide (M30.1 one
+                        line; under the task on a phone),
                         AgentPlanCard (M27: the whole agent plan, its next step and
                         its stopping points; opened, it is the workspace's Agent
-                        surface), AppNav (M29.0 sidebar from lg, bottom bar below
-                        it, Setup link in the header; renders lib/appNav.ts),
+                        surface; on setup steps a closed bar), AppNav (M29.0 sidebar from lg, bottom bar below
+                        it, Product link in the header; renders lib/appNav.ts),
+                        agent/ (M30.3 AgentCenter: command box, objective,
+                        approvals, in progress, activity, and the plan plus
+                        PermissionMatrix closed under "How the agent works";
+                        AgentSetupCard and AgentToolCard are the Agent-surface
+                        tool rows' contents; AgentCommandInput is the "What should
+                        we work on?" box, read by `lib/agentIntent.ts`, never by a
+                        model),
                         WeeklyTaskCard (M27.1),
-                        OutreachCard (M27.2 — Diagnose and Today),
+                        OutreachCard (M27.2 — Today, and a closed row on Diagnose),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
-                        UsageBadge, FeedbackCTA (on Review since M29.1)
-  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench
-                        (M29.1: draft, one status line, one action row, "More" and
-                        "Why this move" closed), DraftDecisionSupport,
-                        ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
-                        ProgressSummary (M29.1 week, first-value path and reminders
-                        on Progress),
+                        UsageBadge, FeedbackCTA (on Results)
+  app/results/          Interactive workbench (M19/M25.3): TodayTab (M30.1 Home: name,
+                        goal and New update, the one task, This week, Agent
+                        activity, the rest closed) + InlinePostWorkbench
+                        (M30.2: the draft and its actions first, Save/Cancel edit,
+                        one Undo, versions and Compare, Improve with a rewrite
+                        shown before it replaces anything, the "Did you publish
+                        it?" handoff and the quiet "I already posted this"),
+                        CampaignsList (M30 Campaigns' first read: Now, Up next,
+                        Past posts, Updates), PrefillChoice (M30 replace-or-keep),
+                        DraftCompare, PublishedPostCard (M30.2 the card after a
+                        recorded post; Home shows it while waiting),
+                        DraftDecisionSupport,
+                        ExecutionProgress, PublishDialog (M30.2 short record,
+                        "Advanced details" closed), OutcomePanel, TimelineTab,
+                        ProgressSummary (M30.1 `WeekTiles`, the week's four figures
+                        on Home and Results; deciding-result count and reminders on
+                        Results),
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
                         ToolDisclosure (M28.0 status row that opens a tool card;
-                        ToolLinkRow leads from Today to a row on Agent),
+                        `autoOpen` off on Diagnose, where rows stay closed),
                         RoundCard (M28.1 five answers, wording, checks, manual handoff,
-                        24h/72h check-ins)
+                        24h/72h check-ins; M30.4 suggested answers, the stranger
+                        question, situations, screenshot ideas),
+                        SilenceNote (M30.4 the no-response reading under a result
+                        and under an invitation's check-ins)
                         — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
-  landing/              Nav, Hero, HowItWorks, PlatformShowcase, Pricing, FAQ, Footer
+  landing/              Nav, Hero, HowItWorks, Boundaries (M30 what PostBeacon does
+                        not do or promise), FAQ, Footer; copy.ts (M30 the one
+                        source for the headline, sub-line and both buttons, read by
+                        the hero, the metadata and the share card); Pricing (kept,
+                        not mounted during beta). PlatformShowcase was removed
   legal/                LegalShell — shared frame for the three legal pages
 docs/M13-trust-layer.md Design + migration doc for the trust layer (facts/scoring/partial success)
 docs/M15-workspace.md   PRD + state diagram + acceptance criteria for the launch workspace
@@ -326,6 +425,9 @@ scripts/release-smoke.mjs  Credential-free public release gates; never labels sm
                           as full production acceptance or invokes a model/deletion
 scripts/research-acceptance.ts  Explicit bounded provider acceptance, controlled scenario,
                                local continuity checks; not authenticated production QA
+scripts/mindmarket-fixture.mjs  M30.4 dev-only: prints a console snippet that loads the
+                               FICTIONAL MindMarket stage files as a signed-out local
+                               draft, times stamped from now; localhost only, no route
 docs/M26.C1-provider-acceptance.md Recovery fixes and the exact live-provider evidence boundary
 docs/M26.C1-cloud-boundary-audit.md Async ownership/save/export audit, regression fixes,
                                   remaining major dependency and real-account gates
@@ -356,8 +458,31 @@ docs/M29.0-navigation-shell.md  One navigation and Today in the first screen: th
                         measured before/after, the contract, what is not verified
 docs/M29.1-today-diet.md  Today fits the move: measured before/after, what folded or
                         moved, the per-state checks, what is not verified
+docs/M29.2-shorter-setup.md  Diagnose as one short page with one button, the agent
+                        plan closed on Analyze: measured before/after, what moved
+docs/M30.0-correctness.md  One next-move decision, the example walkthrough, result
+                        corrections, data and save rules, the gate's cost and
+                        disclaimers: what was wrong, what changed, what is not verified
+docs/M30.1-home.md      Four destinations and Home's layers: the contract, what
+                        moved where, the words applied, what is not verified
+docs/M30.2-workbench.md  The move card as a workbench: order, edit and Undo, versions,
+                        Improve, handoff stages, the short record dialog, what is open
+docs/M30.3-agent-centre.md  The Agent command centre: what each section reads, what
+                        the agent can do alone / with confirmation / never, and what
+                        cannot be shown honestly today
+docs/M30.4-update-to-campaign.md  The no-contract part of M30.4: what is wired, the
+                        MindMarket walk-through (real, simulated, not built), the
+                        third review and its fixes, what needs the owner's approval
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
+docs/M30-landing.md     The landing page's two candidate promises, the pick and why,
+                        what the page claims and does not claim
+docs/M30-plan.md        The M30 programme: the goal, the capability inventory by
+                        label, the reproduced problems with root cause and fix,
+                        the stages M30.0–M30.7 and their status
+docs/M30.4-M30.7-plans.md  Plans for the later stages: behaviour, v15 fields, model
+                        flows (existing or new), privacy, tests, size, and what
+                        needs the owner's approval
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
                         only the owner can turn on, what is NOT verified on production
 docs/growth-agent-roadmap-draft.md  Draft growth-agent roadmap (a draft, not a contract)
@@ -374,9 +499,20 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 130 files /
-                        2383 offline tests as of 2026-12-31; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract;
+                        M30: the next-move decision and its rendered surfaces, the
+                        reducer and schema rules, Home, the workbench and record
+                        dialog, the agent inbox, intent router and permission list,
+                        campaigns, landing, one filled button per screen and the
+                        terminology pins; M30.4: update-form suggestions, the
+                        no-response reading, zero versus not measured, the refusal
+                        route, the MindMarket acceptance walk and its script;
+                        165 files / 3103 offline tests on the local M30 branch as of
+                        2027-01-01 (main: 130 / 2383); eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
+tests/fixtures/         mindmarket.ts — the FICTIONAL acceptance scenario (facts only as
+                        founder-confirmed, every reply and result labelled fictional) and
+                        five date-free stage files written and checked by the walk
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
                         (owner-only RLS) + delete RPC
@@ -503,6 +639,118 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2027-01-01**: **M30.4, the part with no contract change — built locally, not
+  merged, not deployed.** On `m30/integration` (code at `6d799f8`, documentation commits
+  on top), schema still v14, no SQL, env or dependency change, no model request. Wired
+  without a contract change; the rest of M30.4 needs the owner's approval
+  (`docs/M30.4-M30.7-plans.md`). (1) The update form starts from what is known
+  (`lib/roundPrefill.ts`): the founder's sentence, a verified task's summary, the last
+  invitation or the profile, each marked "Suggested — edit or confirm" and never
+  confirmed for the founder; the question is never filled in. (2) Availability is asked
+  as "Can a stranger open this today?", four answers on the four stored values; "open by
+  invitation" and "announce before it is live" cannot be recorded and the form says so.
+  (3) A task the founder verified has **Announce this**, which opens the form through
+  the existing `originTaskId` with no answer chosen for availability. (4) Five situations
+  and three screenshot ideas, form-only and not stored. (5) `lib/silenceReadout.ts`: a
+  result nobody answered lists what cannot be ruled out and one smallest adjustment, and
+  never says the product failed; views not recorded is reach unknown, never low.
+  (6) The Agent box refuses what PostBeacon does not do (mass messages, automatic
+  replies, posting for the founder, looking people up, deleting elsewhere) in one
+  sentence and offers the nearest thing; before, "send DMs to everyone who liked my
+  post" led to "post to X". **MindMarket walk-through** (`tests/mindmarketAcceptance.test.ts`,
+  a fictional scenario, real reducer and libraries, zero requests, nothing saved as the
+  example): of the fourteen steps of the brief's section 17, ten bite; four are simulated
+  or absent — step 2 (the change is echoed, not understood), step 5 (the thread is
+  hand-written, nothing is generated), step 10 (reply suggestions do not exist) and step
+  12 (the next move is the generic follow-up choice and ignores what the feedback said).
+  **Third independent review: SHIP AFTER FIXES.** One P1: the no-response note appeared
+  under a reached target when the goal was clicks, visits or views (336 of 20,736
+  enumerated states) and said a number "was not entered" that was; it now returns nothing
+  when the judged number is above zero or the read is positive, and is hidden for posts
+  from before there was a goal. Also fixed: an observed zero with unknown reach was
+  headed "the main number was not measured" (now "zero recorded, reach unknown" in the
+  heading, the history line and the memory line); Results had no filled button when no
+  follow-up is recommended; the stage files held absolute dates (now none; the script
+  stamps them from the moment it runs); two surviving mutants pinned; the fixture's
+  invented score removed. Recorded, not changed: the truth check passes "It is free to
+  try." when price is unknown (it predates M30; the narrow rule and its false positives
+  are an owner decision in `docs/M30.4-update-to-campaign.md`). Correction to the entry
+  below: M30's one-vocabulary commit changed user-facing strings ("Daily research" →
+  "Daily search") in `app/api/agent-missions/route.ts`, its `tick/route.ts` and
+  `lib/agentMissionServer.ts`; no behaviour, status code or contract changed, but "no
+  route change" in the stage documents is true of behaviour only. 3103 offline tests in
+  165 files (was 2928 in 159). Checked by the orchestrator in a browser, local and signed
+  out:
+  the start stage (Home, the 555-character thread with the truth check passed, "New
+  update" opening the form with a suggested audience, the stranger question) and the
+  silence stage; only `/api/providers` and `/api/usage` requests, no console error. NOT
+  verified: the posted, after-72h and second-loop stages, "Announce this", 375 px,
+  anything signed in. See `docs/M30.4-update-to-campaign.md`.
+- **2027-01-01**: **M29.2 and M30.0–M30.3 — built locally, not merged, not deployed.**
+  Production still serves `main` at `72c4fdc` (M29.1). M29.2 is open as PR #48; M30.0 to
+  M30.3 and a new landing page are local commits on `m30/integration` (`78d9768`), never
+  pushed to `main`, never deployed, with no SQL, env or dependency change, the draft
+  schema still v14 and no model request made. **Audits first:** five read-only audits of
+  `main` (product and UX, agent runtime, growth, data and reliability, and a browser
+  reproduction of the owner's list on the example project). Every reported problem
+  reproduced except two: example data reaching real storage (no write found) and the
+  speed-test timeouts as an algorithm failure (0 timeouts in 7 full runs; under 28 busy
+  processes 14 of 300 repeats exceeded the 100 ms bound, so the cause was a single
+  wall-clock sample). Measured on `main`: the action row at 765 px on 1280×720 and about
+  1356–1408 px on 375×812, with 260 words and 14 controls above it; the Agent page as 9
+  steps with 8 "Open this step"; the publish dialog at 217 words and 1033 px / 1266 px;
+  four different next steps on screen for one state. The data audit found no P0, 2 P1,
+  11 P2 and 10 P3. **M29.2** (PR #48): Diagnose is one short page with one button and
+  the agent plan is closed on Analyze; at 1024×768 on the example, 3236 → 1267 px and
+  90 → 30 visible controls. **M30.0 — correctness:** `lib/nextMove.ts` `decideNextMove`
+  is the one decision (one primary, labelled alternatives and later, what is being waited
+  on, the Home count) and Home, Results, the agent plan, the Copilot briefing and the
+  badge print it; after a post the move is to wait for the deciding check. The two P1s:
+  analysing an own URL from inside the example kept `projectId: "demo"`, and an agent
+  run followed the founder into another project and could start a paid generation there.
+  Also: the truth check is a reducer rule, one result per check with an explicit
+  correction, a regeneration keeps a published draft, another site in a saved project
+  asks first, the Copilot body is an allowlist, newer-schema data is read-only, honest
+  disclaimers for a regulated product pass, and a new paying-customers goal is first read
+  by replies instead of "Revenue ≥ $1 within 72h". Truth-gate cost is linear: 99k
+  characters of one scarcity claim 979 ms → 25 ms, 57k of one metric claim 330 ms →
+  51 ms, 0 report differences on 40,000 generated drafts, no limit raised and no test
+  removed. Independent review: SHIP AFTER FIXES, two P1 (one Skip on a due check removed
+  the wait and recommended a new post; other post rows on Today had only "Skip") and
+  five P2 (the briefing could name another move, a correction moved an old experiment
+  into this week and left a row in the mirror, the disclaimer rule passed a promise made
+  by exception, a cited test did not exist), all fixed with tests. **M30.1 — Home:**
+  four destinations (Home, Agent, Campaigns, Results; Product is a link) derived in
+  `lib/appNav.ts`, the old Progress and Review ids open Results; Home is the product,
+  one "What changed since your last update?" field, one task, the week's four
+  founder-entered figures ("Not recorded", never 0) and agent activity. **M30.2 —
+  workbench:** the draft first, Save and Cancel, one Undo, whole versions with Compare,
+  a rewrite as a proposal, "Did you publish it?" after a copy or an open, and a short
+  record dialog (`components/ui/Dialog.tsx`). **M30.3 — Agent centre:** a command box
+  read by a fixed keyword table, the objective, approvals, in progress and activity as
+  projections of existing records (`lib/agentInbox.ts`), the nine steps and a printed
+  permission list closed under "How the agent works". **Landing:** "You built it. Now
+  get people to try it.", six real steps, what PostBeacon does not do; `PlatformShowcase`
+  removed. Measured by the orchestrator in a real browser on the example project, draft
+  ready: "Review & open X" at 599 px (1280×720), 599 px (1440×900), 621 px (1024×768),
+  730 px (768×1024), and floating above the bottom bar at 390×844 and 375×812; the
+  record dialog 74 words and 532 px tall at 1280×720, 95 words with the confirm button
+  inside the screen at 375×812; no horizontal overflow at any of the six sizes, no
+  console error, and only `/api/providers` and `/api/usage` requests. Second independent
+  review (M30.1–M30.3 and landing): SHIP AFTER FIXES, no P0 or P1, ten P2 (Undo could
+  write one project's text into another, "This week" showed numbers entered earlier, one
+  reply counted twice, a prefill crossed projects, a read-only Agent page reported
+  success, "Approve plan" confirmed a task from its title, and four more), all fixed
+  with tests. Open from the two reviews: Results offers "Open the X / Twitter draft"
+  while the task is "Fix this draft"; an accepted rewrite and its Undo are tagged as the
+  founder's edit; a fully rewritten draft is still "Prepared by the agent"; research
+  with 0 sources reads "1 model request"; `OutcomePanel` and `HistoryGuardDialog` keep
+  their own modal markup; a signed-in edit has no local copy and two tabs overwrite each
+  other; `/api/metrics` still counts a loop at the first scheduled result. 2928 offline
+  tests in 159 files (was 2383 in 130) at `78d9768`, before the M30.4 entry above. NOT verified: anything signed in, anything
+  against Supabase, any real model request, any real device; in a browser, every state
+  but draft-ready, and editing, Undo, Compare, the correction form and the Agent
+  surface. See `docs/M30-plan.md`, the stage documents and `docs/M30.4-M30.7-plans.md`.
 - **2026-12-31**: **M29.1 — Today fits the move, not the manual** (PR #47). Measured
   first on the example project at 1024×768: Today was 2261 px tall with the "I published
   it" button at 1473 px and 33 visible controls. The header is one block; the move card
@@ -1629,6 +1877,31 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   `StrategyView` shows a "✓ link checked" affordance. Build green.
 
 ## Roadmap
+- **M30, built locally (`docs/M30-plan.md`).** Waiting for the owner: merge and deploy
+  (PR #48, then M30.0, then M30.1–M30.3 with the landing page); one signed-in pass over
+  M29.0–M30.3 (saves against Supabase, a project switch, agent tasks and daily search
+  with server state, Copilot, the read-only state for newer data, a phone); the approvals
+  listed in `docs/M30.4-M30.7-plans.md` (schema v15 fields, each new or changed model
+  flow with one approved real request, what `/api/metrics` counts as a completed loop);
+  and the current production switches for daily search, which the repository cannot
+  tell (`docs/BETA-status.md`).
+- M30.4: the part with no contract change is built locally (suggested answers, the
+  stranger question, Announce this, the no-response reading, the refusal route; see
+  `docs/M30.4-update-to-campaign.md`). The rest needs approval first: reply suggestions,
+  a thread inside an invitation, "in beta" / "not live yet" availability, a
+  paying-customer field, reach on an invitation's check-in, a stored kind of update,
+  and the access-claim rule for the truth check.
+- M30.5–M30.7 are planned, not built: customer conversations (founder-picked reply
+  labels, a reply becomes a product task), the results and revenue journey (activation
+  per product, a 7 or 14-day commercial follow-up that never rewrites a result), growth
+  memory.
+- Open in the M30 build, from its two reviews: Results offers "Open the X / Twitter
+  draft" while the task is "Fix this draft"; an accepted rewrite and its Undo are tagged
+  as the founder's own edit; a fully rewritten draft is still "Prepared by the agent";
+  research with 0 sources reads "1 model request"; `OutcomePanel` and
+  `HistoryGuardDialog` keep their own modal markup; headings under Home's `<h1>` are
+  `<h3>`. From the data audit, not fixed: a signed-in edit has no local copy, two tabs on
+  one project overwrite each other (needs a column), no error boundary under `/app`.
 - Chinese platform universe (小红书/即刻/V2EX/掘金/B站).
 - M28.0 was checked signed in on production on 2026-12-26 (retention line, save before
   leaving, Today order, history dialog and archive). Still open there: the final-window

@@ -87,7 +87,7 @@ describe("reviewed trial constraints at every draft exit", () => {
         "reviewed-context",
         ["works offline"]
       )
-    ).toContain("The trial kit contains a claim you marked as never to use.");
+    ).toContain("The trial invitation contains a claim you marked as never to use.");
   });
   it("rechecks editorial defects introduced after queue confirmation", () => {
     expect(

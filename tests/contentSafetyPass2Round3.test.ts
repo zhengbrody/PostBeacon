@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { auditDraftSafety } from "@/lib/contentSafety";
 import type { DraftSafetyCode } from "@/lib/contentSafety";
 import type { Fact, ProductProfile } from "@/lib/types";
+import { costGrowth } from "./helpers/costGrowth";
 
 // The second independent review of the truth gate's second pass. A frame the
 // draft adds to a figure ("Trusted by", "… use it") is carried only by a fact
@@ -293,21 +294,60 @@ describe("honest sentences the new rules must leave alone", () => {
 });
 
 describe("the gate stays fast while a founder types", () => {
+  const claims = [
+    "Users love Cronwise.",
+    ...Array.from({ length: 59 }, (_unused, at) =>
+      `Cronwise fact ${at} says that alerts go out when a scheduled job misses. `
+        .repeat(7)
+        .trim()
+    ),
+  ];
+
   it("checks a long run of supported praise against many long facts", () => {
-    const body = "Users love it!\n".repeat(400);
-    const facts = [
-      "Users love Cronwise.",
-      ...Array.from({ length: 59 }, (_unused, at) =>
-        `Cronwise fact ${at} says that alerts go out when a scheduled job misses. `
-          .repeat(7)
-          .trim()
-      ),
-    ].map(fact);
-    const post = { hook: "Cron monitoring", body };
-    auditDraftSafety(post, facts, profile);
-    const started = performance.now();
-    const report = auditDraftSafety(post, facts, profile);
-    expect(performance.now() - started).toBeLessThan(100);
-    expect(report.issues).toEqual([]);
+    const post = { hook: "Cron monitoring", body: "Users love it!\n".repeat(400) };
+    expect(auditDraftSafety(post, claims.map(fact), profile).issues).toEqual([]);
+    // Four times the praise may cost at most eight times the work. The
+    // fastest of several runs is compared, so a busy machine cannot fail it.
+    const growth = costGrowth((lines) => {
+      const body = "Users love it!\n".repeat(lines);
+      const facts = claims.map(fact);
+      // A new ledger each run, so every run does the work.
+      return () => auditDraftSafety({ hook: "Cron monitoring", body }, [...facts], profile);
+    }, 400);
+    expect(growth).toBeLessThan(8);
+  });
+
+  it("judges the same draft against the same ledger once", () => {
+    let read = 0;
+    const facts = claims.map((claim) => {
+      const counted = fact(claim);
+      Object.defineProperty(counted, "claim", {
+        enumerable: true,
+        get: () => {
+          read += 1;
+          return claim;
+        },
+      });
+      return counted;
+    });
+    const post = { hook: "Cron monitoring", body: "Only 3 spots left." };
+    const first = auditDraftSafety(post, facts, profile, "twitter");
+    const afterFirst = read;
+    expect(afterFirst).toBeGreaterThan(0);
+    const second = auditDraftSafety({ ...post }, facts, profile, "twitter");
+    expect(read).toBe(afterFirst);
+    expect(second).toEqual(first);
+    // A caller may change its copy without changing the next caller's.
+    second.issues.length = 0;
+    expect(auditDraftSafety(post, facts, profile, "twitter")).toEqual(first);
+    // Another draft, platform, ledger or profile is judged afresh.
+    auditDraftSafety({ ...post, body: "Only 4 spots left." }, facts, profile, "twitter");
+    const afterEdit = read;
+    expect(afterEdit).toBeGreaterThan(afterFirst);
+    auditDraftSafety(post, [...facts], profile, "twitter");
+    const afterLedger = read;
+    expect(afterLedger).toBeGreaterThan(afterEdit);
+    auditDraftSafety(post, facts, { ...profile }, "twitter");
+    expect(read).toBeGreaterThan(afterLedger);
   });
 });

@@ -44,6 +44,7 @@ describe("visible Agent entry and honest receipts", () => {
       onToggleEmailReminders: vi.fn(),
       onTogglePosted: vi.fn(),
       onRegenerate: vi.fn(),
+      onProposeRewrite: vi.fn(),
       onUpdatePost: vi.fn(),
       onUpdateStrategy: vi.fn(),
       onUpdateRecommendation: vi.fn(),
@@ -76,8 +77,8 @@ describe("visible Agent entry and honest receipts", () => {
       onSaveProject: vi.fn(),
     };
     const html = renderToStaticMarkup(createElement(ResultsView, props));
-    expect(html).toContain("Growth Agent");
-    expect(html).toContain("Complete experiment setup");
+    expect(html).toContain("Agent");
+    expect(html).toContain("Finish setup");
     expect(html).not.toContain("Start one research task");
   });
   it("does not label a skipped model step as a completed request", () => {

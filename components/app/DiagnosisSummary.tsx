@@ -1,68 +1,43 @@
 import { Card } from "@/components/ui/Card";
-import type { Fact, ProductProfile, SuccessContract } from "@/lib/types";
-import { successContractSummary } from "@/lib/successContract";
+import type { Fact, ProductProfile } from "@/lib/types";
+import { factCounts } from "@/lib/setupSummary";
 
 function SummaryField({ label, value }: { label: string; value?: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-        {label}
-      </dt>
-      <dd className="mt-1 text-sm leading-relaxed text-neutral-100">
+      <dt className="text-xs text-neutral-500">{label}</dt>
+      <dd className="mt-0.5 text-sm leading-snug text-neutral-100">
         {value?.trim() || <span className="text-neutral-500">Unknown</span>}
       </dd>
     </div>
   );
 }
 
-/** The Diagnose first screen is a decision summary, not a second report. It
- * shows only the product context needed to define the first experiment. */
+/** What the analysis found, in one glance: the three things the first
+ * experiment depends on and how much of the record is actually verified. The
+ * goal has its own section below; everything else is one closed row away. */
 export function DiagnosisSummary({
   profile,
   facts,
-  successContract,
 }: {
   profile: ProductProfile;
   facts: Fact[];
-  successContract?: SuccessContract;
 }) {
-  const verified = facts.filter(
-    (fact) => fact.status === "observed" || fact.status === "user-confirmed"
-  ).length;
-  const inferred = facts.filter((fact) => fact.status === "inferred").length;
-  const unknown = facts.filter((fact) => fact.status === "unknown").length;
+  const { verified, inferred, unknown } = factCounts(facts);
 
   return (
-    <Card className="border-accent-700/40 bg-accent-600/10 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-accent-300">
-            Diagnose
-          </p>
-          <h2 className="mt-1 text-xl font-semibold">Confirm the decision context</h2>
-          <p className="mt-1 text-xs text-neutral-400">
-            Correct only what changes the first experiment. The full evidence stays one
-            level down.
-          </p>
-        </div>
-        <span className="rounded-full border border-line bg-surface-2 px-3 py-1.5 text-xs text-neutral-300">
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="text-base font-semibold text-neutral-100">What we found</h2>
+        <p className="text-xs text-neutral-400">
           {verified} verified · {inferred} inferred · {unknown} unknown
-        </span>
+        </p>
       </div>
-      <dl className="mt-5 grid gap-4 sm:grid-cols-2">
+      <dl className="mt-3 grid gap-x-5 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,2fr)]">
         <SummaryField label="Product" value={profile.name} />
         <SummaryField label="Audience" value={profile.audience} />
         <SummaryField label="Main value" value={profile.valueProp} />
-        <SummaryField
-          label="Primary goal"
-          value={successContract?.primaryGoal ?? profile.conversionGoal}
-        />
       </dl>
-      {successContract && (
-        <p className="mt-4 border-t border-accent-700/30 pt-3 text-xs text-neutral-400">
-          Current decision rule: {successContractSummary(successContract)}
-        </p>
-      )}
     </Card>
   );
 }

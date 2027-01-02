@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import {
+  BEST_FIRST_TEST_LABEL,
+  PRODUCT_URL_LABEL,
+  TRUTH_CHECK_PASSED_LABEL,
+} from "@/lib/appLabels";
 import { getSupabase } from "@/lib/supabase/client";
 import {
   clearPreviewHandoff,
@@ -87,14 +92,14 @@ function GuestPreviewCard({
               : "bg-amber-500/10 text-amber-300"
           }`}
         >
-          {draft.report.ready ? "Truth check passed" : "Your edit needs a fix"}
+          {draft.report.ready ? TRUTH_CHECK_PASSED_LABEL : "Your edit needs a fix"}
         </span>
       </div>
 
       <div className="mt-5 rounded-lg border border-line bg-surface-2/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-neutral-100">
-            Best first test: {preview.channel.platformName}
+            {BEST_FIRST_TEST_LABEL}: {preview.channel.platformName}
           </h3>
           <span className="text-xs text-accent-300">fit {preview.channel.score}/100</span>
         </div>
@@ -247,21 +252,19 @@ export function AuthScreen({ onDemo }: { onDemo?: () => void }) {
             : "Evidence-first growth workspace"}
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-neutral-100 sm:text-4xl">
-          {previewEnabled
-            ? "Find your next growth experiment"
-            : "Build your next growth experiment"}
+          {previewEnabled ? "Find where to post first" : "Get people to try what you built"}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-neutral-400">
           {previewEnabled
             ? "Paste a public product page. PostBeacon will return one best-fit channel, why it fits, and one truth-checked draft—not a sprawling report."
-            : "Sign in to verify your product facts, choose one focused experiment, and learn what to do from the result."}
+            : "Sign in to verify your product facts, choose one place to post, and learn what to do from the result."}
         </p>
       </section>
 
       {previewEnabled && (
         <Card className="p-5 sm:p-6">
           <label htmlFor="guest-preview-url" className="mb-2 block text-sm font-medium">
-            Product URL
+            {PRODUCT_URL_LABEL}
           </label>
           <div className="flex flex-col gap-3 sm:flex-row">
             <input

@@ -1,44 +1,38 @@
 "use client";
 
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 
 export type DemoGuideStep = "prepare" | "publish" | "measure" | "learn";
 
 const STEPS: Array<{
   id: DemoGuideStep;
-  label: string;
   title: string;
   body: string;
   action: string;
 }> = [
   {
     id: "prepare",
-    label: "Prepare",
-    title: "Start with one evidence-backed move",
-    body: "See why this channel was chosen, which verified facts support the draft, and what signal the experiment is meant to test.",
+    title: "Start with the draft",
+    body: "One channel was chosen for this product and one post is written from its confirmed facts.",
     action: "Show me the draft",
   },
   {
     id: "publish",
-    label: "Publish",
-    title: "Review before anything goes live",
-    body: "Try a hook, edit the copy, and confirm a manual publish. PostBeacon never posts or claims success on your behalf.",
-    action: "Try the publish step",
+    title: "Post it yourself, then record it",
+    body: "Pick a version, edit it, and record the draft on screen as posted. PostBeacon never posts for you and never claims a result.",
+    action: "Try recording a post",
   },
   {
     id: "measure",
-    label: "Measure",
-    title: "Record an honest result",
-    body: "Add the example 24h signal. Missing metrics stay empty, and a real zero remains a valid result.",
-    action: "Record the example result",
+    title: "Add an honest result",
+    body: "In your own project this check opens a day after you post. A number you leave empty stays empty, and a real zero is a valid result.",
+    action: "Add the example result",
   },
   {
     id: "learn",
-    label: "Learn",
-    title: "See what changes next",
-    body: "Read the explainable verdict, see the learning added to the project, and open the next recommended experiment.",
-    action: "Show the next experiment",
+    title: "See what to do next",
+    body: "The 24h result is a first signal; the 72h check is the one that decides. See what the result says and the follow-ups you could choose.",
+    action: "Show the follow-up choices",
   },
 ];
 
@@ -56,10 +50,11 @@ export interface DemoGuideProps {
 }
 
 /**
- * The example project's one strip of chrome: the fictional-example notice and a
- * controlled walkthrough. The parent owns all ephemeral navigation and durable
- * workspace state, so the guide can never drift from the actual
- * Prepare → Publish → Measure → Learn lifecycle.
+ * The example project's one strip: the fictional-example notice and a
+ * controlled walkthrough, kept to one line of chrome so it never pushes the
+ * task out of the first screen. What a step shows is behind "About this
+ * step". The parent owns all navigation and workspace state, so the guide
+ * cannot drift from what the page really does.
  */
 export function DemoGuide({
   currentStep,
@@ -72,17 +67,19 @@ export function DemoGuide({
   const activeIndex = STEPS.findIndex((step) => step.id === currentStep);
   const active = STEPS[activeIndex] ?? STEPS[0];
   const tryOwn = (
-    <Button type="button" size="sm" variant="outline" touch onClick={onTryOwn}>
-      Try your own URL →
+    <Button type="button" size="sm" variant="ghost" touch onClick={onTryOwn}>
+      Try your own URL
     </Button>
   );
 
   if (!open) {
     return (
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-2 text-xs text-accent-200">
+      <div className="no-print flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-1.5 text-[13px] text-neutral-300">
         <span>
-          <span className="font-semibold">Fictional example · never saved.</span> It makes
-          no model calls and never posts anything.
+          <span className="font-semibold text-neutral-100">
+            Fictional example · never saved.
+          </span>{" "}
+          It makes no model calls and never posts anything.
         </span>
         {tryOwn}
       </div>
@@ -90,27 +87,31 @@ export function DemoGuide({
   }
 
   return (
-    <Card
-      className="no-print border-accent-500/40 bg-accent-600/5 px-4 py-2"
+    <div
+      className="no-print rounded-lg border border-line px-3 py-1.5"
       role="region"
       aria-label="Example walkthrough"
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-56" aria-live="polite">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-300">
-            Example · Step {activeIndex + 1} of {STEPS.length} · {active.label}
-          </p>
-          <h2 className="mt-0.5 text-sm font-semibold text-neutral-100">{active.title}</h2>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p
+          className="min-w-0 flex-1 basis-56 text-[13px] text-neutral-300"
+          aria-live="polite"
+        >
+          <span className="font-semibold text-neutral-100">
+            Fictional example · never saved.
+          </span>{" "}
+          Step {activeIndex + 1} of {STEPS.length}: {active.title}
+        </p>
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             type="button"
             size="sm"
+            variant="outline"
             touch
             onClick={() => onPrimaryAction(active.id)}
             disabled={busy}
           >
-            {busy ? "Updating example…" : `${active.action} →`}
+            {busy ? "Updating example…" : active.action}
           </Button>
           <Button
             type="button"
@@ -126,12 +127,14 @@ export function DemoGuide({
           {tryOwn}
         </div>
       </div>
-      <p className="mt-1 text-xs leading-snug text-neutral-400">
-        {active.body}{" "}
-        <span className="text-neutral-500">
-          Fictional example: never saved, no model calls, nothing posted.
-        </span>
-      </p>
-    </Card>
+      <details className="text-[13px] text-neutral-400">
+        <summary className="cursor-pointer py-0.5 max-sm:flex max-sm:min-h-11 max-sm:items-center">
+          About this step
+        </summary>
+        <p className="pb-1 leading-snug">
+          {active.body} No model calls are made and nothing is posted.
+        </p>
+      </details>
+    </div>
   );
 }

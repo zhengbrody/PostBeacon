@@ -1,15 +1,30 @@
 /**
  * M29.0 THE navigation of /app, derived. One function decides which mode the
  * page is in, which items exist, which one is current and what a click on each
- * does. The sidebar, the bottom bar and the header's Setup link all render this
- * result; none of them keeps its own list.
+ * does. The sidebar, the bottom bar and the header's Product link all render
+ * this result; none of them keeps its own list.
+ *
+ * M30.1: four destinations (Home, Agent, Campaigns, Results) and the Product
+ * link. Progress and Review are one surface now; their old ids still open it.
  */
 
 /** The four steps of the flow (structurally the reducer's `Step`). */
 export type NavStep = "input" | "profile" | "strategy" | "results";
 
-/** What the workspace can show once a plan exists. */
-export type Surface = "today" | "agent" | "plan" | "timeline" | "review";
+/**
+ * What the workspace can show once a plan exists. `today` is Home and `plan`
+ * is Campaigns: the ids predate the labels and stay, so nothing that names
+ * them has to change.
+ */
+export type Surface = "today" | "agent" | "plan" | "results";
+
+/** Ids from before M30.1. Both open Results. */
+export type LegacySurface = "timeline" | "review";
+
+/** The surface an id names today; an old id opens what replaced it. */
+export function toSurface(id: Surface | LegacySurface): Surface {
+  return id === "timeline" || id === "review" ? "results" : id;
+}
 
 export type AppNavId = Surface | "setup";
 
@@ -21,7 +36,7 @@ export interface AppNavItem {
   label: string;
   active: boolean;
   enabled: boolean;
-  /** Check-ins waiting; absent when there are none. */
+  /** Things waiting for the founder; absent when there are none. */
   count?: number;
 }
 
@@ -29,27 +44,30 @@ export interface AppNav {
   mode: AppNavMode;
   /** The Stepper shows on every setup step, in either mode. */
   showStepper: boolean;
-  /** Empty in setup mode. Workspace order: the five surfaces, then Setup. */
+  /** Empty in setup mode. Workspace order: the four surfaces, then Product. */
   items: AppNavItem[];
 }
 
 export interface AppNavInput {
   step: NavStep;
-  surface: Surface;
+  surface: Surface | LegacySurface;
   hasResult: boolean;
   reachable: readonly NavStep[];
-  /** Today's badge: 24h/72h check-ins that are due. */
-  dueRecordCount: number;
+  /**
+   * Home's badge: what waits for the founder there. Since M30.0 it is the
+   * next-move decision's count: due results (an invitation's check-ins
+   * included), confirmed follow-ups and work waiting for review.
+   */
+  waitingCount: number;
 }
 
 export const DEFAULT_SURFACE: Surface = "today";
 
 const SURFACES: ReadonlyArray<{ id: Surface; label: string }> = [
-  { id: "today", label: "Today" },
+  { id: "today", label: "Home" },
   { id: "agent", label: "Agent" },
-  { id: "plan", label: "Library" },
-  { id: "timeline", label: "Progress" },
-  { id: "review", label: "Review" },
+  { id: "plan", label: "Campaigns" },
+  { id: "results", label: "Results" },
 ];
 
 /**
@@ -76,25 +94,25 @@ export function sameNavContext(a: NavContext, b: NavContext): boolean {
 /**
  * The surface after the context changed. It survives only inside one
  * workspace: leaving for a setup step, another account, another project or
- * the example returns it to Today. A project's first save (no id, then an id)
+ * the example returns it to Home. A project's first save (no id, then an id)
  * is the same project. Entering the workspace keeps what was just chosen, so
  * a nav click from a setup step lands where it points.
  */
 export function surfaceAfter(
   prev: NavContext,
   next: NavContext,
-  surface: Surface
+  surface: Surface | LegacySurface
 ): Surface {
   const sameProject = prev.projectId === next.projectId || prev.projectId === "";
   return next.inWorkspace &&
     prev.userId === next.userId &&
     prev.demo === next.demo &&
     sameProject
-    ? surface
+    ? toSurface(surface)
     : DEFAULT_SURFACE;
 }
 
-/** Setup opens Diagnose; a plan without a profile falls back to Analyze. */
+/** Product opens Diagnose; a plan without a profile falls back to Analyze. */
 function setupStep(reachable: readonly NavStep[]): NavStep {
   return reachable.includes("profile") ? "profile" : "input";
 }
@@ -105,16 +123,17 @@ export function deriveAppNav(input: AppNavInput): AppNav {
   if (mode === "setup") return { mode, showStepper: true, items: [] };
 
   const workspaceOpen = input.reachable.includes("results");
+  const surface = toSurface(input.surface);
   const items: AppNavItem[] = SURFACES.map(({ id, label }) => ({
     id,
     label,
-    active: !onSetupStep && input.surface === id,
+    active: !onSetupStep && surface === id,
     enabled: workspaceOpen,
-    ...(id === "today" && input.dueRecordCount > 0 ? { count: input.dueRecordCount } : {}),
+    ...(id === "today" && input.waitingCount > 0 ? { count: input.waitingCount } : {}),
   }));
   items.push({
     id: "setup",
-    label: "Setup",
+    label: "Product",
     active: onSetupStep,
     enabled: input.reachable.includes(setupStep(input.reachable)),
   });
@@ -123,12 +142,12 @@ export function deriveAppNav(input: AppNavInput): AppNav {
 
 /** Where a click on a nav item leads. `null`: the item cannot be opened. */
 export function appNavTarget(
-  id: AppNavId,
+  id: AppNavId | LegacySurface,
   reachable: readonly NavStep[]
 ): { step: NavStep; surface?: Surface } | null {
   if (id === "setup") {
     const step = setupStep(reachable);
     return reachable.includes(step) ? { step } : null;
   }
-  return reachable.includes("results") ? { step: "results", surface: id } : null;
+  return reachable.includes("results") ? { step: "results", surface: toSurface(id) } : null;
 }

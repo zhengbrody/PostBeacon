@@ -120,9 +120,9 @@ describe("privacy single source stays complete", () => {
     expect(handoff?.deletion).toContain("does not delete external");
   });
 
-  it("discloses revocable daily research without promising constant execution or silent fallback", () => {
+  it("discloses revocable daily search without promising constant execution or silent fallback", () => {
     const daily = DATA_CATEGORIES.find((item) =>
-      item.what.startsWith("Daily research authorizations")
+      item.what.startsWith("Daily search authorizations")
     );
     expect(daily?.why).toContain("one OpenAI request");
     expect(daily?.why).toContain("No automatic publication");

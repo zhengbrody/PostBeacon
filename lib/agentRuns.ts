@@ -127,7 +127,7 @@ export function agentRunMessage(run: AgentRun): string {
   if (run.status === "failed")
     return `${run.failureMessage ?? "Research stopped."} Your plan is unchanged. A new task requires an explicit request and reservation.`;
   if (run.autonomous && run.interrupted && run.searchAttempted)
-    return "Daily research stopped after its one search attempt was reserved. Search and model work will not be repeated automatically; review the saved receipt.";
+    return "Daily search stopped after its one search attempt was reserved. Search and model work will not be repeated automatically; review the saved receipt.";
   if (run.interrupted && run.modelAttempted)
     return "Execution was interrupted after the model request was reserved. Its outcome is unknown; it will not be automatically repeated.";
   if (run.interrupted)
@@ -140,7 +140,7 @@ export function agentRunMessage(run: AgentRun): string {
       : "Recovery deadline or attempt limit reached. This task will not restart; review its receipts and explicitly prepare a new task.";
   if (run.status === "ready")
     if (run.autonomous && !run.research)
-      return "Daily research completed without usable verified sources. No invitation was invented or queued. This is not evidence of no demand.";
+      return "Daily search completed without usable verified sources. No invitation was invented or queued. This is not evidence of no demand.";
   if (run.status === "ready")
     return run.research?.opportunities.length
       ? "Research is ready for your review. Nothing has been queued or published."

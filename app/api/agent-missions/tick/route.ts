@@ -13,13 +13,13 @@ const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
-  if (!secret) return json({ error: "Daily research dispatch is not configured." }, 503);
+  if (!secret) return json({ error: "Daily search dispatch is not configured." }, 503);
   if (bearer(req) !== secret) return json({ error: "Unauthorized." }, 401);
   try {
     if (!agentMissionsEnabled()) return json({ enabled: false, reserved: 0, skipped: 0 });
     const sb = getServiceSupabase();
     if (!sb)
-      throw new PublicError("Daily research requires verified persistent storage.", 503);
+      throw new PublicError("Daily search requires verified persistent storage.", 503);
     const { reserved, skipped, failed = 0 } = await reserveDueAgentMissions(sb);
     if (reserved.length)
       after(async () => {
@@ -44,6 +44,6 @@ export async function GET(req: NextRequest) {
     }
     return json({ enabled: true, reserved: reserved.length, skipped });
   } catch (error) {
-    return apiError(error, "Daily research dispatch failed. No automatic retry.");
+    return apiError(error, "Daily search dispatch failed. No automatic retry.");
   }
 }

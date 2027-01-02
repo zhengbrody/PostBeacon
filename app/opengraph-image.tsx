@@ -1,9 +1,10 @@
 import { ImageResponse } from "next/og";
+import { AUDIENCE, HEADLINE, SITE_TITLE } from "@/components/landing/copy";
 
 // Generated share card — no static asset to maintain; renders the brand in code.
 // Node runtime, consistent with the rest of the app.
 export const runtime = "nodejs";
-export const alt = "PostBeacon — know the next growth move, then learn from it.";
+export const alt = SITE_TITLE;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -17,7 +18,7 @@ export default function OpengraphImage() {
         flexDirection: "column",
         justifyContent: "center",
         padding: "80px",
-        background: "radial-gradient(circle at 22% 12%, #1e1b4b 0%, #07070b 55%)",
+        background: "#07070b",
         color: "#e9e9ee",
         fontFamily: "sans-serif",
       }}
@@ -34,15 +35,15 @@ export default function OpengraphImage() {
           lineHeight: 1.05,
           letterSpacing: -2,
           maxWidth: 920,
-          backgroundImage: "linear-gradient(90deg, #c4b5fd, #8b5cf6)",
-          backgroundClip: "text",
-          color: "transparent",
+          display: "flex",
+          flexDirection: "column",
         }}
       >
-        Know what to do next. Learn from what happens.
+        <span>{HEADLINE[0]}</span>
+        <span>{HEADLINE[1]}</span>
       </div>
       <div style={{ marginTop: 34, fontSize: 30, color: "#a1a1aa", maxWidth: 840 }}>
-        Verified facts → one focused experiment → a real result → the next move.
+        {`${AUDIENCE}. You post it yourself; nothing is posted automatically.`}
       </div>
     </div>,
     { ...size }

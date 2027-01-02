@@ -99,8 +99,8 @@ async function mount(patch: Partial<ComponentProps<typeof DailyResearchMission>>
         if (!checkbox.checked) checkbox.click();
     });
   const setup = async () => {
-    await edit("Daily research public search queries", "background job failure alerts");
-    await edit("Daily research allowed domains", "example.org");
+    await edit("Daily search public search queries", "background job failure alerts");
+    await edit("Daily search allowed domains", "example.org");
     await approve();
   };
   return {
@@ -121,7 +121,7 @@ async function mount(patch: Partial<ComponentProps<typeof DailyResearchMission>>
   };
 }
 
-describe("daily research delegation UI", () => {
+describe("daily search delegation UI", () => {
   it("requires explicit approvals, previews authorization/pause with no network or storage", async () => {
     const storage = vi.spyOn(Storage.prototype, "setItem");
     const ui = await mount();
@@ -141,7 +141,7 @@ describe("daily research delegation UI", () => {
       expect(ui.container.querySelector('[role="status"]')?.textContent).toContain(
         "No search, model or scheduler call occurred"
       );
-      await act(async () => ui.button("Pause daily research").click());
+      await act(async () => ui.button("Pause daily search").click());
       expect(ui.container.querySelector('[role="status"]')?.textContent).toContain(
         "Example paused"
       );
@@ -157,7 +157,7 @@ describe("daily research delegation UI", () => {
     const ui = await mount();
     try {
       await ui.setup();
-      await ui.edit("Daily research feedback question", "Which task was unclear?");
+      await ui.edit("Daily search feedback question", "Which task was unclear?");
       expect(
         [
           ...ui.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
@@ -204,8 +204,8 @@ describe("daily research delegation UI", () => {
     const ui = await mount({ demo: false });
     try {
       expect(ui.button("Check now").disabled).toBe(true);
-      expect(ui.button("Pause daily research").disabled).toBe(false);
-      await act(async () => ui.button("Pause daily research").click());
+      expect(ui.button("Pause daily search").disabled).toBe(false);
+      await act(async () => ui.button("Pause daily search").click());
       expect(ui.container.querySelector('[role="status"]')?.textContent).toContain(
         "Daily authorization paused"
       );
@@ -363,11 +363,11 @@ describe("daily research delegation UI", () => {
     const ui = await mount();
     try {
       await ui.setup();
-      await ui.edit("Daily research public search queries", "find person@example.org");
+      await ui.edit("Daily search public search queries", "find person@example.org");
       await ui.approve();
       expect(ui.button("Preview daily authorization").disabled).toBe(true);
-      await ui.edit("Daily research public search queries", "public background job tools");
-      await ui.edit("Daily research allowed domains", "reddit.com");
+      await ui.edit("Daily search public search queries", "public background job tools");
+      await ui.edit("Daily search allowed domains", "reddit.com");
       await ui.approve();
       expect(ui.button("Preview daily authorization").disabled).toBe(true);
       expect(calls.agentMissionCommand).not.toHaveBeenCalled();

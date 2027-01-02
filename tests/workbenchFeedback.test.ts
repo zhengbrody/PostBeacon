@@ -19,10 +19,10 @@ describe("draft feedback follows actual content, not unrelated loading", () => {
       posted: {},
       loading: false,
       onUpdatePost: vi.fn(),
-      onRegenerate: vi.fn(),
+      onProposeRewrite: vi.fn(),
       onPublish: vi.fn(),
       onAskCopilot: vi.fn(),
-      onOpenLibrary: vi.fn(),
+      onOpenCampaigns: vi.fn(),
     };
     const render = async (patch: Partial<typeof props>) =>
       act(async () =>
@@ -33,6 +33,7 @@ describe("draft feedback follows actual content, not unrelated loading", () => {
       await render({ loading: true });
       await render({ loading: false });
       expect(container.textContent).not.toContain("Fresh draft generated");
+      expect(container.textContent).not.toContain("Another version is ready");
       await render({ loading: true });
       const content = {
         ...props.content,
@@ -40,8 +41,12 @@ describe("draft feedback follows actual content, not unrelated loading", () => {
           i ? post : { ...post, body: post.body + " New version." }
         ),
       };
+      // A draft changed by the page shows its new text; the card claims no
+      // rewrite of its own and offers nothing to undo.
       await render({ loading: false, content });
-      expect(container.textContent).toContain("Fresh draft generated");
+      expect(container.textContent).toContain("New version.");
+      expect(container.textContent).not.toContain("You are using the rewrite");
+      expect(container.textContent).not.toContain("Undo");
     } finally {
       await act(async () => root.unmount());
       container.remove();

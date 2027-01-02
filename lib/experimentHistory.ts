@@ -8,12 +8,18 @@ import type {
   OutcomeCheckpoint,
   WorkspaceState,
 } from "./types";
-import { normalizeSuccessContract, OUTCOME_METRICS } from "./successContract";
+import {
+  isFinalContractCheckpoint,
+  normalizeSuccessContract,
+  OUTCOME_METRICS,
+} from "./successContract";
 import { asRecord, asRecordList, asString } from "./coerce";
 import {
   normalizeOpportunityResearch,
   normalizeTrialSnapshot,
 } from "./opportunityResearch";
+
+const VERDICT_CALLS = ["supported", "promising", "weak", "no-signal"];
 
 /** Missing/null/non-numeric observations remain unknown after hydration. */
 export function normalizeOutcome(value: unknown): Outcome | undefined {
@@ -47,10 +53,9 @@ export function normalizeOutcome(value: unknown): Outcome | undefined {
         : []
     )
   );
+  const correction = asRecord(item.correction);
   const verdict = asRecord(item.verdict);
-  const hasVerdict = ["supported", "promising", "weak", "no-signal"].includes(
-    asString(verdict.call)
-  );
+  const hasVerdict = VERDICT_CALLS.includes(asString(verdict.call));
   return {
     id: asString(item.id).slice(0, 80),
     checkpoint: checkpoint as OutcomeCheckpoint,
@@ -59,6 +64,21 @@ export function normalizeOutcome(value: unknown): Outcome | undefined {
     ...(unavailableMetrics.length ? { unavailableMetrics } : {}),
     ...(invalidatedReason ? { invalidatedReason } : {}),
     qualitativeFeedback: asString(item.qualitativeFeedback).slice(0, 6000) || undefined,
+    ...(asString(correction.previousRecordedAt)
+      ? {
+          correction: {
+            replacedAt: asString(correction.replacedAt).slice(0, 40),
+            previousRecordedAt: asString(correction.previousRecordedAt).slice(0, 40),
+            ...(VERDICT_CALLS.includes(asString(correction.previousCall))
+              ? { previousCall: correction.previousCall as ExperimentVerdict["call"] }
+              : {}),
+            count:
+              typeof correction.count === "number" && correction.count >= 1
+                ? Math.min(Math.floor(correction.count), 99)
+                : 1,
+          },
+        }
+      : {}),
     ...(hasVerdict
       ? {
           verdict: {
@@ -143,6 +163,27 @@ export function completedScheduledVerdict(
   return hasScheduled && !experiment.outcomes.some((item) => item.verdict)
     ? experiment.verdict
     : undefined;
+}
+
+/**
+ * A COMPLETED experiment (the weekly count, "experiments completed"): the read
+ * at the check that decides, which is the goal's own window (72h unless the
+ * goal is judged at 24h). A 24h first signal is a result, not a completed
+ * loop. Old projects with one experiment-level verdict count as before.
+ */
+export function completedLoopVerdict(
+  experiment: Experiment
+): ExperimentVerdict | undefined {
+  const verdict = completedScheduledVerdict(experiment);
+  if (!verdict) return undefined;
+  if (!experiment.outcomes.some((item) => item.verdict)) return verdict;
+  const window = experiment.successContract?.evaluationWindow ?? "72h";
+  return experiment.outcomes.findLast(
+    (outcome) =>
+      isFinalContractCheckpoint(outcome.checkpoint, window) &&
+      outcome.verdict !== undefined &&
+      outcome.verdict.assessment !== "insufficient"
+  )?.verdict;
 }
 
 /** Explicit v7 compatibility migration. It never fabricates checkpoint

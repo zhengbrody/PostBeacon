@@ -91,7 +91,7 @@ export function StrategyView({
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
                 {choiceRank === 1
-                  ? "Recommended next experiment"
+                  ? "Recommended next post"
                   : `Selected alternative · ranked #${choiceRank}`}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -169,7 +169,7 @@ export function StrategyView({
             {loading
               ? "Preparing…"
               : choicePrepared
-                ? "Prepare this experiment →"
+                ? "Prepare this post →"
                 : "Example draft not included"}
           </Button>
         </div>

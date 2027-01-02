@@ -355,7 +355,7 @@ export function impactOf(a: ProposedAction, ctx: ActionContext): string {
       const live = ctx.workspace.experiments.filter(
         (e) => e.platformId === a.platformId && e.status !== "stopped"
       ).length;
-      return `Stops ${live} experiment${live === 1 ? "" : "s"} on this channel; its check-ins leave Today. Drafts are kept.`;
+      return `Stops ${live} experiment${live === 1 ? "" : "s"} on this channel; its check-ins leave Home. Drafts are kept.`;
     }
   }
 }

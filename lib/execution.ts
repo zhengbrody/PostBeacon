@@ -1,4 +1,6 @@
 import { checkpointDueMs } from "./checkpoints";
+import { zeroWithUnknownReach } from "./resultLabels";
+import { signalLabel } from "./successContract";
 import type { Experiment, OutcomeCheckpoint, WorkspaceState } from "./types";
 import {
   completedScheduledVerdict,
@@ -26,21 +28,41 @@ export interface ExperimentLifecycle {
   countdown?: string;
 }
 
-const stepsFor = (
-  measure: boolean,
-  learn: boolean,
-  active: ExecutionStepId
+/**
+ * The four steps in the founder's words. The third is done with any recorded
+ * check (the 24h one is a first signal); the fourth with the deciding one.
+ */
+const STEP_LABELS: Record<ExecutionStepId, string> = {
+  prepare: "Draft",
+  publish: "Post",
+  measure: "First signal",
+  learn: "Decision",
+};
+
+export const stepsFor = (
+  active: ExecutionStepId,
+  done: { published?: boolean; measure?: boolean; learn?: boolean } = {}
 ): ExecutionStep[] =>
   (["prepare", "publish", "measure", "learn"] as const).map((id) => ({
     id,
-    label: id[0].toUpperCase() + id.slice(1),
+    label: STEP_LABELS[id],
     done:
       id === "prepare" ||
-      id === "publish" ||
-      (id === "measure" && measure) ||
-      (id === "learn" && learn),
+      (id === "publish" && done.published !== false) ||
+      (id === "measure" && Boolean(done.measure)) ||
+      (id === "learn" && Boolean(done.learn)),
     active: id === active,
   }));
+
+/**
+ * The one sentence that sets the two checks apart. Each surface that shows or
+ * awaits a result prints it once. A goal judged at 24h says so instead.
+ */
+export function checkpointExplainer(window: "24h" | "72h" = "72h"): string {
+  return window === "24h"
+    ? "Your goal is judged at the 24h check; the 72h check shows whether the result held."
+    : "The 24h check is a first signal; the 72h check is the one that decides what to do next.";
+}
 
 export function formatCountdown(ms: number): string {
   if (ms <= 0) return "due now";
@@ -62,19 +84,23 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
   const verdict = effectiveExperimentVerdict(exp);
   const verdictDetail = verdict
     ? hasHistoricalFinalVerdict(exp)
-      ? `Historical final verdict: ${verdict.reason} The original checkpoint is unavailable.`
+      ? `${verdict.reason} This result was saved before PostBeacon recorded which check it came from.`
       : verdict.reason
     : undefined;
-  const learned = Boolean(completedScheduledVerdict(exp));
+  const window = exp.successContract?.evaluationWindow ?? "72h";
+  // Learn is the deciding read: the goal's own check, or the 72h one. A 24h
+  // first signal measures; it does not finish the loop.
+  const learned =
+    Boolean(completedScheduledVerdict(exp)) && (has72 || (window === "24h" && has24));
 
   if (exp.status === "stopped") {
     return {
-      steps: stepsFor(measured, learned, "learn"),
+      steps: stepsFor("learn", { measure: measured, learn: learned }),
       headline:
         verdict?.assessment === "invalidated"
-          ? "Experiment invalidated"
-          : "Experiment stopped",
-      detail: verdictDetail ?? "This channel experiment was stopped.",
+          ? "This post is not counted"
+          : "This post was stopped",
+      detail: verdictDetail ?? "You stopped this post.",
       due: false,
       complete: true,
     };
@@ -82,11 +108,12 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
 
   if (has72) {
     return {
-      steps: stepsFor(true, learned, "learn"),
-      headline:
-        verdict?.assessment === "insufficient"
-          ? "Measurement incomplete — evidence unavailable"
-          : "Experiment complete",
+      steps: stepsFor("learn", { measure: true, learn: learned }),
+      headline: zeroWithUnknownReach(verdict)
+        ? "72h recorded: zero, and reach is unknown"
+        : verdict?.assessment === "insufficient"
+          ? "72h recorded, but the main number was not measured"
+          : "The deciding result is in",
       detail: verdictDetail ?? "The final 72h result is recorded.",
       due: false,
       complete: true,
@@ -99,21 +126,27 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
   const due = remaining <= 0;
 
   return {
-    steps: stepsFor(measured, learned, due ? "measure" : learned ? "learn" : "measure"),
+    steps: stepsFor(due ? "measure" : learned ? "learn" : "measure", {
+      measure: measured,
+      learn: learned,
+    }),
     headline: due
       ? `${checkpoint} result check is ready`
       : hasEarly && !has24
-        ? `Early read saved · ${checkpoint} check in ${formatCountdown(remaining)}`
-        : learned
-          ? `Early read captured · final ${checkpoint} check in ${formatCountdown(remaining)}`
+        ? `Note saved · ${checkpoint} check in ${formatCountdown(remaining)}`
+        : has24
+          ? `24h result recorded · ${checkpoint} check in ${formatCountdown(remaining)}`
           : `${checkpoint} result check in ${formatCountdown(remaining)}`,
+    // What was seen. What to do next is the next move's sentence
+    // (lib/nextMove.ts), and what the two checks mean is said once per screen
+    // by the surface (`checkpointExplainer`), never repeated here.
     detail: due
       ? "Record what happened. Missing metrics can stay blank."
       : hasEarly && !has24
-        ? `${verdict?.advice ?? "The early signal is saved."} The scheduled check remains open.`
-        : learned
-          ? (verdict?.advice ?? "The early result is saved; the final read will refine it.")
-          : "The post is live. PostBeacon is waiting for a useful signal window instead of guessing early.",
+        ? "Your note is saved; it is not a result."
+        : has24
+          ? (verdict?.reason ?? "The 24h result is saved.")
+          : "The post is live and no check is open yet.",
     nextCheckpoint: checkpoint,
     dueAt: new Date(dueAtMs).toISOString(),
     due,
@@ -153,4 +186,47 @@ const PUBLISH_DESTINATIONS: Record<string, string> = {
 
 export function publishDestination(platformId: string): string | undefined {
   return PUBLISH_DESTINATIONS[platformId];
+}
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/** "today at 14:05", "tomorrow at 14:05", "on Thu 7 Jan at 14:05" — local time. */
+export function checkWhen(dueAt: string, now: Date): string {
+  const due = new Date(dueAt);
+  const time = due.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (sameDay(due, now)) return `today at ${time}`;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (sameDay(due, tomorrow)) return `tomorrow at ${time}`;
+  const day = due.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return `on ${day} at ${time}`;
+}
+
+const brief = (value: string, max: number) => {
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+};
+
+/**
+ * What to look for once a post is live: the audience and the goal's signal the
+ * founder set when it was published. Fixed wording, no model, no forecast.
+ */
+export function watchFor(experiment: Experiment): string[] {
+  const audience = experiment.snapshot?.audience?.trim();
+  const contract = experiment.successContract ?? experiment.snapshot?.successContract;
+  return [
+    audience
+      ? `Replies from ${brief(audience, 80)}`
+      : "Replies from the people you wrote it for",
+    contract
+      ? `${signalLabel(contract)}: the number your goal is read by`
+      : "Anything you can count: replies, clicks, signups",
+    "Questions about how it works",
+  ];
 }

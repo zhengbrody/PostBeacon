@@ -1,14 +1,11 @@
 "use client";
 
-import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
-import { OutreachCard } from "@/components/app/results/OutreachCard";
-import { RoundCard } from "@/components/app/results/RoundCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useLaunchFlow, type Step } from "@/hooks/useLaunchFlow";
 import { useAutosave } from "@/hooks/useAutosave";
 import { Stepper } from "@/components/app/Stepper";
-import { AppBottomBar, AppSidebar, SetupNavLink } from "@/components/app/AppNav";
+import { AppBottomBar, AppSidebar, ProductNavLink } from "@/components/app/AppNav";
 import {
   DEFAULT_SURFACE,
   appNavTarget,
@@ -19,23 +16,28 @@ import {
   type AppNavId,
   type Surface,
 } from "@/lib/appNav";
-import { deriveToday } from "@/lib/today";
+import { decideNextMove, type NextMoveDecision } from "@/lib/nextMove";
+import { useNow } from "@/hooks/useNow";
 import { AgentPlanCard } from "@/components/app/AgentPlanCard";
 import { deriveAgentPlan, type AgentAction } from "@/lib/agentPlan";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { UrlStep } from "@/components/app/UrlStep";
-import { ProfileForm } from "@/components/app/ProfileForm";
-import { FactLedger } from "@/components/app/FactLedger";
-import { LaunchSetup } from "@/components/app/LaunchSetup";
-import { SourceCoverageReceipt } from "@/components/app/SourceCoverageReceipt";
-import { DiagnosisSummary } from "@/components/app/DiagnosisSummary";
-import { EvidenceReview } from "@/components/app/EvidenceReview";
+import { DiagnoseStep } from "@/components/app/DiagnoseStep";
+import { DEMO_PROJECT } from "@/lib/demo";
+import { diagnoseToolForStep, exampleStrategyNotice } from "@/lib/setupSummary";
+import type { ToolId } from "@/lib/toolStatus";
 import { StrategyView } from "@/components/app/StrategyView";
 import { ResultsView } from "@/components/app/ResultsView";
 import { ProjectBar } from "@/components/app/ProjectBar";
 import { Paywall } from "@/components/app/Paywall";
 import { HistoryGuardDialog } from "@/components/app/HistoryGuardDialog";
-import { historyAtRisk, type HistoryGuardAction } from "@/lib/historyGuard";
+import {
+  historyAtRisk,
+  productChange,
+  type HistoryGuardAction,
+  type ProductChange,
+} from "@/lib/historyGuard";
+import { NEWER_SCHEMA_MESSAGE } from "@/lib/schemaVersion";
 import { UsageBadge } from "@/components/app/UsageBadge";
 import { FeedbackCTA } from "@/components/app/FeedbackCTA";
 import { CopilotPanel, type CopilotOpenRequest } from "@/components/app/CopilotPanel";
@@ -64,11 +66,14 @@ export default function AppPage() {
     !authLoading && shouldResetForAccountBoundary(settledUserId, userId);
   const f = useLaunchFlow(authLoading ? undefined : userId);
   const { resetAccountBoundary } = f;
-  const { lastSaved, saveError, saving, leaving, saveNow, flush } = useAutosave(f, {
-    userId,
-    supabase,
-    loading: authLoading || boundaryPending,
-  });
+  const { lastSaved, saveError, saving, leaving, saveNow, flush, discard } = useAutosave(
+    f,
+    {
+      userId,
+      supabase,
+      loading: authLoading || boundaryPending,
+    }
+  );
   // An edit still waiting in the autosave debounce is written before the
   // founder leaves this project. If that save fails they stay where they are,
   // next to the save error, instead of losing the edit.
@@ -183,7 +188,7 @@ export default function AppPage() {
     []
   );
   // A different step or surface is a different page: it starts at its top.
-  // Jumps inside one surface (the trial kit row, a publish receipt) keep the
+  // Jumps inside one surface (the trial invitation row, a publish receipt) keep the
   // founder where they are.
   const shownView = useRef({ step, surface });
   useEffect(() => {
@@ -198,20 +203,49 @@ export default function AppPage() {
     if (result) steps.push("results");
     return steps;
   }, [f.profile, strategy, result]);
-  const dueRecordCount = useMemo(
+  const now = useNow();
+  const agentRuns = f.growthAgent.runs;
+  const agentChecked = !f.growthAgent.checking && !f.growthAgent.error;
+  // M30.0 the one next move: the Today count and the agent plan's heading
+  // read the same decision the workspace shows.
+  const nextMove = useMemo(
     () =>
       result
-        ? deriveToday({ launchDate, strategy, result, workspace }, new Date())
-            .dueRecordCount
-        : 0,
-    [launchDate, strategy, result, workspace]
+        ? decideNextMove(
+            {
+              launchDate,
+              strategy,
+              result,
+              workspace,
+              profile: f.profile,
+              facts: f.facts,
+              memory: f.memory,
+              productUrl: f.url,
+              remote: { runs: agentRuns, checked: agentChecked },
+            },
+            now
+          )
+        : undefined,
+    [
+      launchDate,
+      strategy,
+      result,
+      workspace,
+      f.profile,
+      f.facts,
+      f.memory,
+      f.url,
+      agentRuns,
+      agentChecked,
+      now,
+    ]
   );
   const nav = deriveAppNav({
     step,
     surface,
     hasResult: Boolean(result) && !checkingAuth && !needsAuth,
     reachable,
-    dueRecordCount,
+    waitingCount: nextMove?.attentionCount ?? 0,
   });
   const navigate = (id: AppNavId) => {
     const target = appNavTarget(id, reachable);
@@ -228,11 +262,14 @@ export default function AppPage() {
   );
 
   return (
+    // Below `lg` the workspace keeps room under the page for the bottom bar
+    // (57 px with its border), the move card's floating button pinned above
+    // it below `sm` (61 px) and 24 px of air: 142 px plus the safe area.
     <main
-      className={`mx-auto max-w-4xl px-5 py-8 ${
+      className={`mx-auto max-w-4xl px-5 ${
         workspaceNav
-          ? "pb-24 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
-          : ""
+          ? "pb-[calc(8.875rem+env(safe-area-inset-bottom))] pt-4 sm:pt-8 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
+          : "py-8"
       }`}
     >
       {workspaceNav && (
@@ -245,14 +282,16 @@ export default function AppPage() {
         {/* From lg up the workspace's brand sits above its sidebar, so the header
           row keeps only the account tools and is gone when there are none. */}
         <header
-          className={`mb-8 flex items-start justify-between gap-4 ${
-            workspaceNav ? (showHeaderTools ? "lg:mb-5" : "lg:hidden print:flex") : ""
+          className={`flex items-start justify-between gap-4 ${
+            workspaceNav
+              ? `mb-4 sm:mb-8 ${showHeaderTools ? "lg:mb-5" : "lg:hidden print:flex"}`
+              : "mb-8"
           }`}
         >
           <div className="flex items-center gap-3">
             {workspaceNav ? <span className="lg:hidden print:inline">{brand}</span> : brand}
             {showHeaderTools && <UsageBadge refreshKey={f.generations} />}
-            {setupItem && <SetupNavLink item={setupItem} onSelect={navigate} />}
+            {setupItem && <ProductNavLink item={setupItem} onSelect={navigate} />}
           </div>
           {showHeaderTools && (
             <ProjectBar
@@ -260,6 +299,9 @@ export default function AppPage() {
               snapshot={f.snapshot}
               onLoad={(project) => afterSaving(() => f.loadProject(project))()}
               onBeforeSignOut={flush}
+              openProjectId={f.demo ? "" : f.projectId}
+              onBeforeDeleteOpen={discard}
+              onDeletedOpen={f.reset}
               retentionDays={f.retentionDays}
               reopenSettled={reopenSettled}
               reopenGuard={{
@@ -296,6 +338,7 @@ export default function AppPage() {
             reachable={reachable}
             surface={surface}
             onSurface={setSurface}
+            nextMove={nextMove}
             f={{ ...f, reset: afterSaving(f.reset), loadDemo: afterSaving(f.loadDemo) }}
             onSaveProject={saveNow}
             canReceiveEmail={Boolean(userEmail)}
@@ -327,6 +370,7 @@ function AppFlow({
   reachable,
   surface,
   onSurface,
+  nextMove,
   f,
   onSaveProject,
   canReceiveEmail,
@@ -341,6 +385,7 @@ function AppFlow({
   reachable: Step[];
   surface: Surface;
   onSurface: (surface: Surface) => void;
+  nextMove: NextMoveDecision | undefined;
   f: ReturnType<typeof useLaunchFlow>;
   onSaveProject: () => Promise<boolean>;
   canReceiveEmail: boolean;
@@ -377,20 +422,33 @@ function AppFlow({
     hasResult: Boolean(f.result),
     workspace: f.workspace,
     loading: f.loading,
+    inFlight: f.loadingStep,
     demo: f.demo,
     now: new Date(),
+    nextMove,
   });
   // Replacing a plan that has published experiments is asked first, once, here:
   // every rebuild and re-analysis entry point on this page goes through it.
   const [historyGuard, setHistoryGuard] = useState<{
     action: HistoryGuardAction;
     proceed: () => void;
+    change: ProductChange | null;
   } | null>(null);
   const historyRisk = f.demo ? null : historyAtRisk(f.workspace);
-  const guardHistory = (action: HistoryGuardAction, proceed: () => void) => {
-    if (historyRisk) setHistoryGuard({ action, proceed });
+  const guardHistory = (
+    action: HistoryGuardAction,
+    proceed: () => void,
+    change: ProductChange | null = null
+  ) => {
+    if (historyRisk || change) setHistoryGuard({ action, proceed, change });
     else proceed();
   };
+  // Analysing another site inside an analysed project replaces that project:
+  // asked first, whatever it holds. The example is nobody's project.
+  const otherProduct = () =>
+    f.demo || !f.profile
+      ? null
+      : productChange({ receipt: f.analysisReceipt, facts: f.facts }, f.url);
   const runAgentStep = (action: AgentAction) => {
     if (action === "strategy") guardHistory("strategy", () => void f.buildStrategy());
     else if (f.demo) f.openPreparedDemo();
@@ -401,10 +459,23 @@ function AppFlow({
     loading: f.loading,
     failed: Boolean(f.error) || Boolean(f.paywall),
     run: runAgentStep,
+    scope: `${ownerId ?? ""}:${f.workspaceEpoch}:${f.demo}`,
+  });
+
+  const [diagnoseJump, setDiagnoseJump] = useState<{ id: ToolId; count: number } | null>(
+    null
+  );
+  const diagnoseJumps = useRef(0);
+  const clearDiagnoseJump = useCallback(() => setDiagnoseJump(null), []);
+  const exampleNotice = exampleStrategyNotice({
+    demo: f.demo,
+    goal: f.successContract?.primaryGoal,
+    preparedGoal: DEMO_PROJECT.profile.conversionGoal,
   });
 
   // In the workspace the plan is its own surface (Agent), opened; on the setup
-  // steps it stays the collapsed bar above the step.
+  // steps it is a closed bar: above Diagnose and Strategy, below the URL field
+  // on Analyze.
   const inWorkspace = f.step === "results";
   const agentPlanCard = (
     <AgentPlanCard
@@ -415,9 +486,15 @@ function AppFlow({
       demo={f.demo}
       onRun={runAgentStep}
       agentRun={agentRun}
-      onOpen={(view) => {
+      onOpen={(view, stepId) => {
         if (!reachable.includes(view)) return;
         if (view === "results") onSurface(DEFAULT_SURFACE);
+        // On Diagnose the step's card sits in a closed row: open and land on it.
+        const tool = view === "profile" ? diagnoseToolForStep(stepId) : undefined;
+        if (tool) {
+          diagnoseJumps.current += 1;
+          setDiagnoseJump({ id: tool, count: diagnoseJumps.current });
+        }
         f.setStep(view);
       }}
     />
@@ -433,17 +510,17 @@ function AppFlow({
         <div className="no-print mb-6 rounded-xl border border-accent-700/50 bg-accent-950/20 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
-                Guest preview ready
+              <p className="text-[13px] font-semibold text-accent-300">
+                Your preview is ready
               </p>
               <h2 className="mt-1 font-semibold text-neutral-100">
                 {previewHandoff.preview.product.name} ·{" "}
                 {previewHandoff.preview.channel.platformName}
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-neutral-400">
+              <p className="mt-1 text-sm leading-relaxed text-neutral-400">
                 {handoffAccepted
-                  ? "The URL is restored below. Run the signed-in analysis to verify the full fact ledger and build a saved project."
-                  : "This browser kept the one-channel result for the sign-in handoff. Nothing is imported or assigned to this account until you choose to continue."}
+                  ? "The URL is restored below. Read the product again, signed in, to check its facts and build a saved project."
+                  : "This browser kept the one-channel preview while you signed in. Nothing is imported or assigned to this account until you choose to continue."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -461,7 +538,7 @@ function AppFlow({
       )}
 
       {f.step === "input" && f.pendingDraft && !f.demo && (
-        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-2 px-4 py-3 text-xs">
+        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-2 px-4 py-3 text-[13px]">
           <span className="text-neutral-300">
             Pick up where you left off
             {f.pendingDraft.profile?.name ? ` — ${f.pendingDraft.profile.name}` : ""}?
@@ -479,7 +556,7 @@ function AppFlow({
 
       {/* In the workspace the example notice is part of the walkthrough strip. */}
       {f.demo && !inWorkspace && (
-        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-3 text-xs text-accent-200">
+        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-3 text-[13px] text-accent-200">
           <span>
             <span className="font-semibold">Fictional example · never saved.</span> This
             walkthrough makes no model calls and never posts anything.
@@ -491,13 +568,26 @@ function AppFlow({
       )}
 
       {f.availProviders.length === 0 && !f.demo && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-xs text-amber-300">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-[13px] text-amber-300">
           <span>
-            No model API key detected. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or
-            DEEPSEEK_API_KEY to .env and restart — or explore the example plan.
+            {process.env.NODE_ENV === "development"
+              ? "No model API key detected. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or DEEPSEEK_API_KEY to .env and restart — or explore the example plan."
+              : "PostBeacon can't reach its AI provider right now. You can still explore the example plan."}
           </span>
           <Button size="sm" variant="outline" onClick={f.loadDemo}>
             See an example →
+          </Button>
+        </div>
+      )}
+
+      {f.readOnly && (
+        <div
+          role="alert"
+          className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-[13px] text-amber-300"
+        >
+          <span>{NEWER_SCHEMA_MESSAGE}</span>
+          <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+            Reload
           </Button>
         </div>
       )}
@@ -524,11 +614,15 @@ function AppFlow({
           availProviders={f.availProviders}
           loading={f.loading}
           onAnalyze={() =>
-            guardHistory("analysis", () => {
-              void f.analyze().then((succeeded) => {
-                if (succeeded && handoffAccepted) onHandoffAnalyzed();
-              });
-            })
+            guardHistory(
+              "analysis",
+              () => {
+                void f.analyze().then((succeeded) => {
+                  if (succeeded && handoffAccepted) onHandoffAnalyzed();
+                });
+              },
+              otherProduct()
+            )
           }
           onDemo={f.loadDemo}
         />
@@ -538,79 +632,32 @@ function AppFlow({
       {f.step === "input" && <div className="mt-6">{agentPlanCard}</div>}
 
       {f.step === "profile" && f.profile && (
-        <div className="space-y-6">
-          <DiagnosisSummary
-            profile={f.profile}
-            facts={f.facts}
-            successContract={f.successContract}
-          />
-          <FactLedger
-            facts={f.facts}
-            // The growth goal has one home in LaunchSetup below. Keeping the
-            // same question in two adjacent cards made the intake feel broken.
-            questions={f.questions.filter((question) => question.id !== "conversionGoal")}
-            mode="questions"
-            onConfirm={f.confirmFact}
-            onCorrect={f.correctFact}
-            onDelete={f.deleteFact}
-            onAnswer={f.answerQuestion}
-          />
-          <LaunchSetup
-            launchDate={f.launchDate}
-            setLaunchDate={f.setLaunchDate}
-            weeklyMinutes={f.workspace.weeklyMinutes}
-            setWeeklyMinutes={f.setWeeklyMinutes}
-            successContract={f.successContract}
-            stage={f.profile.stage}
-            setSuccessContract={f.setSuccessContract}
-            publisherVoice={f.profile.publisherVoice}
-            setPublisherVoice={(publisherVoice) => {
-              const profile = f.profile;
-              if (profile) f.setProfile({ ...profile, publisherVoice });
-            }}
-          />
-          {/* Shortest path to value: one task needs the facts and the goal above,
-              not the full channel plan. Same card and state as on Today. */}
-          <WeeklyTaskCard
-            key={`weekly:${f.demo}:${f.weeklyTask.task?.id ?? ""}`}
-            controller={f.weeklyTask}
-            workspace={f.workspace}
-            facts={f.facts}
-            productName={f.profile.name}
-            productUrl={f.url}
-            demo={f.demo}
-          />
-          <RoundCard controller={f.round} />
-          {f.successContract && <OutreachCard controller={f.outreach} />}
-          <EvidenceReview facts={f.facts}>
-            {f.analysisReceipt && (
-              <SourceCoverageReceipt
-                receipt={f.analysisReceipt}
-                loading={f.loading}
-                example={f.demo}
-                onReanalyze={(sources) =>
-                  guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
-                }
-              />
-            )}
-            <FactLedger
-              facts={f.facts}
-              questions={[]}
-              mode="evidence"
-              onConfirm={f.confirmFact}
-              onCorrect={f.correctFact}
-              onDelete={f.deleteFact}
-              onAnswer={f.answerQuestion}
-            />
-          </EvidenceReview>
-          <ProfileForm
-            profile={f.profile}
-            setProfile={f.setProfile}
-            loading={f.loading}
-            onBack={f.reset}
-            onNext={() => guardHistory("strategy", () => void f.buildStrategy())}
-          />
-        </div>
+        <DiagnoseStep
+          f={f}
+          profile={f.profile}
+          // The example already holds its strategy: opening it keeps the
+          // walkthrough's promise that no step calls a model.
+          onBuildStrategy={() =>
+            f.demo && f.strategy
+              ? f.setStep("strategy")
+              : guardHistory("strategy", () => void f.buildStrategy())
+          }
+          onReanalyze={(sources) =>
+            guardHistory(
+              "analysis",
+              () => void f.reanalyzeWithSources(sources),
+              otherProduct()
+            )
+          }
+          jump={diagnoseJump}
+          onJumpDone={clearDiagnoseJump}
+        />
+      )}
+
+      {f.step === "strategy" && f.strategy && exampleNotice && (
+        <p role="note" className="no-print mb-4 text-[13px] text-neutral-400">
+          {exampleNotice}
+        </p>
       )}
 
       {f.step === "strategy" && f.strategy && (
@@ -630,6 +677,7 @@ function AppFlow({
 
       {f.step === "results" && f.result && (
         <ResultsView
+          readOnly={f.readOnly}
           surface={surface}
           onSurface={onSurface}
           agentSurface={agentPlanCard}
@@ -644,6 +692,7 @@ function AppFlow({
           posted={f.posted}
           onTogglePosted={f.togglePosted}
           onRegenerate={f.regeneratePost}
+          onProposeRewrite={f.proposeRewrite}
           onUpdatePost={f.updatePost}
           onUpdateStrategy={f.updateStrategy}
           onUpdateRecommendation={f.updateRecommendation}
@@ -677,6 +726,7 @@ function AppFlow({
           launchDate={f.launchDate}
           setLaunchDate={f.setLaunchDate}
           loading={f.loading}
+          loadingMessage={f.loadingMsg}
           demo={f.demo}
           onReset={f.reset}
           onAskCopilot={openCopilot}
@@ -687,47 +737,59 @@ function AppFlow({
         />
       )}
 
-      {/* The feedback ask sits on Review, where the founder is already looking back. */}
-      {f.step === "results" && f.result && surface === "review" && (
+      {/* The feedback ask sits on Results, where the founder is already looking back. */}
+      {f.step === "results" && f.result && surface === "results" && (
         <div className="mt-8">
           <FeedbackCTA />
         </div>
       )}
 
-      {f.step === "results" && f.result && f.profile && f.strategy && !f.demo && (
-        <CopilotPanel
-          key={f.projectId || f.url}
-          profile={f.profile}
-          strategy={f.strategy}
-          result={f.result}
-          facts={f.facts}
-          workspace={f.workspace}
-          memory={f.memory}
-          launchDate={f.launchDate}
-          provider={f.provider}
-          loading={f.loading}
-          onAuthRequired={() => f.setPaywall("auth")}
-          applyAction={f.applyAction}
-          rejectAction={f.rejectAction}
-          auditBlocked={f.auditBlocked}
-          setTone={f.setTone}
-          addBannedClaim={f.addBannedClaim}
-          removeBannedClaim={f.removeBannedClaim}
-          publishExperiment={f.publishExperiment}
-          recordOutcome={f.recordOutcome}
-          stopExperiment={f.stopExperiment}
-          generateVariant={f.generateVariant}
-          onProviderFallback={f.setProvider}
-          openRequest={copilotOpenRequest}
-        />
-      )}
+      {f.step === "results" &&
+        f.result &&
+        f.profile &&
+        f.strategy &&
+        nextMove &&
+        !f.readOnly &&
+        !f.demo && (
+          <CopilotPanel
+            key={f.projectId || f.url}
+            decision={nextMove}
+            profile={f.profile}
+            strategy={f.strategy}
+            result={f.result}
+            facts={f.facts}
+            workspace={f.workspace}
+            memory={f.memory}
+            launchDate={f.launchDate}
+            provider={f.provider}
+            loading={f.loading}
+            onAuthRequired={() => f.setPaywall("auth")}
+            applyAction={f.applyAction}
+            rejectAction={f.rejectAction}
+            auditBlocked={f.auditBlocked}
+            setTone={f.setTone}
+            addBannedClaim={f.addBannedClaim}
+            removeBannedClaim={f.removeBannedClaim}
+            publishExperiment={f.publishExperiment}
+            recordOutcome={f.recordOutcome}
+            stopExperiment={f.stopExperiment}
+            generateVariant={f.generateVariant}
+            onProviderFallback={f.setProvider}
+            openRequest={copilotOpenRequest}
+          />
+        )}
 
       {f.paywall && <Paywall reason={f.paywall} onClose={() => f.setPaywall(null)} />}
-      {historyGuard && historyRisk && (
+      {historyGuard && (historyRisk || historyGuard.change) && (
         <HistoryGuardDialog
           action={historyGuard.action}
           risk={historyRisk}
-          onKeep={() => setHistoryGuard(null)}
+          change={historyGuard.change}
+          onKeep={() => {
+            // Keeping the project also puts its own address back in the field.
+            if (historyGuard.change?.fromUrl) f.setUrl(historyGuard.change.fromUrl);
+            setHistoryGuard(null);
+          }}
           onProceed={() => {
             setHistoryGuard(null);
             historyGuard.proceed();

@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { api, type ApiError } from "@/lib/api";
 import { PROVIDER_PRIVACY, providerFallbackNotice } from "@/lib/privacy";
 import { platformSupportsThreadReplies } from "@/lib/platforms";
-import { buildBriefing, type Briefing } from "@/lib/today";
+import { buildBriefing, type Briefing, type NextMoveDecision } from "@/lib/nextMove";
 import { successContractSummary } from "@/lib/successContract";
 import {
   applyKindOf,
@@ -69,9 +69,9 @@ const TOOL_LABELS: Record<ProposedAction["tool"], string> = {
   propose_next_actions: "Proposed next steps",
   update_positioning: "Update positioning",
   update_channel_priority: "Change channel priority",
-  create_experiment: "Prepare an experiment",
+  create_experiment: "Prepare a post",
   generate_variant: "New draft variant",
-  record_outcome: "Record results",
+  record_outcome: "Add results",
   diagnose_outcome: "Diagnosis",
   stop_or_continue_channel: "Channel call",
 };
@@ -82,6 +82,7 @@ export function CopilotPanel({
   result,
   facts,
   workspace,
+  decision,
   memory,
   launchDate,
   provider,
@@ -105,6 +106,8 @@ export function CopilotPanel({
   result: GenerateResult;
   facts: Fact[];
   workspace: WorkspaceState;
+  /** The page's one next move. The opener prints it; it never ranks on its own. */
+  decision: NextMoveDecision;
   memory: ProductMemory;
   launchDate: string;
   provider: Provider;
@@ -218,7 +221,7 @@ export function CopilotPanel({
   // instant, costless, and it can't hallucinate.
   useEffect(() => {
     if (!open || msgs.length > 0) return;
-    const briefing = buildBriefing({ launchDate, strategy, result, workspace }, new Date());
+    const briefing = buildBriefing(decision, { strategy, workspace }, new Date());
     setMsgs([{ role: "assistant", content: briefing.lines.join("\n"), briefing }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -379,9 +382,9 @@ export function CopilotPanel({
     return (
       <button
         onClick={() => setOpen(true)}
-        className="no-print fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex items-center gap-2 rounded-full bg-accent-600 px-3 py-2.5 text-sm font-medium text-white shadow-lg shadow-accent-600/25 transition-colors hover:bg-accent-500 sm:right-6 sm:px-4 lg:bottom-6"
+        className="no-print fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-accent-500 bg-surface px-3 text-sm font-medium text-accent-200 shadow-lg shadow-black/40 transition-colors hover:bg-surface-2 sm:right-6 sm:px-4 lg:bottom-6"
       >
-        ✦ <span className="hidden sm:inline">Ask your CMO</span>
+        ✦ <span className="hidden sm:inline">Ask Copilot</span>
         <span className="sm:hidden">Copilot</span>
       </button>
     );
@@ -618,6 +621,10 @@ export function CopilotPanel({
                   Send
                 </Button>
               </div>
+              <p className="text-xs leading-relaxed text-neutral-500">
+                Nothing is sent until you press Send. Sending counts as 1 model request from
+                your daily allowance.
+              </p>
               {feedbackMode && (
                 <p
                   className={`text-[11px] leading-relaxed ${

@@ -222,7 +222,7 @@ export async function exportAccountData(
     );
   if (missionTableMissing && asRecord(entitlements[0]).mission_data_initialized === true)
     throw new PublicError(
-      "Your daily research authorization could not be exported completely. Retry after the database schema is available; no partial export was returned.",
+      "Your daily search authorization could not be exported completely. Retry after the database schema is available; no partial export was returned.",
       503
     );
   if (

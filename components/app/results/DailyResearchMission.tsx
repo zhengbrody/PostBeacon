@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { useAgentMission } from "@/hooks/useAgentMission";
+import type { StandingMissionHandle } from "@/lib/agentInbox";
 import type { ToolStatus } from "@/lib/toolStatus";
 import {
   agentMissionSettingsSchema,
@@ -34,7 +35,7 @@ interface MissionEditor {
   example: AgentMission | null;
 }
 
-/** A standing delegation is separate from a one-off trial kit. Real authorization
+/** A standing delegation is separate from a one-off trial invitation. Real authorization
  * is server-owned; the fictional preview is explicitly ephemeral and makes no calls. */
 export function DailyResearchMission({
   ownerId,
@@ -48,6 +49,7 @@ export function DailyResearchMission({
   initialBrief,
   onRunsChanged,
   onStatus,
+  onMission,
 }: {
   ownerId: string | null | undefined;
   projectId: string;
@@ -61,6 +63,11 @@ export function DailyResearchMission({
   onRunsChanged?: () => void;
   /** Reports one line for the collapsed row; a standing authorization opens it. */
   onStatus?: (status: ToolStatus) => void;
+  /**
+   * Reports the saved authorization (or none) with its own pause command, so
+   * the Agent surface can list it and pause it without a second copy of it.
+   */
+  onMission?: (mission: StandingMissionHandle | null) => void;
 }) {
   const remote = useAgentMission(ownerId, projectId, demo);
   const scope = `${ownerId ?? ""}:${projectId}:${demo}`;
@@ -223,6 +230,27 @@ export function DailyResearchMission({
           "Daily authorization paused. No future check may start from this authorization; an already-sent provider request cannot be recalled.",
       });
   };
+  const pauseNow = useRef(pause);
+  pauseNow.current = pause;
+  const missionEnabled = mission?.enabled;
+  const missionExpiresAt = mission?.expiresAt;
+  const missionLastRunAt = mission?.lastRunAt;
+  useEffect(() => {
+    onMission?.(
+      missionEnabled === undefined || !missionExpiresAt
+        ? null
+        : {
+            enabled: missionEnabled,
+            needsReview: stale || expired,
+            expiresAt: missionExpiresAt,
+            ...(missionLastRunAt ? { lastRunAt: missionLastRunAt } : {}),
+            example: demo,
+            pause: () => void pauseNow.current(),
+          }
+    );
+    // A card that goes away takes its authorization off the Agent surface.
+    return () => onMission?.(null);
+  }, [onMission, missionEnabled, missionExpiresAt, missionLastRunAt, stale, expired, demo]);
   const runNow = async () => {
     if (!mission?.enabled || stale || expired || !canWrite || remote.busy) return;
     if (demo) {
@@ -242,7 +270,7 @@ export function DailyResearchMission({
     if (result?.run) {
       acknowledge({
         receipt:
-          "Check request received. See the actual task receipt in Growth Agent, then review its result before adding a trial to Today.",
+          "Check request received. See the actual task receipt on the Agent page, then review its result before adding a trial to Home.",
       });
       remote.refresh();
       onRunsChanged?.();
@@ -262,7 +290,7 @@ export function DailyResearchMission({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-accent-300">
-            Growth Agent · daily delegation
+            Agent · daily search
           </p>
           <h3 className="mt-2 text-xl font-semibold">
             Research while you are away. You still approve what ships.
@@ -367,7 +395,7 @@ export function DailyResearchMission({
               disabled={!mission.enabled || remote.busy}
               onClick={() => void pause()}
             >
-              Pause daily research
+              Pause daily search
             </Button>
             <Button
               variant="ghost"
@@ -382,40 +410,40 @@ export function DailyResearchMission({
       ) : null}
       <details className="mt-4 rounded-lg border border-line p-4">
         <summary className="cursor-pointer py-1 text-sm font-medium">
-          {mission ? "Prepare a new authorization" : "Set up your daily research"}
+          {mission ? "Prepare a new authorization" : "Set up your daily search"}
         </summary>
         <div className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label="Daily research audience"
+              label="Daily search audience"
               value={editor.brief.audience}
               onChange={(audience) => updateBrief({ audience })}
             />
             <Field
-              label="Daily research trial task"
+              label="Daily search trial task"
               value={editor.brief.task}
               onChange={(task) => updateBrief({ task })}
             />
           </div>
           <Field
-            label="Daily research feedback question"
+            label="Daily search feedback question"
             value={editor.brief.feedbackQuestion}
             onChange={(feedbackQuestion) => updateBrief({ feedbackQuestion })}
           />
           <Field
-            label="Daily research approved product entry"
+            label="Daily search approved product entry"
             value={editor.brief.entryUrl}
             onChange={(entryUrl) => updateBrief({ entryUrl })}
           />
           <Field
-            label="Daily research public search queries — one per line, 1–3"
+            label="Daily search public search queries — one per line, 1–3"
             textarea
             value={editor.queries}
             onChange={(queries) => update({ queries })}
             placeholder="Public product problem or workflow; no names, email addresses, customer quotes or secrets"
           />
           <Field
-            label="Daily research allowed domains — exact hostnames, one per line, 1–5"
+            label="Daily search allowed domains — exact hostnames, one per line, 1–5"
             textarea
             value={editor.domains}
             onChange={(domains) => update({ domains })}
@@ -438,14 +466,14 @@ export function DailyResearchMission({
                 there.
               </p>
               <Field
-                label="Daily research manual publishing venue"
+                label="Daily search manual publishing venue"
                 value={editor.brief.venue}
                 onChange={(venue) => updateBrief({ venue })}
               />
               {editor.brief.steps.map((step, index) => (
                 <Field
                   key={index}
-                  label={`Daily research trial step ${index + 1}`}
+                  label={`Daily search trial step ${index + 1}`}
                   value={step}
                   onChange={(value) => {
                     const steps: TrialResearchInput["steps"] = [...editor.brief.steps];
@@ -497,7 +525,7 @@ export function DailyResearchMission({
               ? "Saving authorization…"
               : demo
                 ? "Preview daily authorization"
-                : "Save & authorize daily research"}
+                : "Save & authorize daily search"}
           </Button>
         </div>
       </details>

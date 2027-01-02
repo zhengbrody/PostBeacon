@@ -40,11 +40,11 @@ export function missionStoreError(error: { message?: string } | null): void {
     );
   if (error.message?.includes("project_not_found"))
     throw new PublicError(
-      "Save this project to your account before setting up daily research.",
+      "Save this project to your account before setting up daily search.",
       409
     );
   throw new PublicError(
-    "Daily research storage is unavailable. Verify both Agent migrations before enabling it.",
+    "Daily search storage is unavailable. Verify both Agent migrations before enabling it.",
     503
   );
 }
@@ -70,7 +70,7 @@ export async function readAgentMission(
       .maybeSingle();
     if (marker.error || asRecord(marker.data).mission_data_initialized === true)
       throw new PublicError(
-        "Previously installed daily research could not be read. Contact the operator before assuming it is paused.",
+        "Previously installed daily search could not be read. Contact the operator before assuming it is paused.",
         503
       );
     return null;
@@ -146,7 +146,7 @@ export async function savedMissionSnapshot(
     ].some(containsPrivateResearchText)
   )
     throw new PublicError(
-      "Daily research needs public product descriptions and entry URLs without contact details, secrets or query parameters."
+      "Daily search needs public product descriptions and entry URLs without contact details, secrets or query parameters."
     );
   if (
     typeof project.updated_at !== "string" ||
@@ -177,7 +177,7 @@ export async function saveAgentMission(
 ) {
   if (command.settings.enabled && !agentMissionsEnabled())
     throw new PublicError(
-      "Daily research needs configured search and OpenAI services before it can be enabled.",
+      "Daily search needs configured search and OpenAI services before it can be enabled.",
       503
     );
   if (
@@ -185,7 +185,7 @@ export async function saveAgentMission(
     (!command.consent.publicSearch || !command.consent.openaiProcessing)
   )
     throw new PublicError(
-      "Explicitly approve public search and OpenAI processing before enabling daily research.",
+      "Explicitly approve public search and OpenAI processing before enabling daily search.",
       400
     );
   await savedMissionPayload(
@@ -238,7 +238,7 @@ export async function reserveAgentMissionRun(
 ) {
   if (!agentMissionsEnabled())
     throw new PublicError(
-      "Daily research is not enabled or its configured services are unavailable.",
+      "Daily search is not enabled or its configured services are unavailable.",
       503
     );
   if (!mission.enabled) throw new PublicError("This daily mission is paused.", 409);

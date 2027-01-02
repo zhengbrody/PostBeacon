@@ -5,18 +5,22 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { parseMetric } from "@/lib/coerce";
-import { nextActionsAfter } from "@/lib/today";
 import { experimentLifecycle } from "@/lib/execution";
+import type { AfterResult } from "@/lib/nextMove";
+import { callLabel, checkpointLabel, verdictLabel } from "@/lib/resultLabels";
 import { effectiveExperimentVerdict, outcomeVerdict } from "@/lib/experimentHistory";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import {
   OUTCOME_METRICS,
   SIGNAL_LABELS,
   channelMetrics,
+  outcomeSignal,
   signalLabel,
   successContractSummary,
 } from "@/lib/successContract";
 import { checkpointDeltas } from "@/lib/learningEvidence";
+import { silenceReadout } from "@/lib/silenceReadout";
+import { SilenceNote } from "./SilenceNote";
 import type {
   Experiment,
   MarketingStrategy,
@@ -28,15 +32,26 @@ import type {
 
 /**
  * Record a check-in's results, then get the read back IMMEDIATELY: the
- * verdict (rule-based, in code), what to continue/stop, ≤3 next actions,
- * and the one-click follow-up (variant) or stop suggestion.
+ * verdict (rule-based, in code) and the one next step for this experiment,
+ * which is the next-move decision's (`step`), not a second opinion. A
+ * scheduled check is recorded once: opened again, the panel shows its read,
+ * and "Correct this result" reopens the form with the saved values. A
+ * correction replaces the entry and is recorded as one, never silently.
  */
 
-const CALL_STYLE: Record<VerdictCall, { label: string; cls: string }> = {
-  supported: { label: "hypothesis supported", cls: "bg-emerald-500/15 text-emerald-300" },
-  promising: { label: "promising", cls: "bg-accent-600/20 text-accent-300" },
-  weak: { label: "weak signal", cls: "bg-amber-500/15 text-amber-300" },
-  "no-signal": { label: "no signal", cls: "bg-surface-2 text-neutral-400" },
+const when = (iso: string) =>
+  new Date(iso).toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+const CALL_STYLE: Record<VerdictCall, string> = {
+  supported: "bg-emerald-500/15 text-emerald-300",
+  promising: "bg-accent-600/20 text-accent-300",
+  weak: "bg-amber-500/15 text-amber-300",
+  "no-signal": "bg-surface-2 text-neutral-400",
 };
 
 function NumField({
@@ -73,20 +88,32 @@ export function OutcomePanel({
   onStop,
   onClose,
   nextExperimentControls,
+  step,
   mode = "modal",
 }: {
   experiment: Experiment;
   checkpoint: OutcomeCheckpoint;
   strategy: MarketingStrategy | null;
   loading: boolean;
-  onSave: (outcome: Outcome) => void;
+  /** `correcting` is true only after the founder chose "Correct this result". */
+  onSave: (outcome: Outcome, correcting: boolean) => void;
   onGenerateVariant: () => void;
   onStop: () => void;
   onClose: () => void;
   nextExperimentControls?: React.ReactNode;
+  /** The one next step for this experiment after its latest result. */
+  step?: AfterResult;
   mode?: "modal" | "inline";
 }) {
-  const [phase, setPhase] = useState<"form" | "feedback">("form");
+  // One result per scheduled check: a check that is already recorded opens on
+  // its read; only an explicit correction reopens the form.
+  const [correcting, setCorrecting] = useState(false);
+  const [phase, setPhase] = useState<"form" | "feedback">(() =>
+    checkpoint !== "manual" &&
+    experiment.outcomes.some((outcome) => outcome.checkpoint === checkpoint)
+      ? "feedback"
+      : "form"
+  );
   const [inputs, setInputs] = useState<Partial<Record<OutcomeMetric, string>>>({});
   const [unavailable, setUnavailable] = useState<OutcomeMetric[]>([]);
   const [invalidatedReason, setInvalidatedReason] =
@@ -106,18 +133,40 @@ export function OutcomePanel({
         unavailable.includes(metric) ? undefined : parseMetric(inputs[metric] ?? ""),
       ])
     );
-    onSave({
-      id: crypto.randomUUID(),
-      checkpoint,
-      recordedAt: new Date().toISOString(),
-      // Absent means "not measured" — never coerced to 0 (parseMetric also
-      // rejects NaN/Infinity from pasted values like "12,000" or "1e999").
-      ...values,
-      unavailableMetrics: unavailable,
-      invalidatedReason,
-      qualitativeFeedback: qualitative.trim() || undefined,
-    });
+    onSave(
+      {
+        id: crypto.randomUUID(),
+        checkpoint,
+        recordedAt: new Date().toISOString(),
+        // Absent means "not measured" — never coerced to 0 (parseMetric also
+        // rejects NaN/Infinity from pasted values like "12,000" or "1e999").
+        ...values,
+        unavailableMetrics: unavailable,
+        invalidatedReason,
+        qualitativeFeedback: qualitative.trim() || undefined,
+      },
+      correcting
+    );
+    setCorrecting(false);
     setPhase("feedback");
+  }
+
+  /** Reopens the form with what was saved, so a correction changes only what was wrong. */
+  function startCorrection(saved: Outcome) {
+    setInputs(
+      Object.fromEntries(
+        OUTCOME_METRICS.flatMap((metric) => {
+          const value = outcomeSignal(saved, metric);
+          return value === undefined ? [] : [[metric, String(value)]];
+        })
+      )
+    );
+    setUnavailable(saved.unavailableMetrics ?? []);
+    setInvalidatedReason(saved.invalidatedReason);
+    setQualitative(saved.qualitativeFeedback ?? "");
+    setInputNotice("");
+    setCorrecting(true);
+    setPhase("form");
   }
 
   const verdict =
@@ -125,14 +174,20 @@ export function OutcomePanel({
     effectiveExperimentVerdict(experiment);
   const trackedHref = normalizeTrackedUrl(experiment.trackedUrl);
   const lifecycle = experimentLifecycle(experiment, new Date());
-  const checkpointLabel =
-    checkpoint === "manual" ? "Early result" : `${checkpoint} results`;
+  const window = experiment.successContract?.evaluationWindow;
   const contract = experiment.successContract;
   const fields = channelMetrics(experiment.platformId, contract?.primarySignal);
   const latestOutcome = [...experiment.outcomes]
     .reverse()
     .find((item) => item.checkpoint === checkpoint);
   const deltas = latestOutcome ? checkpointDeltas(experiment, latestOutcome) : [];
+  // The reading of silence is for this check's own result, under its next step.
+  const silence = latestOutcome
+    ? silenceReadout(
+        experiment,
+        experiment.outcomes.slice(0, experiment.outcomes.indexOf(latestOutcome) + 1)
+      )
+    : undefined;
   function metricField(metric: OutcomeMetric) {
     const isUnavailable = unavailable.includes(metric);
     return (
@@ -181,11 +236,21 @@ export function OutcomePanel({
       {phase === "form" ? (
         <>
           <h2 className="text-lg font-semibold">
-            {checkpointLabel} — {experiment.platformName}
+            {correcting ? "Correct the " : ""}
+            {correcting
+              ? checkpointLabel(checkpoint, window).toLowerCase()
+              : checkpointLabel(checkpoint, window)}{" "}
+            — {experiment.platformName}
           </h2>
+          {correcting && (
+            <p className="mt-1 text-xs text-amber-300" role="status">
+              These are the values you saved. Saving replaces that entry and marks this
+              result as corrected; the earlier numbers are not kept.
+            </p>
+          )}
           <p className="mb-4 mt-1 text-xs text-neutral-500">
             {checkpoint === "manual"
-              ? "Record only a real signal you can already see. This is an early read; the scheduled 24h and 72h checks remain. "
+              ? "Write down only what you can already see. A note is not a result: the 24h and 72h checks stay open. "
               : "Type or paste what you see on the live post. "}
             {trackedHref
               ? "Use the live-post link below if you need it. "
@@ -236,7 +301,7 @@ export function OutcomePanel({
             </p>
           )}
           <label className="mb-4 block text-xs text-neutral-400">
-            Is this experiment usable?
+            Can this result be used?
             <select
               className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface-2 px-2 text-sm"
               value={invalidatedReason ?? ""}
@@ -295,7 +360,7 @@ export function OutcomePanel({
           )}
           <details className="mt-3">
             <summary className="min-h-11 cursor-pointer text-xs text-neutral-400">
-              Other measured signals (including legacy metrics)
+              Other numbers you measured
             </summary>
             <div className="grid grid-cols-2 gap-3">
               {OUTCOME_METRICS.filter(
@@ -314,27 +379,58 @@ export function OutcomePanel({
           </label>
           <div className="mt-5 flex gap-2">
             <Button disabled={!anyFilled || loading} onClick={() => save()}>
-              Save & get the read
+              {correcting ? "Save the correction" : "Save results"}
             </Button>
-            <Button variant="outline" onClick={onClose}>
-              Not yet
-            </Button>
+            {correcting ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCorrecting(false);
+                  setPhase("feedback");
+                }}
+              >
+                Keep the saved result
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={onClose}>
+                Not yet
+              </Button>
+            )}
           </div>
         </>
       ) : (
         <>
-          <h2 className="text-lg font-semibold">The read</h2>
+          <h2 className="text-lg font-semibold">
+            {checkpointLabel(checkpoint, window)} — what it says
+          </h2>
           {verdict ? (
             <>
               <p className="mt-3">
                 <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${CALL_STYLE[verdict.call].cls}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${CALL_STYLE[verdict.call]}`}
                 >
-                  {verdict.assessment?.replaceAll("-", " ") ??
-                    CALL_STYLE[verdict.call].label}
+                  {verdictLabel(verdict)}
                 </span>
               </p>
               <p className="mt-3 text-sm text-neutral-200">{verdict.reason}</p>
+              {latestOutcome?.correction && (
+                <details className="mt-2 text-xs text-neutral-400">
+                  <summary className="min-h-11 cursor-pointer py-1 sm:min-h-0">
+                    Corrected {when(latestOutcome.correction.replacedAt)}
+                  </summary>
+                  <p className="mt-1">
+                    First entered {when(latestOutcome.correction.previousRecordedAt)}
+                    {latestOutcome.correction.previousCall
+                      ? `, when it read “${callLabel(latestOutcome.correction.previousCall)}”`
+                      : ""}
+                    . Corrected{" "}
+                    {latestOutcome.correction.count === 1
+                      ? "once"
+                      : `${latestOutcome.correction.count} times`}
+                    ; the earlier numbers were replaced and are not kept.
+                  </p>
+                </details>
+              )}
               {deltas.length > 0 && (
                 <div className="mt-3 rounded-lg border border-line p-3 text-xs text-neutral-300">
                   <p>72h cumulative result minus 24h</p>
@@ -349,20 +445,24 @@ export function OutcomePanel({
                   ))}
                 </div>
               )}
-              <p className="mt-2 text-sm text-neutral-300">
-                <span className="text-neutral-500">Where to spend the next hour: </span>
-                {verdict.advice}
+              <p className="mt-3 text-sm text-neutral-300">
+                <span className="text-neutral-500">Next: </span>
+                {step?.stage === "wait"
+                  ? `${step.title}. ${step.why}`
+                  : step
+                    ? `${step.title}. ${verdict.advice}`
+                    : verdict.advice}
               </p>
-              <div className="mt-4">
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                  Next, in order
-                </div>
-                <ol className="list-decimal space-y-1 pl-5 text-sm text-neutral-300">
-                  {nextActionsAfter(experiment, verdict, strategy).map((a, i) => (
-                    <li key={i}>{a}</li>
-                  ))}
-                </ol>
-              </div>
+              {silence && <SilenceNote readout={silence} />}
+              {checkpoint !== "manual" && latestOutcome && (
+                <button
+                  type="button"
+                  className="mt-3 min-h-11 text-xs text-neutral-400 underline underline-offset-2 hover:text-neutral-200 sm:min-h-0"
+                  onClick={() => startCorrection(latestOutcome)}
+                >
+                  Correct this result
+                </button>
+              )}
               {nextExperimentControls ?? (
                 <div className="mt-5 flex flex-wrap gap-2">
                   {verdict.assessment !== "insufficient" &&
@@ -389,7 +489,7 @@ export function OutcomePanel({
                     </Button>
                   )}
                   <Button variant="outline" onClick={onClose}>
-                    Back to Today
+                    Back to Home
                   </Button>
                 </div>
               )}
