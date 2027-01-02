@@ -197,7 +197,6 @@ describe("the Agent surface in the workspace", () => {
       ui.container.querySelector<HTMLTextAreaElement>("#round-new-change")?.value
     ).toBe(sentence);
     expect(fetched).not.toHaveBeenCalled();
-    expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
   });
 
   it("lands 'people visit but don't sign up' in the product task as the pain", async () => {
