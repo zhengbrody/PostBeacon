@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { idleOutreach, idleRound, idleWeeklyTask } from "./helpers/weeklyTask";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -269,6 +271,42 @@ describe("the dialog itself", () => {
     cleanup = undefined;
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+});
+
+describe("readable and still (M30 review)", () => {
+  const SMALL = /(^|\s)(text-xs|text-\[(9|10|11|12)px\])(\s|$)/;
+  const small = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>("*")]
+      .filter((node) => SMALL.test(node.getAttribute("class") ?? ""))
+      .map((node) => node.textContent);
+
+  it("no text in the record dialog is under 13 px, the unsafe-link error included", async () => {
+    const ui = await mount();
+    await ui.setField("Link to the post (optional)", "javascript:alert(1)");
+    await ui.click("Advanced details⌄");
+    const alert = ui.dialog.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("Use a complete http:// or https:// URL");
+    expect(alert.className).toContain("text-[13px]");
+    expect(small(ui.dialog)).toEqual([]);
+  });
+
+  it("the page behind cannot scroll while the dialog is open, and can again after", async () => {
+    document.body.style.overflow = "";
+    await mount();
+    expect(document.body.style.overflow).toBe("hidden");
+    await cleanup?.();
+    cleanup = undefined;
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("reduced motion is honoured by one global rule", () => {
+    const css = readFileSync(resolve(__dirname, "../app/globals.css"), "utf8");
+    const rule = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(rule).toMatch(/^@media \(prefers-reduced-motion: reduce\) \{\s*\*,/);
+    expect(rule).toContain("animation-duration: 0.01ms !important");
+    expect(rule).toContain("transition-duration: 0.01ms !important");
+    expect(rule).toContain("scroll-behavior: auto !important");
   });
 });
 

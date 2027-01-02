@@ -8,7 +8,8 @@ const FOCUSABLE =
 /**
  * A modal the page behind cannot show through or be tabbed into. It closes on
  * Escape, on the backdrop and on its Close button, keeps Tab inside, and gives
- * the focus back to where it was. The body scrolls; the footer stays in view,
+ * the focus back to where it was. The page behind is locked from scrolling
+ * while it is open. The body scrolls; the footer stays in view,
  * so the confirming button can be reached on a short screen without scrolling.
  */
 export function Dialog({
@@ -51,7 +52,12 @@ export function Dialog({
       }
     };
     document.addEventListener("keydown", onKey, true);
+    // The page behind does not scroll under the dialog. What the page had is
+    // put back, so a dialog opened over another leaves the lock in place.
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
+      document.body.style.overflow = overflow;
       document.removeEventListener("keydown", onKey, true);
       opener?.focus?.({ preventScroll: true });
     };

@@ -21,7 +21,7 @@ export function Field({
   const id = `f-${label.replace(/\s+/g, "-").toLowerCase()}`;
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1 block text-xs font-medium text-neutral-400">
+      <label htmlFor={id} className="mb-1 block text-[13px] font-medium text-neutral-400">
         {label}
       </label>
       {textarea ? (

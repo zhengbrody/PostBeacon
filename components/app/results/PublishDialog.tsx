@@ -234,7 +234,9 @@ export function PublishDialog({
 
       {selectedPost && (
         <div className="mt-4 rounded-lg border border-line bg-surface-2 p-3">
-          <div className="text-xs font-medium text-neutral-400">{versionName(postIdx)}</div>
+          <div className="text-[13px] font-medium text-neutral-400">
+            {versionName(postIdx)}
+          </div>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm font-semibold text-neutral-100">
             {selectedPost.hook}
           </p>
@@ -246,7 +248,7 @@ export function PublishDialog({
               type="button"
               aria-expanded={fullDraft}
               onClick={() => setFullDraft((current) => !current)}
-              className="mt-1 text-xs font-medium text-accent-300 hover:text-accent-200 max-sm:min-h-11"
+              className="mt-1 text-[13px] font-medium text-accent-300 hover:text-accent-200 max-sm:min-h-11"
             >
               {fullDraft ? "Show less" : "Show full draft"}
             </button>
@@ -281,7 +283,7 @@ export function PublishDialog({
           placeholder="https://…"
         />
         {trackedUrlInvalid && (
-          <p className="text-xs text-red-300" role="alert">
+          <p className="text-[13px] text-red-300" role="alert">
             Use a complete http:// or https:// URL. Relative and non-web links cannot be
             tracked.
           </p>
@@ -310,7 +312,7 @@ export function PublishDialog({
       <Disclosure label="Advanced details" className="mt-4">
         <div className="space-y-3 p-4">
           {content.posts.length > 1 && (
-            <label className="block text-xs text-neutral-400">
+            <label className="block text-[13px] text-neutral-400">
               Which draft did you post?
               <select
                 disabled={lockedDraft || Boolean(sourceExperiment)}
@@ -326,7 +328,7 @@ export function PublishDialog({
               </select>
             </label>
           )}
-          <label className="block text-xs text-neutral-400">
+          <label className="block text-[13px] text-neutral-400">
             What variable are you testing?
             <select
               disabled={Boolean(initialVariable)}
@@ -341,7 +343,7 @@ export function PublishDialog({
               ))}
             </select>
           </label>
-          <p className="text-xs text-neutral-400">{comparison.heldConstant}</p>
+          <p className="text-[13px] text-neutral-400">{comparison.heldConstant}</p>
           {!trial ? (
             <>
               <Field
@@ -354,23 +356,23 @@ export function PublishDialog({
             </>
           ) : (
             <>
-              <p className="text-xs text-neutral-400">
+              <p className="text-[13px] text-neutral-400">
                 Approved publishing venue: {community}. To change it, prepare and review a
                 new trial.
               </p>
-              <p className="text-xs text-neutral-400">Trial task: {angle}</p>
+              <p className="text-[13px] text-neutral-400">Trial task: {angle}</p>
             </>
           )}
 
           {experimentContract && (
             <div className="rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-accent-300">
+                <div className="text-[13px] font-semibold text-accent-300">
                   Experiment contract
                 </div>
-                <span className="text-xs text-neutral-400">Snapshot on publish</span>
+                <span className="text-[13px] text-neutral-400">Snapshot on publish</span>
               </div>
-              <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+              <dl className="mt-3 grid gap-2 text-[13px] sm:grid-cols-2">
                 <div>
                   <dt className="text-neutral-500">Audience / venue</dt>
                   <dd className="mt-0.5 break-words text-neutral-200">
@@ -396,7 +398,7 @@ export function PublishDialog({
                   </dd>
                 </div>
               </dl>
-              <p className="mt-2 text-xs text-neutral-500">
+              <p className="mt-2 text-[13px] text-neutral-500">
                 The full draft, audience, publishing voice, product facts and Success
                 Contract are saved as this execution&apos;s snapshot. No causal conclusion
                 is implied.
@@ -405,7 +407,7 @@ export function PublishDialog({
           )}
 
           {trial && (
-            <div className="rounded-lg border border-line p-3 text-xs text-neutral-300">
+            <div className="rounded-lg border border-line p-3 text-[13px] text-neutral-300">
               <p className="font-semibold">Product trial provenance · exploratory</p>
               <p className="mt-2">Trial audience: {trial.audience}</p>
               <p className="mt-2 break-all">
