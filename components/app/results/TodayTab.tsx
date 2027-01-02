@@ -584,7 +584,7 @@ export function TodayTab({
               Agent activity
             </h3>
             <button type="button" onClick={handlers.onOpenAgent} className={SECTION_LINK}>
-              Open Agent
+              See all in Agent
             </button>
           </div>
           {activity.working && (

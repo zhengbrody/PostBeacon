@@ -145,7 +145,7 @@ describe("Today in the prepare state", () => {
     expect(text).toContain("Why this move");
     expect(text).not.toContain("Experiment contract");
     expect(text).not.toContain("Share kit");
-    expect(text).not.toContain("In-app reminders");
+    expect(text).not.toContain("you are reminded when");
 
     await act(async () => ui.button("Why this move").click());
     const opened = ui.visibleText();
@@ -155,26 +155,28 @@ describe("Today in the prepare state", () => {
     expect(ui.shown(ui.button("Send draft to X composer"))).toBe(true);
   });
 
-  it("keeps the three founder tools on Today and the agent's three on Agent", async () => {
+  it("keeps the three founder tools on Home and the agent's three on Agent", async () => {
     const ui = await mount();
     expect(ui.rows("today-tools")).toEqual([
-      "This week's taskNot startedOpen",
-      "Update to invitationNot startedOpen",
+      "Product taskNot startedOpen",
+      "New updateNot startedOpen",
       "People to contactNo one addedOpen",
     ]);
     expect(ui.rows("agent-tools")).toEqual([]);
     await ui.render({ surface: "agent" });
     expect(ui.rows("agent-tools").map((row) => row.replace(/(Open|Close)$/, ""))).toEqual([
-      "Product trial kitNot started",
-      "Daily researchFictional example",
-      "Scheduled publishingFictional example",
+      "Trial invitationNot started",
+      "Daily searchFictional example",
+      "Scheduled postingFictional example",
     ]);
     expect(ui.all('section[aria-labelledby="today-tools"]')).toEqual([]);
   });
 
-  it("puts the reminders line on Progress", async () => {
-    const ui = await mount({ surface: "timeline", emailRemindersAvailable: true });
-    expect(ui.visibleText()).toContain("In-app reminders are on for 24h, 72h");
+  it("puts the reminders line on Results", async () => {
+    const ui = await mount({ surface: "results", emailRemindersAvailable: true });
+    expect(ui.visibleText()).toContain(
+      "In this app you are reminded when a 24h or 72h check opens."
+    );
     const toggle = ui.all('input[type="checkbox"]').filter(ui.shown)[0] as HTMLInputElement;
     await act(async () => toggle.click());
     expect(ui.props.onToggleEmailReminders).toHaveBeenCalledWith(true, expect.anything());
@@ -224,35 +226,65 @@ describe("what Today never folds", () => {
       workspace: { ...baseProps().workspace, experiments: [experiment] },
       posted: { [`${first.platformId}-0`]: true },
     });
-    expect(ui.shown(ui.button("Record results"))).toBe(true);
-    await act(async () => ui.button("Record results").click());
+    expect(ui.shown(ui.button("Add 24h results"))).toBe(true);
+    await act(async () => ui.button("Add 24h results").click());
     // The card's heading is the decision's primary, whatever editor is open.
-    expect(ui.visibleText()).toContain("Record 24h results");
+    expect(ui.visibleText()).toContain("Add your 24h results");
     expect(ui.visibleText()).not.toContain("Record results and get the read");
     expect(ui.shown(ui.button("Save & get the read"))).toBe(true);
   });
 
-  it("an Agent tool that needs the founder: a row on Today that opens it on Agent", async () => {
+  it("an Agent tool that needs the founder: named on Home, and it opens on Agent", async () => {
+    const run = {
+      id: "run-1",
+      projectId: "p1",
+      status: "ready",
+      phase: "ready",
+      provider: "openai",
+      interrupted: false,
+      canResume: false,
+      modelAttempted: true,
+      sourceCount: 1,
+      checkedSources: 1,
+      updatedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      input: {
+        mode: "product-led",
+        sources: [],
+        brief: { audience: "a", task: "t", feedback: "f" },
+      },
+    } as never;
     const ui = await mount({
-      growthAgent: { ...baseProps().growthAgent, busy: true },
+      demo: false,
+      projectId: "p1",
+      growthAgent: { ...baseProps().growthAgent, enabled: true, runs: [run] },
     });
-    expect(ui.rows("today-tools")[3]).toBe("Product trial kitWorkingOpen in Agent");
-    await act(async () => ui.button("Product trial kitWorking").click());
+    expect(ui.rows("home-agent")).toContain("Trial invitationReady for your review");
+    await act(async () => ui.button("Trial invitationReady for your review").click());
     expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
     await ui.render({ surface: "agent" });
     const row = ui
       .all('section[aria-labelledby="agent-tools"] button[aria-expanded]')
-      .find((node) => node.textContent?.startsWith("Product trial kit"));
+      .find((node) => node.textContent?.startsWith("Trial invitation"));
     expect(row?.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("a plan without a goal: Today says setup is needed, Agent holds the setup card", async () => {
+  it("a request in flight is the only thing that says the agent is working", async () => {
+    const ui = await mount();
+    expect(ui.visibleText()).not.toContain("Working on a request now.");
+    await ui.render({ growthAgent: { ...baseProps().growthAgent, busy: true } });
+    expect(ui.visibleText()).toContain("Working on a request now.");
+    // Said once: the tool's own "Working" row is not listed as waiting for a yes.
+    expect(ui.rows("home-agent").some((row) => row.includes("Working"))).toBe(false);
+  });
+
+  it("a plan without a goal: Home says setup is needed, Agent holds the setup card", async () => {
     const ui = await mount({ workspace: { experiments: [], taskLog: [] }, demo: false });
     expect(ui.rows("today-tools")).toEqual([
-      "This week's taskNot startedOpen",
-      "Update to invitationNot startedOpen",
-      "Agent toolsSetup neededOpen in Agent",
+      "Product taskNot startedOpen",
+      "New updateNot startedOpen",
     ]);
+    expect(ui.rows("home-agent")).toContain("Agent toolsSetup needed");
     expect(ui.shown(ui.button("Complete experiment setup"))).toBe(false);
     // The pointer lands on the card it points at, not on the top of Agent.
     const scrolled = vi.fn();
@@ -270,20 +302,20 @@ describe("what Today never folds", () => {
 });
 
 describe("review fixes", () => {
-  it("F2: Open Growth Agent on an unsaved project saves, then goes to Agent in one click", async () => {
+  it("F2: the task's Open Agent on an unsaved project saves, then goes to Agent in one click", async () => {
     const research = { ...DEMO_PROJECT.result, schedule: [] };
     const onSaveProject = vi.fn().mockResolvedValue(true);
     const ui = await mount({ demo: false, result: research, onSaveProject });
-    await act(async () => ui.button("Open Growth Agent").click());
+    await act(async () => ui.button("Open Agent").click());
     expect(onSaveProject).toHaveBeenCalledTimes(1);
     expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
   });
 
-  it("F2: a failed save stays on Today", async () => {
+  it("F2: a failed save stays on Home", async () => {
     const research = { ...DEMO_PROJECT.result, schedule: [] };
     const onSaveProject = vi.fn().mockResolvedValue(false);
     const ui = await mount({ demo: false, result: research, onSaveProject });
-    await act(async () => ui.button("Open Growth Agent").click());
+    await act(async () => ui.button("Open Agent").click());
     expect(onSaveProject).toHaveBeenCalledTimes(1);
     expect(ui.props.onSurface).not.toHaveBeenCalled();
   });

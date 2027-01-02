@@ -217,7 +217,7 @@ describe("the example walkthrough", () => {
       picker.value = "1";
       picker.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await ui.click("Try the publish step");
+    await ui.click("Try recording a post");
     await ui.click("Simulate publish");
     const publish = vi.mocked(ui.props.onPublishExperiment);
     expect(publish).toHaveBeenCalledTimes(1);
@@ -233,7 +233,7 @@ describe("the example walkthrough", () => {
 
   it("the example result is called simulated, and is a 24h check that is open", async () => {
     const ui = await mount({ workspace: workspace([experiment(25)]) });
-    await ui.click("Record the example result");
+    await ui.click("Add the example result");
     const record = vi.mocked(ui.props.onRecordOutcome);
     expect(record).toHaveBeenCalledTimes(1);
     expect(record.mock.calls[0][1].checkpoint).toBe("24h");
@@ -241,17 +241,17 @@ describe("the example walkthrough", () => {
     expect(ui.visibleText()).toContain("Simulated 24h result recorded");
   });
 
-  it("'Show the follow-up choices' opens the choices on Review and focuses them", async () => {
+  it("'Show the follow-up choices' opens the choices on Results and focuses them", async () => {
     const ui = await mount({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
-    await ui.set({ surface: "review" });
+    await ui.set({ surface: "results" });
     // Before the deciding check the choices are optional and closed.
-    expect(ui.buttons("Same channel, new hook")).toEqual([]);
+    expect(ui.buttons("Same place, new opening")).toEqual([]);
     await ui.set({ surface: "today" });
     await ui.click("Show the follow-up choices");
-    expect(ui.props.onSurface).toHaveBeenCalledWith("review");
-    await ui.set({ surface: "review" });
+    expect(ui.props.onSurface).toHaveBeenCalledWith("results");
+    await ui.set({ surface: "results" });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
-    expect(ui.buttons("Same channel, new hook")).toHaveLength(1);
+    expect(ui.buttons("Same place, new opening")).toHaveLength(1);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Follow-up choices");
   });
 });
@@ -259,10 +259,13 @@ describe("the example walkthrough", () => {
 describe("one next move on every surface (X posted 30h ago, 24h target reached)", () => {
   const stateA = () => workspace([experiment(30, [outcome("24h", 5)])]);
 
-  it("Today says wait, with a note as the optional action and no second post", async () => {
+  it("Home says wait, with a note as the optional action and no second post", async () => {
     const ui = await mount({ workspace: stateA() });
     const text = ui.visibleText();
-    expect(text).toContain("Wait for the 72h check on X / Twitter");
+    expect(ui.container.querySelector('h3[id="home-task"]')?.textContent).toBe(
+      "Waiting for results on X / Twitter"
+    );
+    expect(text).toContain("Leave the post as it is: the 72h check opens in");
     expect(text).toContain(
       "The 24h check is a first signal; the 72h check is the one that decides what to do next."
     );
@@ -274,10 +277,10 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
     expect(ui.visibleText()).toContain("A note is not a result");
   });
 
-  it("Review says the same, in plain words", async () => {
+  it("Results says the same, in plain words, under its old id too", async () => {
     const ui = await mount({ workspace: stateA(), surface: "review" });
     const text = ui.visibleText();
-    expect(text).toContain("Next move");
+    expect(text).toContain("What next");
     expect(text).toContain("Wait for the 72h check on X / Twitter");
     expect(text).toContain("24h first signal: target reached");
     expect(text).not.toContain("Recommended next experiment");
@@ -293,12 +296,12 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
       expect(text).not.toContain(word);
   });
 
-  it("Review opens another channel's draft on Today instead of the publish dialog", async () => {
-    const ui = await mount({ workspace: stateA(), surface: "review", demo: false });
+  it("Results opens another channel's draft on Home instead of the publish dialog", async () => {
+    const ui = await mount({ workspace: stateA(), surface: "results", demo: false });
     const row = ui
-      .all('ul[aria-label="Other moves"] li')
+      .all('ul[aria-label="Other things you can do"] li')
       .find((item) => item.textContent?.includes("Post to Hacker News"))!;
-    expect(row.textContent).toContain("Alternative");
+    expect(row.textContent).toContain("You could do this now");
     const open = row.querySelector("button")!;
     expect(open.textContent).toBe("Open the Hacker News draft");
     await act(async () => open.click());
@@ -330,12 +333,15 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
 });
 
 describe("an earlier experiment's due check", () => {
-  it("stays on Today when a newer post exists", async () => {
+  it("stays on Home when a newer post exists", async () => {
     const earlier = experiment(80, [outcome("24h", 1)]);
     const newer = { ...experiment(1), id: "e2", postIdx: 1, variant: "Second draft hook" };
     const ui = await mount({ workspace: workspace([earlier, newer]) });
-    expect(ui.visibleText()).toContain("Record 72h results — X / Twitter");
-    await ui.click("Record results");
+    expect(ui.container.querySelector('h3[id="home-task"]')?.textContent).toBe(
+      "Add your 72h results"
+    );
+    expect(ui.visibleText()).toContain("X / Twitter · 72h check is open");
+    await ui.click("Add 72h results");
     expect(ui.visibleText()).toContain("72h result — X / Twitter");
   });
 });
@@ -412,7 +418,9 @@ describe("the explanation under 'Why this move'", () => {
 describe("a project saved by a newer build (read-only)", () => {
   it("shows the next move but records, edits and spends nothing", async () => {
     const ui = await mount({ demo: false, readOnly: true });
-    expect(ui.visibleText()).toContain("Next best move");
+    expect(ui.container.querySelector('h3[id="home-task"]')?.textContent).toBe(
+      "Your next post is ready"
+    );
     await ui.click("I published it");
     // The publish dialog does not open at all.
     expect(ui.buttons("Start tracking")).toEqual([]);
@@ -603,7 +611,7 @@ describe("correcting a recorded check", () => {
     // The walkthrough's own record button is the only other writer; with the
     // 24h result in, it has moved on to the next step.
     const ui = await mount({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
-    expect(ui.buttons("Record the example result")).toEqual([]);
+    expect(ui.buttons("Add the example result")).toEqual([]);
     expect(ui.props.onRecordOutcome).not.toHaveBeenCalled();
   });
 });
@@ -638,7 +646,7 @@ describe("an agent task whose worker stopped", () => {
     const row = ui
       .all('section[aria-labelledby="agent-tools"] button')
       .map((node) => node.textContent ?? "")
-      .find((text) => text.startsWith("Product trial kit"));
+      .find((text) => text.startsWith("Trial invitation"));
     expect(row).toContain("Last task stopped");
     expect(row).not.toContain("Working");
   });
@@ -656,7 +664,7 @@ describe("every other move on Today can be opened", () => {
       demo: false,
       workspace: workspace([experiment(30, [outcome("24h", 5)])]),
     });
-    await ui.click("Other moves");
+    await ui.click("Other things you can do");
     const rows = ui.all("h4").filter((heading) => heading.closest(".border-t"));
     const posts = rows.filter((heading) => heading.textContent?.startsWith("Post to"));
     expect(posts.length).toBeGreaterThan(0);
@@ -671,7 +679,7 @@ describe("every other move on Today can be opened", () => {
     const open = ui.button("Open the X / Twitter draft");
     await act(async () => open.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
-    // It opens the draft on Today; nothing is recorded as posted from the list.
+    // It opens the draft on Home; nothing is recorded as posted from the list.
     expect(ui.visibleText()).toContain("Opened by you");
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
     const draft = ui.container.querySelector('[role="group"][aria-label^="Draft for"]');
@@ -682,13 +690,13 @@ describe("every other move on Today can be opened", () => {
 describe("Today's card is the decision's primary, whatever is open on it", () => {
   it("after the 24h result the heading is the wait, not 'Record results and get the read'", async () => {
     const ui = await mount({ demo: false, workspace: workspace([experiment(25)]) });
-    expect(ui.container.querySelector("h4")?.textContent).toContain("Record 24h results");
-    await ui.click("Record results");
-    expect(ui.container.querySelector("h4")?.textContent).toContain("Record 24h results");
+    const heading = () => ui.container.querySelector('h3[id="home-task"]')?.textContent;
+    expect(heading()).toBe("Add your 24h results");
+    await ui.click("Add 24h results");
+    expect(heading()).toBe("Add your 24h results");
     // The founder saves; the page hands back the workspace with the result.
     await ui.set({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
-    const heading = ui.container.querySelector("h4")?.textContent;
-    expect(heading).toBe("Wait for the 72h check on X / Twitter");
+    expect(heading()).toBe("Waiting for results on X / Twitter");
     expect(ui.visibleText()).not.toContain("Record results and get the read");
   });
 });
@@ -696,19 +704,20 @@ describe("Today's card is the decision's primary, whatever is open on it", () =>
 describe("what the two checks mean is said once per screen", () => {
   const recorded = () => workspace([experiment(25, [outcome("24h", 5)])]);
 
-  it.each(["today", "review", "timeline"] as const)("%s", async (surface) => {
+  // `review` and `timeline` are the ids Results had before M30.1.
+  it.each(["today", "results", "review", "timeline"] as const)("%s", async (surface) => {
     const ui = await mount({ demo: false, workspace: recorded(), surface });
     expect(count(ui.container.textContent ?? "", EXPLAINER)).toBe(1);
   });
 
   it("Today with the recorded result open, and with a check due", async () => {
-    const ui = await mount({ demo: false, workspace: recorded(), surface: "timeline" });
+    const ui = await mount({ demo: false, workspace: recorded(), surface: "results" });
     await act(async () => ui.buttons("Open this result")[0].click());
     await ui.set({ surface: "today" });
     expect(ui.visibleText()).toContain("Correct this result");
     expect(count(ui.container.textContent ?? "", EXPLAINER)).toBe(1);
     const due = await mount({ demo: false, workspace: workspace([experiment(25)]) });
-    await due.click("Record results");
+    await due.click("Add 24h results");
     expect(count(due.container.textContent ?? "", EXPLAINER)).toBe(1);
   });
 
@@ -721,23 +730,22 @@ describe("what the two checks mean is said once per screen", () => {
 });
 
 describe("'completed this week' waits for the deciding check", () => {
-  it("is 0 after only the 24h read, on Today, Progress and Review", async () => {
+  it("is 0 after only the 24h read, and the rule is said once, on Results", async () => {
     const state = workspace([experiment(25, [outcome("24h", 5)])]);
-    const ui = await mount({ demo: false, workspace: state });
-    expect(ui.container.textContent).toContain("0 completed experiments");
-    await ui.set({ surface: "timeline" });
-    expect(ui.container.textContent).toContain("0 completed experiments this week");
-    await ui.set({ surface: "review" });
-    const card = ui
-      .all("div")
-      .find((node) => node.textContent?.startsWith("Completed experiments · last 7 days"))!;
-    expect(card.parentElement?.textContent).toContain("last 7 days0");
+    const ui = await mount({ demo: false, workspace: state, surface: "results" });
+    const text = ui.container.textContent ?? "";
+    expect(text).toContain("0 posts with a deciding result this week.");
+    expect(
+      count(text, "A post counts once its deciding check (72h unless your goal says 24h)")
+    ).toBe(1);
+    // The 24h result is on the record all the same.
+    expect(text).toContain("Recorded 24h results for X / Twitter: target reached");
   });
 
   it("is 1 once the 72h result is in", async () => {
     const state = workspace([experiment(80, [outcome("24h", 5), outcome("72h", 5)])]);
-    const ui = await mount({ demo: false, workspace: state, surface: "timeline" });
-    expect(ui.container.textContent).toContain("1 completed experiment this week");
+    const ui = await mount({ demo: false, workspace: state, surface: "results" });
+    expect(ui.container.textContent).toContain("1 post with a deciding result this week.");
   });
 });
 
@@ -749,9 +757,9 @@ describe("'Show the follow-up choices' in a tab that paints no frames", () => {
     Element.prototype.scrollIntoView = scrolled;
     const ui = await mount({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
     await ui.click("Show the follow-up choices");
-    await ui.set({ surface: "review" });
+    await ui.set({ surface: "results" });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
-    expect(ui.buttons("Same channel, new hook")).toHaveLength(1);
+    expect(ui.buttons("Same place, new opening")).toHaveLength(1);
     const focused = document.activeElement as HTMLElement;
     expect(focused.getAttribute("aria-label")).toBe("Follow-up choices");
     expect(scrolled.mock.contexts).toContain(focused);
@@ -772,11 +780,11 @@ describe("a check that becomes due while the tab stays open", () => {
         },
       ]);
       const ui = await mount({ demo: false, workspace: state });
-      expect(ui.container.querySelector("h4")?.textContent).toContain(
-        "Wait for the 24h check"
-      );
+      const heading = () => ui.container.querySelector('h3[id="home-task"]')?.textContent;
+      expect(heading()).toBe("Waiting for results on X / Twitter");
+      expect(ui.visibleText()).toContain("24h check opens in 1m");
       await act(async () => void vi.advanceTimersByTime(61_000));
-      expect(ui.container.querySelector("h4")?.textContent).toContain("Record 24h results");
+      expect(heading()).toBe("Add your 24h results");
       expect(fetched).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

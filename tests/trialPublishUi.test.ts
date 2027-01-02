@@ -545,14 +545,14 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
       await act(async () => button("I published it →").click());
       await act(async () => button("Start tracking").click());
       expect(onPublishExperiment).toHaveBeenCalledTimes(1);
-      expect(container.textContent).not.toContain("X / Twitter experiment started");
+      expect(container.textContent).not.toContain("Post on X / Twitter recorded");
       expect(button("Recording…").disabled).toBe(true);
       await act(async () => button("Recording…").click());
       expect(onPublishExperiment).toHaveBeenCalledTimes(1);
       const accepted = onPublishExperiment.mock.calls[0][0];
       props.workspace = { ...props.workspace, experiments: [accepted] };
       await render();
-      expect(container.textContent).toContain("X / Twitter experiment started");
+      expect(container.textContent).toContain("Post on X / Twitter recorded");
       expect(container.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       await act(async () => root.unmount());

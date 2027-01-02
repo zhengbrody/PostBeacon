@@ -329,11 +329,11 @@ describe("states B: the current experiment, not an earlier one", () => {
     });
     const decision = decide(workspace);
     expect(decision.primary.kind).toBe("continue-planned");
-    expect(decision.primary.title).toBe("Prepare next experiment — X / Twitter");
+    expect(decision.primary.title).toBe("Prepare your follow-up — X / Twitter");
     expect(decision.primary.modelRequests).toBe(1);
     const plan = agentPlan(workspace);
     expect(plan.steps.find((step) => step.id === "publish")!.status).toBe("needs-you");
-    expect(plan.headline).toBe("Next: Prepare next experiment — X / Twitter");
+    expect(plan.headline).toBe("Next: Prepare your follow-up — X / Twitter");
     expect(plan.current?.id).toBe("publish");
   });
 });
@@ -885,7 +885,7 @@ describe("a completed experiment is one whose deciding check was read", () => {
     expect(progress.loopsClosed).toBe(0);
     expect(progress.milestones.find((item) => item.id === "learn")?.done).toBe(true);
     expect(progress.nextStep).toBe(
-      "First result recorded. The check that decides completes this experiment."
+      "First result recorded. The check that decides completes this post."
     );
     expect(
       buildBriefing(decide(stateA), { strategy, workspace: stateA }, now).lines

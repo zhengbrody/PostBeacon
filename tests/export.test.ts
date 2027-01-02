@@ -119,9 +119,12 @@ describe("plan export carries the learning loop (anonymous users' only way out)"
     expect(md).not.toContain("Demand excerpt:");
     expect(md).not.toContain("undefined");
     const timeline = timelineEvents(current).find((event) =>
-      event.text.includes("Next experiment confirmed")
+      event.text.startsWith("You chose your next post")
     );
-    expect(timeline?.text).toContain("Product-led trial; no external demand evidence");
+    expect(timeline?.text).toContain(
+      "from your product facts, with no outside evidence of demand"
+    );
+    expect(timeline?.text).toContain("nobody reviewed them independently");
     expect(timeline?.text).toContain("feature-a, feature-b");
     expect(
       JSON.parse(toJson({ ...snap, workspace: current })).workspace.plannedExperiments[0]

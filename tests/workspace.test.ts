@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   activationProgress,
-  todayHeaderLine,
   deriveToday,
   dueCheckpoints,
   timelineEvents,
@@ -104,7 +103,8 @@ describe("deriveToday", () => {
     );
     expect(view.actions[0].kind).toBe("research");
     expect(view.actions[0].title).toContain("first product trial");
-    expect(view.actions[0].whyNow).toContain("No publish has been recorded");
+    expect(view.actions[0].whyNow).toContain("No post has been recorded");
+    expect(view.actions[0].whyNow).toContain("An empty list is not a finished launch");
     expect(view.actions[0].whyNow).not.toContain("Every planned post is out");
   });
   it("never shows more than 3 actions", () => {
@@ -229,23 +229,11 @@ describe("deriveToday", () => {
   });
 });
 
-describe("todayHeaderLine — the one quiet line in Today's header (M29.1)", () => {
-  it("names the first-value path while it is open, then only the week", () => {
-    const launch = deriveToday(plan(ws()), NOW);
-    expect(todayHeaderLine(launch)).toBe(
-      "First-value path 1/3 · 0 completed experiments this week"
-    );
-    expect(
-      todayHeaderLine({ mode: "growth", loopsThisWeek: 1, activation: launch.activation })
-    ).toBe("1 completed experiment this week");
-  });
-});
-
 describe("activationProgress — first value without cross-user tracking", () => {
   it("moves from plan → publish → first completed learning loop", () => {
     const planOnly = activationProgress(ws());
     expect(planOnly.completed).toBe(1);
-    expect(planOnly.nextStep).toMatch(/publish/i);
+    expect(planOnly.nextStep).toMatch(/post one draft/i);
 
     const published = activationProgress(ws({ experiments: [experiment()] }));
     expect(published.completed).toBe(2);
@@ -274,7 +262,7 @@ describe("activationProgress — first value without cross-user tracking", () =>
     );
     expect(learned.completed).toBe(3);
     expect(learned.activated).toBe(true);
-    expect(learned.nextStep).toMatch(/Complete a second this week/);
+    expect(learned.nextStep).toMatch(/A second one this week/);
   });
 
   it("keeps an early manual read useful without calling the experiment complete", () => {
@@ -631,10 +619,16 @@ describe("reducer workspace transitions", () => {
       })
     );
     expect(
-      events.some((event) => event.text.includes("24h") && event.text.includes("promising"))
+      events.some(
+        (event) =>
+          event.text.includes("24h") &&
+          event.text.includes("people engaged, no conversion yet")
+      )
     ).toBe(true);
     expect(
-      events.some((event) => event.text.includes("72h") && event.text.includes("supported"))
+      events.some(
+        (event) => event.text.includes("72h") && event.text.includes("it converted")
+      )
     ).toBe(true);
   });
 
@@ -654,11 +648,14 @@ describe("reducer workspace transitions", () => {
         ],
       })
     );
-    expect(
-      events.filter((event) => event.text.includes("Historical final verdict"))
-    ).toHaveLength(1);
+    const older = events.filter((event) => event.text.startsWith("Older result for"));
+    expect(older).toHaveLength(1);
+    expect(older[0].text).toContain("seen, little response");
+    expect(older[0].text).toContain(
+      "We don't know whether it was the 24h or the 72h check."
+    );
     expect(events.find((event) => event.text.includes("Recorded 24h"))?.text).not.toContain(
-      "weak"
+      "little response"
     );
   });
 });

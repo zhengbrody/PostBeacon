@@ -386,36 +386,36 @@ describe("/app: the one navigation", () => {
     window.history.replaceState({}, "", "/app?demo=1");
     await mount();
     await settle(5000);
-    expect(currentNav()).toBe("Today");
+    expect(currentNav()).toBe("Home");
     scrollTo.mockClear();
-    await act(async () => navButton("Library").click());
-    expect(currentNav()).toBe("Library");
+    await act(async () => navButton("Campaigns").click());
+    expect(currentNav()).toBe("Campaigns");
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "instant" });
-    await act(async () => navButton("Library").click());
+    await act(async () => navButton("Campaigns").click());
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    await act(async () => navButton("Setup").click());
+    await act(async () => navButton("Product").click());
     expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
-  it("opens the example on Today for the next account", async () => {
+  it("opens the example on Home for the next account", async () => {
     window.history.replaceState({}, "", "/app?demo=1");
     await mount();
     await signIn("A");
     await settle(5000);
-    await act(async () => navButton("Review").click());
-    expect(currentNav()).toBe("Review");
+    await act(async () => navButton("Results").click());
+    expect(currentNav()).toBe("Results");
     await signIn("B");
     await settle(5000);
     expect(text()).toContain(DEMO_PROJECT.profile.name);
-    expect(currentNav()).toBe("Today");
+    expect(currentNav()).toBe("Home");
   });
 
   it("keeps Diagnose to one primary button and closed rows, and builds the example without a request", async () => {
     window.history.replaceState({}, "", "/app?demo=1");
     await mount();
     await settle(5000);
-    await act(async () => navButton("Setup").click());
+    await act(async () => navButton("Product").click());
     const primary = [...container.querySelectorAll("button")].filter((item) =>
       item.className.includes("bg-accent-600 text-white")
     );
@@ -426,8 +426,8 @@ describe("/app: the one navigation", () => {
     for (const row of [
       "Edit the diagnosis",
       "Review all evidence",
-      "This week's task",
-      "Update to invitation",
+      "Product task",
+      "New update",
       "People to contact",
     ]) {
       const toggle = button(row);
@@ -463,7 +463,7 @@ describe("/app: the one navigation", () => {
     expect(container.querySelector('[aria-current="step"]')?.textContent).toContain(
       "Diagnose"
     );
-    const row = container.querySelector<HTMLElement>('[aria-label="This week\'s task"]');
+    const row = container.querySelector<HTMLElement>('[aria-label="Product task"]');
     const toggle = row?.querySelector("button");
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     expect(
@@ -473,7 +473,7 @@ describe("/app: the one navigation", () => {
     expect(scrolled.mock.contexts[0]).toBe(row);
     expect(document.activeElement).toBe(row);
     // The other rows stay closed, and coming back later does not jump again.
-    expect(button("Update to invitation").getAttribute("aria-expanded")).toBe("false");
+    expect(button("New update").getAttribute("aria-expanded")).toBe("false");
     await click("Analyze");
     await click("Diagnose");
     await settle(50);
@@ -484,7 +484,7 @@ describe("/app: the one navigation", () => {
     window.history.replaceState({}, "", "/app?demo=1");
     await mount();
     await settle(5000);
-    await act(async () => navButton("Setup").click());
+    await act(async () => navButton("Product").click());
     await click("Build focused strategy");
     expect(container.querySelector('[role="note"]')).toBeNull();
     await click("Back");

@@ -285,7 +285,7 @@ describe("/app: the example never becomes a saved project (P1-1)", () => {
     await signIn("A");
     await click("fictional 3-minute walkthrough");
     expect(text()).toContain("Fictional example");
-    await act(async () => navButton("Setup").click());
+    await act(async () => navButton("Product").click());
     await click("Analyze");
     await typeUrl("https://mine.example");
     await click("Analyze product");
@@ -392,12 +392,12 @@ describe("/app: looking around is not editing", () => {
     await signIn("A");
     await settle(5000);
     expect(writes()).toEqual([]);
-    for (const surface of ["Agent", "Library", "Progress", "Review", "Today"]) {
+    for (const surface of ["Agent", "Campaigns", "Results", "Home"]) {
       await act(async () => navButton(surface).click());
       await settle(3000);
     }
     // Every closed row and disclosure on Today and Agent, opened.
-    for (const surface of ["Today", "Agent"]) {
+    for (const surface of ["Home", "Agent"]) {
       await act(async () => navButton(surface).click());
       const closed = [
         ...container.querySelectorAll<HTMLElement>('[aria-expanded="false"], summary'),
@@ -406,7 +406,7 @@ describe("/app: looking around is not editing", () => {
       for (const item of closed) await act(async () => item.click());
       await settle(3000);
     }
-    await act(async () => navButton("Setup").click());
+    await act(async () => navButton("Product").click());
     await settle(5000);
     expect(writes()).toEqual([]);
     expect(
