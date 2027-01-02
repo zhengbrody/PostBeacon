@@ -23,7 +23,7 @@ const controls = (): GrowthAgentControls => ({
 describe("visible Agent entry and honest receipts", () => {
   it("shows missing legacy setup instead of silently hiding the Agent", () => {
     const props: ComponentProps<typeof ResultsView> = {
-      surface: "today",
+      surface: "agent",
       onSurface: vi.fn(),
       agentSurface: null,
       result: DEMO_PROJECT.result,

@@ -49,6 +49,7 @@ export function OpportunityWorkbench({
   onQueue,
   agent,
   onReviewAgent,
+  onOpenToday,
 }: {
   profile: ProductProfile;
   facts: Fact[];
@@ -64,6 +65,8 @@ export function OpportunityWorkbench({
   onResearch: (input: TrialResearchInput, deepseekConsent?: boolean) => void;
   agent: GrowthAgentControls;
   onReviewAgent: (id: string) => void;
+  /** Leads from a confirmed trial to Today, where its draft now is. */
+  onOpenToday?: () => void;
   onClear: () => void;
   onQueue: (
     researchId: string,
@@ -558,6 +561,18 @@ export function OpportunityWorkbench({
                       {confirmedPlan.status === "ready"
                         ? "Added to Today. Next: Review prepared draft in your queue, then publish manually."
                         : "The independent experiment remains in your project history."}
+                      {confirmedPlan.status === "ready" && onOpenToday && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            onClick={onOpenToday}
+                            className="font-medium underline underline-offset-2 hover:text-accent-200 max-sm:min-h-11"
+                          >
+                            Open Today
+                          </button>
+                        </>
+                      )}
                     </p>
                   )}
                   {capacity && !confirmedPlan && (

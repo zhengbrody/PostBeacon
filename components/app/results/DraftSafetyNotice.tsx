@@ -1,5 +1,9 @@
 import type { DraftSafetyReport } from "@/lib/contentSafety";
 
+/** The one wording of a clean check, shared with Today's status line. */
+export const TRUTH_CHECK_PASSED =
+  "✓ Truth check passed — no high-confidence unsupported claims detected.";
+
 export function DraftSafetyNotice({ report }: { report: DraftSafetyReport }) {
   if (report.ready) {
     return (
@@ -7,7 +11,7 @@ export function DraftSafetyNotice({ report }: { report: DraftSafetyReport }) {
         className="rounded-lg border border-emerald-900/70 bg-emerald-950/20 px-3 py-2 text-xs text-emerald-300"
         role="status"
       >
-        ✓ Truth check passed — no high-confidence unsupported claims detected.
+        {TRUTH_CHECK_PASSED}
       </div>
     );
   }

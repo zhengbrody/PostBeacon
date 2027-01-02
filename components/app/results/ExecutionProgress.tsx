@@ -11,7 +11,7 @@ export function ExecutionProgress({ steps }: { steps: ExecutionStep[] }) {
             }`}
           />
           <div
-            className={`mt-1.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide ${
+            className={`mt-1 flex items-center gap-1 text-xs font-medium ${
               step.done
                 ? "text-emerald-300"
                 : step.active

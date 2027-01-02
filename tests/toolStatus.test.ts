@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { outreachStatus, trialKitStatus, weeklyTaskStatus } from "@/lib/toolStatus";
+import {
+  outreachStatus,
+  placeTools,
+  trialKitStatus,
+  weeklyTaskStatus,
+  type ToolAvailability,
+} from "@/lib/toolStatus";
 import type { OpportunityResearch, OutreachContact, WeeklyTask } from "@/lib/types";
 
 const contact = (id: string, status: OutreachContact["status"]): OutreachContact => ({
@@ -68,5 +74,68 @@ describe("tool row status", () => {
       text: "2 queued for Today",
       attention: true,
     });
+  });
+});
+
+describe("where each tool row lives (M29.1)", () => {
+  const all: ToolAvailability = {
+    hasProfile: true,
+    hasGoal: true,
+    hasProductUrl: true,
+    saved: true,
+  };
+  const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+
+  it("Today keeps the founder's three tools; the agent's three are on Agent", () => {
+    const placed = placeTools(all);
+    expect(placed.today.map((row) => row.title)).toEqual([
+      "This week's task",
+      "Update to invitation",
+      "People to contact",
+    ]);
+    expect(placed.agent.map((row) => row.title)).toEqual([
+      "Product trial kit",
+      "Daily research",
+      "Scheduled publishing",
+    ]);
+    expect(placed.agentTools).toBe("ready");
+    expect(placed.pointers).toEqual([]);
+    // One list: no tool is on both surfaces, none is lost.
+    expect(new Set([...ids(placed.today), ...ids(placed.agent)]).size).toBe(6);
+  });
+
+  it("an Agent tool that needs the founder stays visible on Today as a pointer", () => {
+    const waiting = { text: "Ready for your review", attention: true };
+    const placed = placeTools(all, {
+      "trial-kit": waiting,
+      "daily-research": { text: "Not authorized", attention: false },
+      // A Today tool is already on Today: it needs no pointer.
+      round: { text: "24h check-in due", attention: true },
+    });
+    expect(placed.pointers).toEqual([
+      { id: "trial-kit", title: "Product trial kit", status: waiting },
+    ]);
+    expect(ids(placed.today)).toContain("round");
+  });
+
+  it("rows exist only when what they need exists, and missing agent setup is said on Today", () => {
+    const noGoal = placeTools({ ...all, hasGoal: false });
+    expect(ids(noGoal.today)).toEqual(["weekly-task", "round"]);
+    expect(noGoal.agent).toEqual([]);
+    expect(noGoal.agentTools).toBe("needs-setup");
+    expect(noGoal.pointers).toEqual([
+      { title: "Agent tools", status: { text: "Setup needed", attention: true } },
+    ]);
+
+    const unsaved = placeTools({ ...all, saved: false });
+    expect(ids(unsaved.today)).toEqual(["weekly-task", "round", "outreach"]);
+    expect(unsaved.agent).toEqual([]);
+    expect(unsaved.agentTools).toBe("needs-save");
+    expect(unsaved.pointers[0].status.text).toBe("Save the project first");
+
+    expect(placeTools({ ...all, hasProductUrl: false }).agentTools).toBe("needs-setup");
+    const nothing = placeTools({ ...all, hasProfile: false });
+    expect(nothing.today).toEqual([]);
+    expect(nothing.agent).toEqual([]);
   });
 });

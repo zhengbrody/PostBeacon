@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activationProgress,
+  todayHeaderLine,
   deriveToday,
   dueCheckpoints,
   timelineEvents,
@@ -228,6 +229,18 @@ describe("deriveToday", () => {
     const dueSum = view.actions.filter((a) => a.due).reduce((n, a) => n + a.estMinutes, 0);
     expect(view.plannedMinutes).toBe(dueSum);
     expect(view.weeklyMinutes).toBe(300);
+  });
+});
+
+describe("todayHeaderLine — the one quiet line in Today's header (M29.1)", () => {
+  it("names the first-value path while it is open, then only the week", () => {
+    const launch = deriveToday(plan(ws()), NOW);
+    expect(todayHeaderLine(launch)).toBe(
+      "First-value path 1/3 · 0 completed experiments this week"
+    );
+    expect(
+      todayHeaderLine({ mode: "growth", loopsThisWeek: 1, activation: launch.activation })
+    ).toBe("1 completed experiment this week");
   });
 });
 

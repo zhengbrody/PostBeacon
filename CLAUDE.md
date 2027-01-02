@@ -211,7 +211,9 @@ lib/
                         and the M28.0 retention notice / days-left rule
   historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
                         the archive (newest 50) that keeps published experiments
-  toolStatus.ts         M28.0 one-line status for Today's "More tools" rows
+  toolStatus.ts         M28.0 one-line status for a tool row; M29.1 `placeTools`: THE
+                        list of tool rows per surface (three on Today, three on
+                        Agent) and the Today pointers for Agent rows that wait
   appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
                         the items (Today, Agent, Library, Progress, Review, Setup),
                         the current one, the Today count and where a click leads
@@ -267,7 +269,8 @@ hooks/
   useRound.ts           M28.1 round commands + the one wording request; stale requests abort
   useGuestDraftEdit.ts  M28.1 the guest's edit of the preview draft; browser only
 components/
-  ui/                   Button, Card, Badge, Spinner, Field, Tabs (design system primitives)
+  ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure (design
+                        system primitives)
   app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
                         SourceCoverageReceipt (real fetch/verification/provider receipt +
                         explicit bounded evidence-source inputs),
@@ -286,14 +289,19 @@ components/
                         WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Diagnose and Today),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
-                        UsageBadge, FeedbackCTA
-  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench,
-                        DraftDecisionSupport, ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
+                        UsageBadge, FeedbackCTA (on Review since M29.1)
+  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench
+                        (M29.1: draft, one status line, one action row, "More" and
+                        "Why this move" closed), DraftDecisionSupport,
+                        ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
+                        ProgressSummary (M29.1 week, first-value path and reminders
+                        on Progress),
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
-                        ToolDisclosure (M28.0 status row that opens a tool card),
+                        ToolDisclosure (M28.0 status row that opens a tool card;
+                        ToolLinkRow leads from Today to a row on Agent),
                         RoundCard (M28.1 five answers, wording, checks, manual handoff,
                         24h/72h check-ins)
                         — plus the full report (PlanReport wrapping
@@ -358,6 +366,8 @@ docs/M28.0-protect-and-focus.md  History archive, honest zero read, save before
                         leaving, Today order, retention notice, the parse5 extractor
 docs/M29.0-navigation-shell.md  One navigation and Today in the first screen: the
                         measured before/after, the contract, what is not verified
+docs/M29.1-today-diet.md  Today fits the move: measured before/after, what folded or
+                        moved, the per-state checks, what is not verified
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
@@ -376,8 +386,8 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         retention, log (redaction), privacy (source consistency, provider
                         ordering), success contract, experiment queue/history, trial
                         editorial, agent plan/runs/missions, weekly task, outreach and
-                        Buffer publishing, voice lint and Copilot prompt contract; 129 files /
-                        2368 offline tests as of 2026-12-30; eval.live (gated)
+                        Buffer publishing, voice lint and Copilot prompt contract; 130 files /
+                        2383 offline tests as of 2026-12-31; eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
@@ -465,6 +475,25 @@ on production — is one page: `docs/BETA-status.md`.
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2026-12-31**: **M29.1 — Today fits the move, not the manual** (PR #47). Measured
+  first on the example project at 1024×768: Today was 2261 px tall with the "I published
+  it" button at 1473 px and 33 visible controls. The header is one block; the move card
+  shows the draft right after the lifecycle bar, then one status line and one action row
+  (Copy draft, Edit draft, I published it, More). More holds the X composer under its
+  draft-in-URL notice, De-AI, Sharpen, Regenerate and Open in Library; the Experiment
+  contract, Why this draft and Share kit sit in one closed "Why this move". The week
+  detail and the reminders line moved to Progress, the feedback line to Review, and the
+  trial kit, daily research and scheduled publishing rows to the Agent surface
+  (`placeTools` in `lib/toolStatus.ts` is the one list); an Agent row that needs the
+  founder shows a pointer on Today. One build agent, one independent review (SHIP AFTER
+  FIXES: the setup pointer landed a screen above its card; three smaller findings), all
+  fixed. Measured after: 1226 px, the button at 781 px, 23 controls, 215 words outside the
+  draft; at 375 px no overflow and 44 px controls. A blocked truth check, the counter
+  states, a due check-in and the active experiment stay unfolded. Presentation only: no
+  reducer, SQL, env or dependency change, no model request; 2383 offline tests (was
+  2368). NOT verified: anything signed in (Copilot from More, a real save before the
+  Agent jump, daily research and scheduled publishing with server state), 375 px after
+  the review fixes, a real device. See `docs/M29.1-today-diet.md`.
 - **2026-12-30**: **M29.0 — one navigation, and Today in the first screen** (PR #45).
   Measured first on the example project at 1024×768: Today was 3.7 screens, the "Next
   best move" heading started at 1024 px with 19 controls above it, behind a stepper, the

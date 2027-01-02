@@ -282,14 +282,22 @@ describe("reviewed product-trial draft exits", () => {
     });
     try {
       expect(ui.button("Copy draft").disabled).toBe(true);
-      await act(async () => ui.button("B").click());
+      const pickVariant = (index: number) =>
+        act(async () => {
+          const variant = ui.container.querySelector(
+            'select[aria-label="Draft variant"]'
+          ) as HTMLSelectElement;
+          variant.value = String(index);
+          variant.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      await pickVariant(1);
       expect(ui.container.textContent).toContain("Second comparison boundary");
       expect(ui.container.textContent).not.toContain("Primary comparison boundary");
       expect(ui.button("Copy draft").disabled).toBe(false);
       expect(ui.button("Send draft to X composer ↗").disabled).toBe(false);
       await act(async () => ui.button("I published it →").click());
       expect(ui.props.onPublish).toHaveBeenCalledWith("twitter", 1);
-      await act(async () => ui.button("A").click());
+      await pickVariant(0);
       expect(ui.button("Copy draft").disabled).toBe(true);
     } finally {
       await ui.close();

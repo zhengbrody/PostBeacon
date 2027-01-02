@@ -687,7 +687,8 @@ function AppFlow({
         />
       )}
 
-      {f.step === "results" && f.result && (
+      {/* The feedback ask sits on Review, where the founder is already looking back. */}
+      {f.step === "results" && f.result && surface === "review" && (
         <div className="mt-8">
           <FeedbackCTA />
         </div>

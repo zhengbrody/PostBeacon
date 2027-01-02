@@ -3,12 +3,13 @@
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { InlinePostWorkbench } from "./InlinePostWorkbench";
 import { experimentLifecycle } from "@/lib/execution";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import { successContractSummary } from "@/lib/successContract";
-import type { TodayAction, TodayView } from "@/lib/today";
+import { todayHeaderLine, type TodayAction, type TodayView } from "@/lib/today";
 import type {
   Experiment,
   Fact,
@@ -118,12 +119,8 @@ function AlternativeMove({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-sm font-medium text-neutral-200">{action.title}</h4>
-            <span className="text-[11px] text-neutral-500">~{action.estMinutes} min</span>
-            {!action.due && (
-              <span className="text-[10px] uppercase tracking-wide text-neutral-600">
-                up next
-              </span>
-            )}
+            <span className="text-xs text-neutral-500">~{action.estMinutes} min</span>
+            {!action.due && <span className="text-xs text-neutral-500">up next</span>}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-neutral-500">{action.whyNow}</p>
         </div>
@@ -150,7 +147,7 @@ function ActiveExperimentCard({
     <Card className="border-emerald-900/70 bg-emerald-950/10 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-emerald-300">
+          <div className="text-xs font-semibold text-emerald-300">
             Active experiment · {experiment.platformName}
           </div>
           <h3 className="mt-1 text-base font-semibold text-neutral-100">
@@ -176,7 +173,7 @@ function ActiveExperimentCard({
       <div className="mt-4">
         <ExecutionProgress steps={lifecycle.steps} />
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-500">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500">
         <span>Angle: {experiment.angle || "Not recorded"}</span>
         <span>Published {new Date(experiment.publishedAt).toLocaleString()}</span>
         {experiment.community && <span>Venue: {experiment.community}</span>}
@@ -200,7 +197,8 @@ function ActiveExperimentCard({
 
 /**
  * M18 command center: one dominant next move. Existing M15 actions stay
- * available, but alternatives no longer compete above the fold.
+ * available, but alternatives no longer compete above the fold. Since M29.1
+ * the header is one block and the week's detail lives on Progress.
  */
 export function TodayTab({
   view,
@@ -209,9 +207,6 @@ export function TodayTab({
   successContract,
   facts,
   profile,
-  emailRemindersAvailable,
-  emailRemindersEnabled,
-  onToggleEmailReminders,
   primaryContent,
   primaryRecommendation,
   posted,
@@ -225,6 +220,7 @@ export function TodayTab({
   currentTrialContextKey,
   trialPlans,
   bannedClaims,
+  moveScope,
   onAskExperiment,
   onRecordEarly,
   onOpenProgress,
@@ -239,11 +235,9 @@ export function TodayTab({
   currentTrialContextKey?: string;
   trialPlans?: PlannedExperiment[];
   bannedClaims?: string[];
+  moveScope?: number;
   facts: Fact[];
   profile?: ProductProfile | null;
-  emailRemindersAvailable: boolean;
-  emailRemindersEnabled: boolean;
-  onToggleEmailReminders: (enabled: boolean) => void;
   primaryContent?: PlatformContent;
   primaryRecommendation?: PlatformRecommendation;
   posted: Record<string, boolean>;
@@ -281,73 +275,31 @@ export function TodayTab({
         </div>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-accent-700/60 bg-accent-600/15 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent-300">
+      {/* One header: the product, its mode and the week on one line, then the
+          goal and its rule on the next. */}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-neutral-100">
+            {productName ||
+              (view.mode === "launch"
+                ? "Get your first real signal"
+                : "Keep the experiment moving")}
+            <span className="rounded-full border border-accent-700/60 bg-accent-600/15 px-2 py-0.5 text-xs font-medium text-accent-300">
               {view.mode === "launch" ? "Launch mode" : "Growth mode"}
             </span>
-            {productName && <span className="text-xs text-neutral-500">{productName}</span>}
-          </div>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-100">
-            {view.mode === "launch"
-              ? "Get your first real signal"
-              : "Keep the experiment moving"}
           </h2>
-          <p className="mt-1 text-sm text-neutral-400">
-            Primary goal:{" "}
-            <span className="text-neutral-200">{primaryGoal || "Not set"}</span>
-          </p>
+          <p className="text-xs text-neutral-500">{todayHeaderLine(view)}</p>
+        </div>
+        <p className="mt-0.5 text-sm text-neutral-400">
+          Goal: <span className="text-neutral-200">{primaryGoal || "Not set"}</span>
           {successContract && (
-            <p className="mt-1 text-xs text-neutral-500">
-              Decision rule: {successContractSummary(successContract)}
-            </p>
-          )}
-        </div>
-        <div className="text-right text-xs text-neutral-500">
-          <div>{view.loopsThisWeek} completed experiments this week</div>
-          <div className="mt-1">
-            {view.plannedMinutes
-              ? `~${view.plannedMinutes} min due now`
-              : `No scheduled work due now`}
-            {view.weeklyMinutes ? ` · ${view.weeklyMinutes} min/week budget` : ""}
-          </div>
-        </div>
-      </div>
-
-      {view.mode === "launch" && (
-        <Card className="p-4 sm:flex sm:items-center sm:gap-6 sm:py-3">
-          <div className="flex items-center justify-between gap-3 sm:contents">
-            <div className="sm:min-w-0 sm:flex-1">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                First-value path
-              </h3>
-              <p className="mt-1 text-xs text-neutral-400">{view.activation.nextStep}</p>
-            </div>
-            <span className="shrink-0 text-sm font-semibold text-accent-300 sm:order-last">
-              {view.activation.completed}/{view.activation.total}
+            <span className="text-neutral-500">
+              {" "}
+              · {successContractSummary(successContract)}
             </span>
-          </div>
-          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:mt-0 sm:flex-1">
-            {view.activation.milestones.map((milestone) => (
-              <div key={milestone.id}>
-                <div
-                  className={`h-1.5 rounded-full ${
-                    milestone.done ? "bg-accent-400" : "bg-surface-2"
-                  }`}
-                />
-                <div
-                  className={`mt-1 text-[10px] ${
-                    milestone.done ? "text-neutral-300" : "text-neutral-600"
-                  }`}
-                >
-                  {milestone.label}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+          )}
+        </p>
+      </div>
 
       {activeExperiment && !activeIsPrimaryRecord && !recordEditor && (
         <ActiveExperimentCard
@@ -359,19 +311,17 @@ export function TodayTab({
       )}
 
       <Card className="overflow-hidden border-accent-700/60 bg-gradient-to-br from-accent-950/50 to-surface/80">
-        <div className="p-6 sm:p-7">
+        <div className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-300">
-              Next best move
-            </h3>
-            <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] text-neutral-400">
+            <h3 className="text-xs font-semibold text-accent-300">Next best move</h3>
+            <span className="text-xs text-neutral-400">
               ~{primary.estMinutes} min{primary.due ? " · due now" : " · up next"}
             </span>
           </div>
-          <h4 className="mt-3 text-xl font-semibold text-neutral-50">
+          <h4 className="mt-1 text-xl font-semibold text-neutral-50">
             {recordEditor ? "Record results and get the read" : primary.title}
           </h4>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-300">
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-neutral-300">
             {recordEditor
               ? "Enter only what you actually observed. The verdict and next action update here immediately."
               : primary.whyNow}
@@ -390,6 +340,7 @@ export function TodayTab({
               currentTrialContextKey={currentTrialContextKey}
               trialPlans={trialPlans}
               bannedClaims={bannedClaims}
+              moveScope={moveScope}
               posted={posted}
               defaultPostIdx={primary.postIdx}
               loading={handlers.loading}
@@ -415,37 +366,15 @@ export function TodayTab({
       </Card>
 
       {!recordEditor && view.alternatives.length > 0 && (
-        <details className="group overflow-hidden rounded-xl border border-line bg-surface/40">
-          <summary className="cursor-pointer list-none px-4 py-3 text-sm text-neutral-400 transition-colors hover:text-neutral-200">
-            <span className="inline-flex w-full items-center justify-between gap-3">
-              Other valid moves ({view.alternatives.length})
-              <span className="text-neutral-600 transition-transform group-open:rotate-180">
-                ⌄
-              </span>
-            </span>
-          </summary>
+        <Disclosure
+          label={`Other valid moves (${view.alternatives.length})`}
+          className="overflow-hidden bg-surface/40"
+        >
           {view.alternatives.map((action) => (
             <AlternativeMove key={action.id} action={action} handlers={handlers} />
           ))}
-        </details>
+        </Disclosure>
       )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line/70 px-3 py-2.5 text-xs text-neutral-500">
-        <span>In-app reminders are on for 24h, 72h and weekly review events.</span>
-        {emailRemindersAvailable ? (
-          <label className="inline-flex cursor-pointer items-center gap-2 text-neutral-300">
-            <input
-              type="checkbox"
-              checked={emailRemindersEnabled}
-              onChange={(event) => onToggleEmailReminders(event.target.checked)}
-              className="accent-accent-500"
-            />
-            Email me only when an action is due
-          </label>
-        ) : (
-          <span className="text-neutral-600">Email delivery is not connected yet.</span>
-        )}
-      </div>
     </section>
   );
 }
