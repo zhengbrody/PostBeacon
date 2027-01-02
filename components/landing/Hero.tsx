@@ -1,34 +1,34 @@
 import { ButtonLink } from "@/components/ui/Button";
 import { bufferPublishingDisclosed } from "@/lib/privacy";
+import { AUDIENCE, HEADLINE, PRIMARY_CTA, SECONDARY_CTA, SUBLINE } from "./copy";
 
 export function Hero() {
   return (
-    <section className="bg-grid">
-      <div className="mx-auto max-w-3xl px-5 pb-16 pt-20 text-center sm:pt-28">
-        <span className="inline-block rounded-full border border-line bg-surface px-3 py-1 text-xs text-neutral-400">
-          Your evidence-first growth workspace
-        </span>
-        <h1 className="mt-5 text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
-          Know what to do next.
-          <br />
-          <span className="text-gradient">Learn from what happens.</span>
-        </h1>
-        <p className="mx-auto mt-6 max-w-xl text-base text-neutral-300 sm:text-lg">
-          Paste your product URL. PostBeacon verifies the facts, chooses one useful growth
-          experiment, prepares the draft, and turns the result into your next move.
-        </p>
-        <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-          <ButtonLink href="/app">Find my next move →</ButtonLink>
-          <ButtonLink href="/app?demo=1" variant="outline">
-            Try the 3-minute demo
-          </ButtonLink>
-        </div>
-        <p className="mt-4 text-xs text-neutral-500">
-          {bufferPublishingDisclosed()
-            ? "Every draft passes a truth check. Publish manually, or approve an exact Buffer schedule when enabled."
-            : "No auto-posting. Every draft passes a truth check; you review and publish by hand."}
-        </p>
+    <section className="mx-auto max-w-3xl px-5 pb-16 pt-16 text-center sm:pt-24">
+      <p className="text-sm font-medium text-accent-300">{AUDIENCE}</p>
+      <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
+        {HEADLINE[0]}
+        <br />
+        {HEADLINE[1]}
+      </h1>
+      <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-neutral-300 sm:text-lg">
+        {SUBLINE}
+      </p>
+      <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+        <ButtonLink href={PRIMARY_CTA.href} className="min-h-11">
+          {PRIMARY_CTA.label}
+        </ButtonLink>
+        <ButtonLink href={SECONDARY_CTA.href} variant="outline" className="min-h-11">
+          {SECONDARY_CTA.label}
+        </ButtonLink>
       </div>
+      <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed text-neutral-400">
+        Free during the beta.{" "}
+        {bufferPublishingDisclosed()
+          ? "Nothing is posted without your approval of the exact text."
+          : "Nothing is posted automatically."}{" "}
+        Every draft is checked against what your page says.
+      </p>
     </section>
   );
 }
