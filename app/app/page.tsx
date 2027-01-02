@@ -193,6 +193,8 @@ export default function AppPage() {
     if (result) steps.push("results");
     return steps;
   }, [f.profile, strategy, result]);
+  const agentRuns = f.growthAgent.runs;
+  const agentChecked = !f.growthAgent.checking && !f.growthAgent.error;
   // M30.0 the one next move: the Today count and the agent plan's heading
   // read the same decision the workspace shows.
   const nextMove = useMemo(
@@ -208,11 +210,23 @@ export default function AppPage() {
               facts: f.facts,
               memory: f.memory,
               productUrl: f.url,
+              remote: { runs: agentRuns, checked: agentChecked },
             },
             new Date()
           )
         : undefined,
-    [launchDate, strategy, result, workspace, f.profile, f.facts, f.memory, f.url]
+    [
+      launchDate,
+      strategy,
+      result,
+      workspace,
+      f.profile,
+      f.facts,
+      f.memory,
+      f.url,
+      agentRuns,
+      agentChecked,
+    ]
   );
   const nav = deriveAppNav({
     step,
