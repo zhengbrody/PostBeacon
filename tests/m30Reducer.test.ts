@@ -47,12 +47,7 @@ const savedProject = () =>
       ...DEMO_PROJECT,
       id: SAVED_ID,
       posted: {},
-      workspace: {
-        ...DEMO_PROJECT.workspace!,
-        experiments: [],
-        taskLog: [],
-        plannedExperiments: [],
-      },
+      workspace: { experiments: [], taskLog: [] },
     },
     demo: false,
   });
