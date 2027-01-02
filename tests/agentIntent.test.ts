@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { QUICK_INTENTS, matchIntent, routeIntent, type IntentState } from "@/lib/agentIntent";
+import {
+  QUICK_INTENTS,
+  matchIntent,
+  routeIntent,
+  type IntentState,
+} from "@/lib/agentIntent";
 import { decideNextMove } from "@/lib/nextMove";
 import type {
   Experiment,
@@ -44,7 +49,9 @@ const result = {
       posts: [{ hook: "A", body: "Body" }],
     },
   ],
-  schedule: [{ day: 1, platformId: "twitter", platformName: "X / Twitter", action: "Post" }],
+  schedule: [
+    { day: 1, platformId: "twitter", platformName: "X / Twitter", action: "Post" },
+  ],
 } as unknown as GenerateResult;
 const experiment = (hours: number, outcomes: Experiment["outcomes"] = []): Experiment => ({
   id: "e1",
@@ -120,7 +127,12 @@ describe("routeIntent", () => {
       state({ experiments: [experiment(30)] }),
       state({}, { demo: true, copilotAvailable: false }),
     ];
-    const texts = ["", "I shipped search", "my cat is asleep", ...QUICK_INTENTS.map((c) => c.label)];
+    const texts = [
+      "",
+      "I shipped search",
+      "my cat is asleep",
+      ...QUICK_INTENTS.map((c) => c.label),
+    ];
     for (const current of states)
       for (const text of texts)
         for (const chip of [undefined, ...QUICK_INTENTS.map((item) => item.id)]) {
@@ -140,7 +152,10 @@ describe("routeIntent", () => {
     expect(fresh.notice).toBe(
       "This will open Update to invitation with your text as “What changed”. Nothing is sent to a model."
     );
-    expect(fresh.command).toEqual({ type: "prefill-round", text: "I just shipped CSV export" });
+    expect(fresh.command).toEqual({
+      type: "prefill-round",
+      text: "I just shipped CSV export",
+    });
 
     const open = routeIntent(
       "I just shipped CSV export",
@@ -211,7 +226,11 @@ describe("routeIntent", () => {
   });
 
   it("does not start a paid draft when the next move is a channel with no draft", () => {
-    const workspace: WorkspaceState = { experiments: [], taskLog: [], successContract: contract };
+    const workspace: WorkspaceState = {
+      experiments: [],
+      taskLog: [],
+      successContract: contract,
+    };
     const empty = { content: [], schedule: [] } as unknown as GenerateResult;
     const decision = decideNextMove({ strategy, result: empty, workspace }, now);
     expect(decision.primary.target.surface).toBe("plan");
@@ -223,7 +242,10 @@ describe("routeIntent", () => {
 
   it("hands unmatched text to Copilot unsent, and says so; in the example it goes nowhere", () => {
     const route = routeIntent("Explain my positioning", state())!;
-    expect(route.command).toEqual({ type: "ask-copilot", prompt: "Explain my positioning" });
+    expect(route.command).toEqual({
+      type: "ask-copilot",
+      prompt: "Explain my positioning",
+    });
     expect(route.notice).toContain("It is not sent");
     expect(route.notice).toContain("1 model request");
     const demo = routeIntent(

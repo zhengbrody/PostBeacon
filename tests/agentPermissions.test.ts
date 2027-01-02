@@ -1,11 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  PERMISSIONS,
-  PERMISSION_GROUPS,
-  permissionSwitches,
-} from "@/lib/agentPermissions";
+import { PERMISSIONS, PERMISSION_GROUPS, permissionSwitches } from "@/lib/agentPermissions";
 import {
   emptyMemory,
   validateProposedActions,
@@ -97,7 +93,10 @@ describe("the permission list", () => {
   });
 
   it("keeps the switches honest: scheduling is gated by the operator's flag and by an approval", () => {
-    const deliveries = readFileSync(join(root, "app/api/buffer/deliveries/route.ts"), "utf8");
+    const deliveries = readFileSync(
+      join(root, "app/api/buffer/deliveries/route.ts"),
+      "utf8"
+    );
     expect(deliveries).toContain("!bufferPublishingEnabled()");
     expect(deliveries).toContain("command.approvalHash");
     const config = readFileSync(join(root, "lib/bufferConfig.ts"), "utf8");
@@ -109,7 +108,10 @@ describe("the permission list", () => {
       publishing: "Not available in this beta",
       dailyResearch: "Paused",
     });
-    expect(read.map((item) => item.state)).toEqual(["Not available in this beta", "Paused"]);
+    expect(read.map((item) => item.state)).toEqual([
+      "Not available in this beta",
+      "Paused",
+    ]);
     const unread = permissionSwitches({});
     for (const item of unread) expect(item.state).toContain("Not checked here");
     expect(unread[1].note).toContain("never permission to post");

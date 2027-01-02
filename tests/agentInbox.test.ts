@@ -133,7 +133,11 @@ const task = (status: WeeklyTask["status"]): WeeklyTask => ({
   id: "t1",
   revision: 2,
   status,
-  intake: { pain: "People cannot find the export", successSignal: "3 exports", hoursAvailable: 4 },
+  intake: {
+    pain: "People cannot find the export",
+    successSignal: "3 exports",
+    hoursAvailable: 4,
+  },
   proposal: {
     kind: "product-improvement",
     title: "Put export on the first screen",
@@ -195,7 +199,11 @@ const research: OpportunityResearch = {
   opportunities: [{ id: "o1", whyFit: "", factIds: [], draft: post("Trial") }],
   completedAt: ago(3),
 };
-const run = (id: string, status: AgentRun["status"], over: Partial<AgentRun> = {}): AgentRun =>
+const run = (
+  id: string,
+  status: AgentRun["status"],
+  over: Partial<AgentRun> = {}
+): AgentRun =>
   ({
     id,
     projectId: "p",
@@ -448,9 +456,8 @@ describe("agentInbox", () => {
     const verbs = (kind: string) =>
       inbox.find((item) => item.kind === kind)?.verbs.map((entry) => entry.label);
     const command = (kind: string, label: string) =>
-      inbox
-        .find((item) => item.kind === kind)
-        ?.verbs.find((entry) => entry.label === label)?.command;
+      inbox.find((item) => item.kind === kind)?.verbs.find((entry) => entry.label === label)
+        ?.command;
 
     expect(inbox[0].kind).toBe("result-due");
     expect(verbs("result-due")).toEqual(["Add results", "Skip this check"]);
@@ -507,9 +514,9 @@ describe("agentInbox", () => {
         ?.verbs.map((entry) => entry.label);
     expect(labels(stopped(true))).toEqual(["View receipt", "Resume", "Dismiss"]);
     expect(labels(stopped(false))).toEqual(["View receipt", "Dismiss"]);
-    expect(agentInProgress(stopped(true), now).some((row) => row.kind === "agent-task")).toBe(
-      false
-    );
+    expect(
+      agentInProgress(stopped(true), now).some((row) => row.kind === "agent-task")
+    ).toBe(false);
   });
 
   it("says nothing about agent tasks until the server has been read", () => {
@@ -529,7 +536,10 @@ describe("agentInbox", () => {
       mission: { enabled: true, needsReview: true, expiresAt: ago(-10), example: false },
     });
     const item = agentInbox(input, now).find((entry) => entry.kind === "mission-review")!;
-    expect(item.verbs.map((entry) => entry.label)).toEqual(["Review authorization", "Pause"]);
+    expect(item.verbs.map((entry) => entry.label)).toEqual([
+      "Review authorization",
+      "Pause",
+    ]);
     expect(agentInProgress(input, now).some((row) => row.kind === "standing")).toBe(false);
   });
 });
@@ -551,7 +561,9 @@ describe("agentInProgress", () => {
       "Proposing one product task",
     ]);
     expect(rows[0].detail).toContain("It stops if you close the page");
-    expect(rows[1].verbs.map((entry) => entry.command.type)).toEqual(["cancel-weekly-plan"]);
+    expect(rows[1].verbs.map((entry) => entry.command.type)).toEqual([
+      "cancel-weekly-plan",
+    ]);
   });
 
   it("shows a running task with Cancel, the next check with its real countdown, and what waits for the founder", () => {
@@ -617,7 +629,12 @@ describe("agentActivity", () => {
     },
     foundAreas: [],
     notFoundAreas: [],
-    provider: { provider: "openai", model: "gpt-4o", promptVersion: "a6", generatedAt: ago(300) },
+    provider: {
+      provider: "openai",
+      model: "gpt-4o",
+      promptVersion: "a6",
+      generatedAt: ago(300),
+    },
     limitation: "",
   } as AnalysisReceipt;
 
@@ -673,7 +690,9 @@ describe("agentActivity", () => {
     expect(by("Recorded the 24h result").changed).toBe(
       "Read from your numbers: target reached."
     );
-    expect(by("Recorded the 24h result").next).toBe("Wait for the 72h check on X / Twitter");
+    expect(by("Recorded the 24h result").next).toBe(
+      "Wait for the 72h check on X / Twitter"
+    );
     expect(by("Read your product")).toMatchObject({
       modelRequests: 1,
       modelRequestsAtLeast: true,
@@ -691,9 +710,15 @@ describe("agentActivity", () => {
 
   it("leaves out a record whose time cannot be read", () => {
     const skipped = (at: string) =>
-      ({ id: "x", kind: "custom", title: "A task", status: "skipped", estMinutes: 5, at }) as const;
-    const input = (at: string) =>
-      make(ws({ taskLog: [skipped(at)] }), { result: null });
+      ({
+        id: "x",
+        kind: "custom",
+        title: "A task",
+        status: "skipped",
+        estMinutes: 5,
+        at,
+      }) as const;
+    const input = (at: string) => make(ws({ taskLog: [skipped(at)] }), { result: null });
     expect(agentActivity(input("not a date"), now)).toEqual([]);
     expect(agentActivity(input(ago(1)), now).map((event) => event.what)).toEqual([
       "Put aside: A task",

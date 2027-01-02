@@ -324,7 +324,15 @@ function draftOf(input: AgentCenterInput, move: NextMove) {
     move.target.action;
   const content = input.result?.content.find((item) => item.platformId === platformId);
   const post = postIdx === undefined ? undefined : content?.posts[postIdx];
-  return { platformId, postIdx, plannedExperimentId, experimentId, checkpoint, content, post };
+  return {
+    platformId,
+    postIdx,
+    plannedExperimentId,
+    experimentId,
+    checkpoint,
+    content,
+    post,
+  };
 }
 
 function sourceLink(sources: { url: string }[] | undefined): AgentVerb[] {
@@ -359,7 +367,10 @@ function fromMove(
             ...(run.canResume
               ? [verb("Resume", { type: "resume-run", runId: run.id })]
               : []),
-            dismiss(move, "Put this stopped task aside? Its receipt stays in the trial kit."),
+            dismiss(
+              move,
+              "Put this stopped task aside? Its receipt stays in the trial kit."
+            ),
           ],
         };
       }
@@ -562,7 +573,10 @@ function fromMove(
               ? [verb("Review result", { type: "review-run", runId: run.id })]
               : [open("View receipt", move)]),
             ...sourceLink(run.research?.sources),
-            dismiss(move, "Put this finished task aside? Its receipt stays in the trial kit."),
+            dismiss(
+              move,
+              "Put this finished task aside? Its receipt stays in the trial kit."
+            ),
           ],
         };
       return undefined;
@@ -630,10 +644,7 @@ export function agentInbox(input: AgentCenterInput, now: Date): AgentInboxItem[]
       preparedBy: "you",
       example: mission.example,
       verbs: [
-        open(
-          "Review authorization",
-          toolMove("daily-research", "Review authorization")
-        ),
+        open("Review authorization", toolMove("daily-research", "Review authorization")),
         verb("Pause", { type: "pause-mission" }),
       ],
     });
@@ -674,7 +685,11 @@ export function agentInProgress(input: AgentCenterInput, now: Date): AgentProgre
       verb("Cancel", { type: "cancel-weekly-plan" }),
     ]);
   if (inFlight?.research)
-    request("research", "Sending your research request", "Waiting for the server to answer.");
+    request(
+      "research",
+      "Sending your research request",
+      "Waiting for the server to answer."
+    );
 
   if (input.remote?.checked)
     for (const run of input.remote.runs.filter(activeRun))
@@ -935,7 +950,9 @@ export function agentActivity(
         ).length
       } of ${plural(research.sources.length, "source")} with a quote that was found or given by you.`,
       needsApproval: !used && !research.example,
-      next: used ? undefined : "A proposal is a hypothesis. Nothing is queued until you confirm it.",
+      next: used
+        ? undefined
+        : "A proposal is a hypothesis. Nothing is queued until you confirm it.",
       modelRequests: research.example || demo ? 0 : 1,
       example: demo || Boolean(research.example),
       source: { type: "research", id: research.id },
@@ -991,7 +1008,10 @@ export function agentActivity(
         actor: "you",
         what: "Confirmed the invitation wording",
         changed: about,
-        next: round.handoff?.postedAt || round.handoff?.sentAt ? undefined : "You post or send it yourself.",
+        next:
+          round.handoff?.postedAt || round.handoff?.sentAt
+            ? undefined
+            : "You post or send it yourself.",
         source,
       });
     if (round.handoff?.postedAt)
@@ -1072,7 +1092,10 @@ export function agentActivity(
         actor: "you",
         what: "Confirmed this week's product task",
         changed: title,
-        next: task.status === "building" ? "You build it; PostBeacon does not see your code." : undefined,
+        next:
+          task.status === "building"
+            ? "You build it; PostBeacon does not see your code."
+            : undefined,
         example,
         source,
       });

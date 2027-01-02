@@ -59,7 +59,12 @@ export function AgentCommandInput({
           }}
           className="min-h-11 w-full min-w-0 flex-1 rounded-lg border border-line bg-surface/60 px-3 text-base text-neutral-100 placeholder:text-neutral-500 focus:border-accent-500 focus:outline-none"
         />
-        <Button type="submit" variant="outline" className="min-h-11" disabled={!text.trim()}>
+        <Button
+          type="submit"
+          variant="outline"
+          className="min-h-11"
+          disabled={!text.trim()}
+        >
           Show where this goes
         </Button>
       </form>
@@ -78,8 +83,8 @@ export function AgentCommandInput({
         ))}
       </ul>
       <p className="text-[13px] text-neutral-500">
-        This box matches a few plain phrases. It does not call a model and starts nothing
-        by itself.
+        This box matches a few plain phrases. It does not call a model and starts nothing by
+        itself.
       </p>
       {route && (
         <div
@@ -100,7 +105,11 @@ export function AgentCommandInput({
                 {route.actionLabel}
               </Button>
             )}
-            <Button variant="ghost" className="min-h-11" onClick={() => setAsked(undefined)}>
+            <Button
+              variant="ghost"
+              className="min-h-11"
+              onClick={() => setAsked(undefined)}
+            >
               Not this
             </Button>
           </div>

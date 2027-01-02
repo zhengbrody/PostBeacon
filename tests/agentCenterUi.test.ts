@@ -49,7 +49,9 @@ const result = {
       posts: [{ hook: "Cron jobs fail quietly", body: "Body" }],
     },
   ],
-  schedule: [{ day: 1, platformId: "twitter", platformName: "X / Twitter", action: "Post" }],
+  schedule: [
+    { day: 1, platformId: "twitter", platformName: "X / Twitter", action: "Post" },
+  ],
 } as unknown as GenerateResult;
 const round = {
   id: "r1",
@@ -150,7 +152,10 @@ const filled = () => buttons().filter((item) => item.className.includes("bg-acce
 const type = (text: string) => {
   const input = container.querySelector("input")!;
   act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input,
+      text
+    );
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   act(() =>

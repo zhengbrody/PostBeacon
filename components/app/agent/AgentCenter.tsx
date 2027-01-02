@@ -383,10 +383,14 @@ export function AgentCenter(props: AgentCenterProps) {
             {inbox.map((item, index) => (
               <li key={item.id} className={ROW}>
                 <p className="flex flex-wrap items-center gap-2 text-[13px] text-neutral-400">
-                  <span>{item.preparedBy === "agent" ? "Prepared by the agent" : "Yours"}</span>
+                  <span>
+                    {item.preparedBy === "agent" ? "Prepared by the agent" : "Yours"}
+                  </span>
                   {item.example && <span className={EXAMPLE}>Fictional example</span>}
                 </p>
-                <h3 className="mt-1 text-base font-medium text-neutral-100">{item.title}</h3>
+                <h3 className="mt-1 text-base font-medium text-neutral-100">
+                  {item.title}
+                </h3>
                 <p className="mt-1 break-words text-sm leading-relaxed text-neutral-300">
                   {item.detail}
                 </p>
@@ -450,7 +454,9 @@ export function AgentCenter(props: AgentCenterProps) {
                 <p className="flex flex-wrap items-center gap-2 text-[13px] text-neutral-400">
                   <span
                     className={
-                      event.actor === "agent" ? "font-semibold text-accent-300" : "font-semibold"
+                      event.actor === "agent"
+                        ? "font-semibold text-accent-300"
+                        : "font-semibold"
                     }
                   >
                     {event.actor === "agent" ? "Agent" : "You"}
@@ -485,8 +491,8 @@ export function AgentCenter(props: AgentCenterProps) {
         <div className="space-y-6 p-4">
           <p className="text-sm leading-relaxed text-neutral-400">
             The agent prepares and you decide. It runs only while a step you started is in
-            flight, or inside a daily research authorization you gave. These are its
-            steps, and below them what it may and may not do.
+            flight, or inside a daily research authorization you gave. These are its steps,
+            and below them what it may and may not do.
           </p>
           {props.plan}
           <PermissionMatrix switches={permissionSwitches(props.switchStatus ?? {})} />

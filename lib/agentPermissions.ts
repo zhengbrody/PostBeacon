@@ -181,7 +181,8 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
     id: "no-posting",
     group: "never",
     capability: "Post anywhere without your approval",
-    enforcedBy: "No posting command exists: Copilot has no such tool and there is no such route.",
+    enforcedBy:
+      "No posting command exists: Copilot has no such tool and there is no such route.",
     files: ["lib/copilotActions.ts"],
     forbidden: {
       tool: /post_to|publish|schedule|tweet|autopost/,
@@ -206,7 +207,10 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
     capability: "Reply in a community for you",
     enforcedBy: "Suggested replies are text for you to post. Nothing answers on its own.",
     files: ["lib/copilotActions.ts"],
-    forbidden: { tool: /reply|comment|respond/, route: /^(reply|replies|comment|comments)$/ },
+    forbidden: {
+      tool: /reply|comment|respond/,
+      route: /^(reply|replies|comment|comments)$/,
+    },
   },
   {
     id: "no-impersonation",
@@ -266,8 +270,7 @@ export interface PermissionSwitch {
   note: string;
 }
 
-const NOT_READ =
-  "Not checked here: it needs a saved project with a goal.";
+const NOT_READ = "Not checked here: it needs a saved project with a goal.";
 
 /**
  * The two switches as their own tools report them (from the server's

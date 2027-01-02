@@ -122,7 +122,9 @@ describe("the Agent surface in the workspace", () => {
     expect(ui.container.textContent).toContain("No model request");
     expect(ui.container.textContent).not.toMatch(/\d model request/);
     // The switches show what their own cards reported.
-    expect(ui.container.textContent).toContain("Scheduled publishing (Buffer): Fictional example");
+    expect(ui.container.textContent).toContain(
+      "Scheduled publishing (Buffer): Fictional example"
+    );
   });
 
   it("opens the first item's draft on the first surface with its one filled button", async () => {

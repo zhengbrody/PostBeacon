@@ -92,7 +92,9 @@ describe("AgentPlanCard", () => {
     expect(button("Rank my channels")).toBeDefined();
     expect(button("Run through to drafts")).toBeDefined();
     const links = [
-      ...container.querySelectorAll<HTMLButtonElement>('ol[aria-label="Agent plan"] button'),
+      ...container.querySelectorAll<HTMLButtonElement>(
+        'ol[aria-label="Agent plan"] button'
+      ),
     ];
     expect(links).toHaveLength(
       plan.steps.filter((step) => step.view && step.status !== "waiting").length
