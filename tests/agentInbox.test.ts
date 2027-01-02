@@ -479,7 +479,11 @@ describe("agentInbox", () => {
       taskId: "t1",
       revision: 2,
     });
-    expect(verbs("research-ready")).toEqual(["Review trial kit", "View source", "Dismiss"]);
+    expect(verbs("research-ready")).toEqual([
+      "Review trial invitation",
+      "View source",
+      "Dismiss",
+    ]);
     expect(command("research-ready", "View source")).toEqual({
       type: "open-source",
       href: "https://example.com/thread",
@@ -497,7 +501,10 @@ describe("agentInbox", () => {
       })
     );
     const item = agentInbox(unsafe, now).find((entry) => entry.kind === "research-ready")!;
-    expect(item.verbs.map((entry) => entry.label)).toEqual(["Review trial kit", "Dismiss"]);
+    expect(item.verbs.map((entry) => entry.label)).toEqual([
+      "Review trial invitation",
+      "Dismiss",
+    ]);
   });
 
   it("offers Resume only for a stopped task that can resume, and never calls it working", () => {

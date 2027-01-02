@@ -500,7 +500,7 @@ export function WeeklyTaskCard({
   );
 
   return (
-    <section aria-label="This week's task">
+    <section aria-label="Product task">
       <Card className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

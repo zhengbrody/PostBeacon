@@ -489,7 +489,7 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
       title:
         task.status === "proposed"
           ? "Review the product task the agent proposed"
-          : "Record what you checked for this week's task",
+          : "Record what you checked for the product task",
       why:
         task.status === "proposed"
           ? "One proposal waits for your review. It becomes the week's task only if you confirm it."
@@ -812,14 +812,14 @@ export function buildBriefing(
   now: Date
 ): Briefing {
   const { primary } = decision;
-  const lines = [`Next move: ${primary.title}. ${primary.why}`];
+  const lines = [`Next step: ${primary.title}. ${primary.why}`];
   const chips: Briefing["chips"] = [];
 
   const others = decision.attentionCount - (primary.waitsForYou ? 1 : 0);
   if (others > 0) lines.push(`${plural(others, "more thing")} waiting for you on Home.`);
   if (decision.alternatives.length)
     lines.push(
-      `Other moves you could make now: ${decision.alternatives.map((move) => move.title).join(" · ")}`
+      `Other things you could do now: ${decision.alternatives.map((move) => move.title).join(" · ")}`
     );
   if (decision.later.length)
     lines.push(`For later: ${decision.later.map((move) => move.title).join(" · ")}`);
@@ -833,23 +833,23 @@ export function buildBriefing(
   if (plan.workspace.experiments.length) {
     const review = weeklyReview(plan, now);
     lines.push(
-      `Completed experiments this week: ${review.loopsThisWeek}${
+      `Posts with a deciding result this week: ${review.loopsThisWeek}${
         review.bestAngle
           ? ` · target-reaching angle (${review.bestAngleEvidence}): “${clipString(review.bestAngle, 60)}”`
           : ""
       }`
     );
     chips.push({
-      label: "Run my weekly review",
+      label: "What did this week teach me?",
       prompt:
-        "Walk me through my weekly review: what did the loops teach, which channel/angle deserves next week, what should I stop?",
+        "Walk me through this week: what did my recorded results show, which channel and angle deserve next week, and what should I stop?",
     });
   }
 
-  // Offered only when designing the next experiment IS the next move.
+  // Offered only when planning the next post IS the next move.
   if (primary.kind === "decide-after-result" || primary.kind === "test-channel")
     chips.push({
-      label: "Design the next experiment",
+      label: "Plan my next post",
       prompt:
         "Design my next experiment (use create_experiment): pick the channel and angle from the plan, justify with evidence, and write the hypothesis.",
     });

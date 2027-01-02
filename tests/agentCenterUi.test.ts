@@ -193,7 +193,7 @@ describe("AgentCenter", () => {
     expect(panel.querySelector("[data-plan]")).not.toBeNull();
     expect(panel.textContent).toContain("Never does");
     expect(panel.textContent).toContain("Post anywhere without your approval");
-    expect(panel.textContent).toContain("Scheduled publishing (Buffer): Not checked here");
+    expect(panel.textContent).toContain("Scheduled posting (Buffer): Not checked here");
     // The list is not a to-do of steps.
     expect(container.textContent).not.toContain("Open this step");
   });
@@ -271,11 +271,11 @@ describe("AgentCenter", () => {
     const called = render();
     click("I just shipped something");
     expect(container.textContent).toContain(
-      "This will open Update to invitation, where you say what changed. Nothing is sent to a model."
+      "This will open Announce an update, where you say what changed. Nothing is sent to a model."
     );
     expect(called.onPrefill).not.toHaveBeenCalled();
     expect(called.onOpenMove).not.toHaveBeenCalled();
-    click("Open Update to invitation");
+    click("Open Announce an update");
     expect(called.onPrefill).toHaveBeenCalledWith({ tool: "round", text: "" });
     expect(called.onOpenMove.mock.calls[0][0].target).toEqual({
       surface: "today",
@@ -288,7 +288,7 @@ describe("AgentCenter", () => {
   it("carries typed text into the form it opens, and sends unmatched text to Copilot unsent", () => {
     const called = render();
     type("I just shipped CSV export");
-    click("Open Update to invitation");
+    click("Open Announce an update");
     expect(called.onPrefill).toHaveBeenCalledWith({
       tool: "round",
       text: "I just shipped CSV export",

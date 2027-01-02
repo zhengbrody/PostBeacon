@@ -427,7 +427,7 @@ describe("/app: the one navigation", () => {
       "Edit the diagnosis",
       "Review all evidence",
       "Product task",
-      "New update",
+      "Announce an update",
       "People to contact",
     ]) {
       const toggle = button(row);
@@ -455,7 +455,7 @@ describe("/app: the one navigation", () => {
       (item) => (item.textContent ?? "").includes("Pick one product task for this week")
     );
     const link = [...(step?.querySelectorAll("button") ?? [])].find(
-      (item) => item.textContent === "Open this week's task"
+      (item) => item.textContent === "Open the product task"
     );
     if (!link) throw new Error("No link on the weekly-task step");
     await act(async () => link.click());
@@ -473,7 +473,7 @@ describe("/app: the one navigation", () => {
     expect(scrolled.mock.contexts[0]).toBe(row);
     expect(document.activeElement).toBe(row);
     // The other rows stay closed, and coming back later does not jump again.
-    expect(button("New update").getAttribute("aria-expanded")).toBe("false");
+    expect(button("Announce an update").getAttribute("aria-expanded")).toBe("false");
     await click("Analyze");
     await click("Diagnose");
     await settle(50);

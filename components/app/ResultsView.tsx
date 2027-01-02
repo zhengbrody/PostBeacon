@@ -225,8 +225,8 @@ function ResultsWorkspace({
   // so the same row can be asked for twice.
   const agentRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
   const agentSetup = useRef<HTMLDivElement>(null);
-  const [agentJump, setAgentJump] = useState<{ id?: ToolId; count: number }>();
-  const pendingJump = useRef<ToolId | "setup" | undefined>(undefined);
+  const [agentJump, setAgentJump] = useState<{ id: ToolId; count: number }>();
+  const pendingJump = useRef<ToolId | undefined>(undefined);
   const shownSurface = useRef(surface);
   // The two remote tools know their own state; they report it up for their row.
   const [dailyStatus, setDailyStatus] = useState<ToolStatus>(CHECKING_STATUS);
@@ -442,8 +442,8 @@ function ResultsWorkspace({
    * Opens the Agent surface and lands on what was asked for: a tool row
    * (opened), or the setup card when the agent tools are not set up yet.
    */
-  const openAgentTool = (id?: ToolId) => {
-    pendingJump.current = id ?? "setup";
+  const openAgentTool = (id: ToolId) => {
+    pendingJump.current = id;
     setAgentJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
     setSurface("agent");
   };
@@ -460,9 +460,7 @@ function ResultsWorkspace({
       // Without tool rows (not set up, or saved only in this browser) every
       // jump lands on the card that says what is missing.
       const target =
-        tools.agentTools === "ready" && id !== "setup"
-          ? agentRows.current[id]
-          : agentSetup.current;
+        tools.agentTools === "ready" ? agentRows.current[id] : agentSetup.current;
       if (!target) return;
       pendingJump.current = undefined;
       target.scrollIntoView({ behavior: "instant", block: "start" });
@@ -471,8 +469,8 @@ function ResultsWorkspace({
     return () => clearTimeout(timer);
   }, [agentJump, surface, tools.agentTools]);
   /** Opens a tool where its row lives: on Home, or on the Agent surface. */
-  const openTool = (id?: ToolId) => {
-    if (!id || !tools.today.some((row) => row.id === id)) return openAgentTool(id);
+  const openTool = (id: ToolId) => {
+    if (!tools.today.some((row) => row.id === id)) return openAgentTool(id);
     setSurface("today");
     setTodayJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
   };
@@ -751,7 +749,7 @@ function ResultsWorkspace({
 
   const openAgent = () => {
     if (tools.agentTools === "needs-setup") onCompleteSetup();
-    // The trial kit is a row on the Agent surface: go there and open it.
+    // The trial invitation is a row on the Agent surface: go there and open it.
     // An unsaved project is saved first; a failed save stays on Today
     // with the save error the project bar shows.
     else if (tools.agentTools === "needs-save")
@@ -906,7 +904,7 @@ function ResultsWorkspace({
           agentRows.current[id] = node;
         }}
         tabIndex={-1}
-        aria-label={id === "trial-kit" ? "Growth Agent workbench" : title}
+        aria-label={id === "trial-kit" ? "Trial invitation workbench" : title}
       >
         <ToolDisclosure
           title={title}
@@ -1125,7 +1123,7 @@ function ResultsWorkspace({
           onDoneCustom={doneCustom}
           onOpenContent={() => setSurface("plan")}
           onOpenResults={() => setSurface("results")}
-          onOpenAgent={() => openAgentTool()}
+          onOpenAgent={() => setSurface("agent")}
           onAskCopilot={(action, direction, postIdx) => {
             if (demo) return demoOnlyNotice("Copilot");
             onAskCopilot(
@@ -1207,20 +1205,20 @@ function ResultsWorkspace({
             <Card
               ref={agentSetup}
               tabIndex={-1}
-              aria-label="Growth Agent setup"
+              aria-label="Agent setup"
               className="p-5 sm:p-6"
             >
-              <p className="text-xs font-semibold text-accent-300">Growth Agent</p>
+              <p className="text-xs font-semibold text-accent-300">Agent</p>
               <h3 className="mt-2 text-xl font-semibold">
                 Give your next experiment a clear goal
               </h3>
               <p className="my-3 text-sm text-neutral-400">
                 {tools.agentTools === "needs-setup"
-                  ? "This saved plan needs a product profile and success definition before preparing a CMO trial kit. Your old plan is preserved."
+                  ? "This saved plan needs a product profile and success definition before preparing a trial invitation. Your old plan is preserved."
                   : "Save this project to your account before starting a persistent task. No research runs in the background yet."}
               </p>
               {tools.agentTools === "needs-setup" ? (
-                <Button onClick={onCompleteSetup}>Complete experiment setup →</Button>
+                <Button onClick={onCompleteSetup}>Finish setup →</Button>
               ) : (
                 <Button onClick={() => void onSaveProject()}>Save project first →</Button>
               )}

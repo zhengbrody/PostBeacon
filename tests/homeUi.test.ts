@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "@/components/app/ResultsView";
 import { WEEK_SOURCE_NOTE } from "@/components/app/results/ProgressSummary";
 import { initialFlowState } from "@/hooks/launchFlowReducer";
+import { NOTHING_RUNNING } from "@/lib/agentInbox";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { defaultSuccessContract } from "@/lib/successContract";
 import { verdictFor } from "@/lib/today";
@@ -270,7 +271,7 @@ describe("Home: New update", () => {
     await type(field(ui), "  Shipped CSV export  ");
     await act(async () => ui.button("New update").click());
     const row = ui.all('section[aria-labelledby="today-tools"] button[aria-expanded]')[1];
-    expect(row.textContent).toContain("New update");
+    expect(row.textContent).toContain("Announce an update");
     expect(row.getAttribute("aria-expanded")).toBe("true");
     const change = ui.container.querySelector<HTMLTextAreaElement>('[id$="-change"]')!;
     expect(change.value).toBe("Shipped CSV export");
@@ -385,9 +386,7 @@ describe("Home: agent activity", () => {
       },
     });
     const section = ui.container.querySelector('section[aria-labelledby="home-agent"]')!;
-    expect(section.textContent).toContain(
-      "Nothing yet. The agent works only when you start it."
-    );
+    expect(section.textContent).toContain(NOTHING_RUNNING);
     expect(section.textContent).not.toContain("Working");
   });
 

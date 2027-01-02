@@ -199,7 +199,7 @@ describe("state A: X posted 30h ago, 24h target reached, Hacker News untested, s
     expect(plan.current?.id).toBe("measure");
     expect(plan.steps.find((step) => step.id === "measure")!.status).toBe("waiting");
     const briefing = buildBriefing(decision, { strategy, workspace: stateA }, now);
-    expect(briefing.lines[0]).toContain("Next move: Wait for the 72h check on X / Twitter");
+    expect(briefing.lines[0]).toContain("Next step: Wait for the 72h check on X / Twitter");
     expect(briefing.lines.join("\n")).toContain("For later:");
     expect(briefing.lines.join("\n")).not.toContain("schedule it");
     expect(briefing.chips.map((chip) => chip.label)).not.toContain(
@@ -889,7 +889,7 @@ describe("a completed experiment is one whose deciding check was read", () => {
     );
     expect(
       buildBriefing(decide(stateA), { strategy, workspace: stateA }, now).lines
-    ).toContain("Completed experiments this week: 0");
+    ).toContain("Posts with a deciding result this week: 0");
   });
 
   it("the 72h read completes it; a goal judged at 24h is complete at 24h", () => {

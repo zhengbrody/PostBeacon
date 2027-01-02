@@ -123,7 +123,7 @@ describe("the Agent surface in the workspace", () => {
     expect(ui.container.textContent).not.toMatch(/\d model request/);
     // The switches show what their own cards reported.
     expect(ui.container.textContent).toContain(
-      "Scheduled publishing (Buffer): Fictional example"
+      "Scheduled posting (Buffer): Fictional example"
     );
   });
 
@@ -151,13 +151,13 @@ describe("the Agent surface in the workspace", () => {
     });
     await ui.click("Show where this goes");
     expect(ui.container.textContent).toContain(
-      "This will open Update to invitation with your text as “What changed”. Nothing is sent to a model."
+      "This will open Announce an update with your text as “What changed”. Nothing is sent to a model."
     );
     expect(ui.props.onSurface).not.toHaveBeenCalled();
-    await ui.click("Open Update to invitation");
+    await ui.click("Open Announce an update");
     expect(ui.props.onSurface).toHaveBeenCalledWith("today");
     await ui.render({ surface: "today" });
-    const row = ui.container.querySelector('[aria-label="Update to invitation"]')!;
+    const row = ui.container.querySelector('[aria-label="Announce an update"]')!;
     expect(row.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
     expect(row.querySelector<HTMLTextAreaElement>("#round-new-change")?.value).toBe(
       "I just shipped CSV export"
@@ -165,12 +165,12 @@ describe("the Agent surface in the workspace", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it("lands 'people visit but don't sign up' in this week's task as the pain", async () => {
+  it("lands 'people visit but don't sign up' in the product task as the pain", async () => {
     const ui = await mount();
     await ui.click("People visit but don't sign up");
-    await ui.click("Open this week's task");
+    await ui.click("Open the product task");
     await ui.render({ surface: "today" });
-    const row = ui.container.querySelector('[aria-label="This week\'s task"]')!;
+    const row = ui.container.querySelector('[aria-label="Product task"]')!;
     expect(row.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
     // The chip alone carries no sentence: the field stays the founder's to fill.
     expect(row.querySelector("textarea")?.value).toBe("");

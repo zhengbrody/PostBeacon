@@ -155,7 +155,7 @@ export function PublishDialog({
     );
   if (trial?.contextKey && trial.contextKey !== currentTrialContextKey)
     trialIssues.push(
-      "Product facts or the success goal changed; prepare a fresh trial kit"
+      "Product facts or the success goal changed; prepare a fresh trial invitation"
     );
   const experimentContract = selectedPost
     ? projectExperimentContract({

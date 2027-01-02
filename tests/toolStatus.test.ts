@@ -54,7 +54,7 @@ describe("tool row status", () => {
     });
   });
 
-  it("a finished or running trial kit asks for attention; an idle one does not", () => {
+  it("a finished or running trial invitation asks for attention; an idle one does not", () => {
     const status = (agent = quiet, research?: OpportunityResearch, readyPlans = 0) =>
       trialKitStatus({ research, agent, readyPlans });
     expect(status()).toEqual({ text: "Not started", attention: false });
@@ -90,7 +90,7 @@ describe("where each tool row lives (M29.1)", () => {
     const placed = placeTools(all);
     expect(placed.today.map((row) => row.title)).toEqual([
       "Product task",
-      "New update",
+      "Announce an update",
       "People to contact",
     ]);
     expect(placed.agent.map((row) => row.title)).toEqual([

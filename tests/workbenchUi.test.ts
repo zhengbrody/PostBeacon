@@ -589,7 +589,7 @@ describe("after the founder recorded the post", () => {
 
   it("a due check is named as ready, with no early-result button", async () => {
     const ui = await show(experiment(), new Date(2027, 0, 5, 10, 0));
-    expect(ui.container.textContent).toContain("Your first results check is ready.");
+    expect(ui.container.textContent).toContain("Your 24h check is open.");
     expect(ui.container.querySelectorAll("button")).toHaveLength(0);
   });
 

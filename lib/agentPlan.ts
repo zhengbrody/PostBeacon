@@ -118,7 +118,7 @@ function openLabel(id: AgentStepId, view: AgentView): string {
   if (view === "strategy") return "Open the channel ranking";
   if (view === "results") return `Open ${HOME_NAME}`;
   // On Diagnose these two steps land on their own opened card.
-  if (id === "improve") return "Open this week's task";
+  if (id === "improve") return "Open the product task";
   if (id === "reach") return "Open People to contact";
   return "Open facts and goal";
 }
@@ -324,7 +324,7 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     detail: research
       ? `Last research: ${plural(quoted, "source")} with a real quote, ${plural(research.opportunities.length, "proposed invitation")}. A proposal is a hypothesis, not proof of demand.`
       : input.hasResult
-        ? "Optional: in the Product trial kit on the Agent page, give the agent a place to check and it reads only what you allow."
+        ? "Optional: in the Trial invitation on the Agent page, give the agent a place to check and it reads only what you allow."
         : "Opens in the workspace once the drafts exist.",
     modelRequests: 0,
   };

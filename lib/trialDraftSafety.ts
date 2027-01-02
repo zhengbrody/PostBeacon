@@ -26,7 +26,7 @@ export function trialDraftIssues(
       (trial.mode === "product-led" && !trial.contextKey)
     )
       issues.push(
-        "Product facts or the success goal changed. Prepare and review a fresh trial kit first."
+        "Product facts or the success goal changed. Prepare and review a fresh trial invitation first."
       );
     issues.push(...trialPublicationIssues(trial, post, [...bannedClaims], platformId));
   }

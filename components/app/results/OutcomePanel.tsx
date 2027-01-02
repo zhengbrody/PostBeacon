@@ -479,7 +479,7 @@ export function OutcomePanel({
                     </Button>
                   )}
                   <Button variant="outline" onClick={onClose}>
-                    Back to Today
+                    Back to Home
                   </Button>
                 </div>
               )}

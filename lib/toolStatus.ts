@@ -155,7 +155,7 @@ const TOOLS: ReadonlyArray<{
   needs: ToolNeed;
 }> = [
   { id: "weekly-task", title: "Product task", surface: "today", needs: "profile" },
-  { id: "round", title: "New update", surface: "today", needs: "profile" },
+  { id: "round", title: "Announce an update", surface: "today", needs: "profile" },
   { id: "outreach", title: "People to contact", surface: "today", needs: "goal" },
   { id: "trial-kit", title: "Trial invitation", surface: "agent", needs: "saved-goal" },
   { id: "daily-research", title: "Daily search", surface: "agent", needs: "saved-goal" },

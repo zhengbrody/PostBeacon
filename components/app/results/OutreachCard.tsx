@@ -97,7 +97,7 @@ function InvitedLine({
           <p className="break-words">
             The update itself has no record yet, so its 24-hour and 72-hour check-ins have
             not started. If you sent its one-to-one message to this person yourself, you can
-            record that here. It is the same record as on the Update to invitation card.
+            record that here. It is the same record as on the Announce an update card.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <label className={`${TICK} text-neutral-300`}>

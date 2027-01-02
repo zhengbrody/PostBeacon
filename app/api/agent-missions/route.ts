@@ -23,7 +23,7 @@ async function caller(req: NextRequest) {
   if (origin && origin !== new URL(req.url).origin)
     throw new PublicError("Use the same-origin product workspace.", 403);
   const user = await getUserFromRequest(req);
-  if (!user) throw new PublicError("Sign in to manage daily research.", 401);
+  if (!user) throw new PublicError("Sign in to manage daily search.", 401);
   return user;
 }
 export async function GET(req: NextRequest) {
@@ -33,11 +33,11 @@ export async function GET(req: NextRequest) {
     const enabled = agentMissionsEnabled(),
       sb = getServiceSupabase();
     if (!sb) {
-      throw new PublicError("Daily research requires verified persistent storage.", 503);
+      throw new PublicError("Daily search requires verified persistent storage.", 503);
     }
     return json({ enabled, mission: await readAgentMission(sb, user.id, projectId) });
   } catch (error) {
-    return apiError(error, "Daily research could not be loaded.");
+    return apiError(error, "Daily search could not be loaded.");
   }
 }
 export async function POST(req: NextRequest) {
@@ -51,12 +51,12 @@ export async function POST(req: NextRequest) {
         process.env.AGENT_RUNS_ENABLED !== "true")
     )
       throw new PublicError(
-        "Daily research is not enabled. No work has been scheduled.",
+        "Daily search is not enabled. No work has been scheduled.",
         503
       );
     const sb = getServiceSupabase();
     if (!sb)
-      throw new PublicError("Daily research requires verified persistent storage.", 503);
+      throw new PublicError("Daily search requires verified persistent storage.", 503);
     if (command.action === "pause")
       return json({
         enabled: agentMissionsEnabled(),
@@ -80,6 +80,6 @@ export async function POST(req: NextRequest) {
     if (run.status === "queued") after(() => executeAgentRun(sb, user.id, run.id));
     return json({ enabled: true, mission, run });
   } catch (error) {
-    return apiError(error, "Daily research could not be changed. Your plan is unchanged.");
+    return apiError(error, "Daily search could not be changed. Your plan is unchanged.");
   }
 }

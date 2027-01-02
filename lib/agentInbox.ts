@@ -135,7 +135,7 @@ export type AgentCommand =
   | { type: "open-home" }
   /** Opens the invitation form with the founder's own sentence in it. */
   | { type: "prefill-round"; text: string }
-  /** Opens this week's task with the founder's own sentence as the pain. */
+  /** Opens the product task with the founder's own sentence as the pain. */
   | { type: "prefill-weekly-task"; pain: string }
   /** Opens Copilot with the text in its box. It is not sent. */
   | { type: "ask-copilot"; prompt: string };
@@ -409,7 +409,7 @@ function fromMove(
               : []),
             dismiss(
               move,
-              "Put this stopped task aside? Its receipt stays in the trial kit."
+              "Put this stopped task aside? Its receipt stays in the trial invitation."
             ),
           ],
         };
@@ -591,7 +591,7 @@ function fromMove(
           source: { type: "research", id: research.id },
           preparedBy: "agent",
           verbs: [
-            open("Review trial kit", move),
+            open("Review trial invitation", move),
             ...sourceLink(research.sources),
             verb(
               "Dismiss",
@@ -615,7 +615,7 @@ function fromMove(
             ...sourceLink(run.research?.sources),
             dismiss(
               move,
-              "Put this finished task aside? Its receipt stays in the trial kit."
+              "Put this finished task aside? Its receipt stays in the trial invitation."
             ),
           ],
         };
@@ -677,9 +677,9 @@ export function agentInbox(input: AgentCenterInput, now: Date): AgentInboxItem[]
     items.push({
       id: "mission:review",
       kind: "mission-review",
-      title: "Daily research authorization needs your review",
+      title: "Daily search authorization needs your review",
       detail:
-        "Your product or goal changed since you authorized daily research, or the authorization expired. Nothing new is checked until you review it.",
+        "Your product or goal changed since you authorized daily search, or the authorization expired. Nothing new is checked until you review it.",
       source: { type: "mission", id: "daily-research" },
       preparedBy: "you",
       example: mission.example,
@@ -784,7 +784,7 @@ export function agentInProgress(input: AgentCenterInput, now: Date): AgentProgre
     rows.push({
       id: `weekly-task:${task.id}:building`,
       kind: "waiting-for-you",
-      title: "This week's task is being built by you",
+      title: "Product task is being built by you",
       detail: `“${clipString(task.proposal?.title ?? task.intake.pain, 100)}” PostBeacon does not see your code. It waits until you say it is ready to check.`,
       source: { type: "weekly-task", id: task.id },
       example: demo || Boolean(task.example),
@@ -810,7 +810,7 @@ export function agentInProgress(input: AgentCenterInput, now: Date): AgentProgre
     rows.push({
       id: "mission:standing",
       kind: "standing",
-      title: "Daily research is authorized",
+      title: "Daily search is authorized",
       detail: `At most one check a day of the queries and sites you approved, until ${mission.expiresAt.slice(0, 10)}. ${
         mission.lastRunAt
           ? `Last check: ${mission.lastRunAt.slice(0, 10)}.`
@@ -982,7 +982,7 @@ export function agentActivity(
       id: `research:${research.id}`,
       at: research.completedAt,
       actor: "agent",
-      what: `Prepared a trial kit with ${plural(research.opportunities.length, "proposed invitation")}`,
+      what: `Prepared ${plural(research.opportunities.length, "proposed invitation")} for your review`,
       changed: `${
         research.sources.filter(
           (source) =>
@@ -1006,7 +1006,7 @@ export function agentActivity(
       at: run.createdAt,
       actor: run.autonomous ? "agent" : "you",
       what: run.autonomous
-        ? "Started the daily research check you authorized"
+        ? "Started the daily search check you authorized"
         : "Started a research task",
       source,
     });

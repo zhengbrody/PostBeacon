@@ -35,7 +35,7 @@ export const QUICK_INTENTS: ReadonlyArray<{ id: AgentIntentId; label: string }> 
 export interface IntentState {
   workspace: WorkspaceState;
   decision: NextMoveDecision;
-  /** A success definition exists: People to contact and the trial kit need one. */
+  /** A success definition exists: People to contact and the trial invitation need one. */
   hasGoal: boolean;
   demo: boolean;
   /** Copilot is mounted (not the example, not a read-only project). */
@@ -160,17 +160,17 @@ export function routeIntent(
       const round = activeRound(workspace.rounds);
       if (round)
         return route(
-          "Update to invitation",
+          "Announce an update",
           `You already have an open invitation (“${clipString(round.change, 60)}”). This opens it; your text is not added to it. ${NO_MODEL}`,
           "Open the invitation",
           { type: "open-move", move: toolMove("round", "Open the invitation") }
         );
       return route(
-        "Update to invitation",
+        "Announce an update",
         typed
-          ? `This will open Update to invitation with your text as “What changed”. ${NO_MODEL}`
-          : `This will open Update to invitation, where you say what changed. ${NO_MODEL}`,
-        "Open Update to invitation",
+          ? `This will open Announce an update with your text as “What changed”. ${NO_MODEL}`
+          : `This will open Announce an update, where you say what changed. ${NO_MODEL}`,
+        "Open Announce an update",
         { type: "prefill-round", text: typed.slice(0, ROUND_LIMITS.change) }
       );
     }
@@ -183,12 +183,12 @@ export function routeIntent(
         { type: "open-move", move: toolMove("outreach", "Open People to contact") }
       );
     case "audience":
-      if (!state.hasGoal) return goalFirst("The trial kit");
+      if (!state.hasGoal) return goalFirst("The trial invitation");
       return route(
-        "Product trial kit",
-        `This will open the Product trial kit, where you name one audience and one place to check. Nothing is researched until you start it there. ${NO_MODEL}`,
-        "Open the trial kit",
-        { type: "open-move", move: toolMove("trial-kit", "Open the trial kit") }
+        "Trial invitation",
+        `This will open the Trial invitation, where you name one audience and one place to check. Nothing is researched until you start it there. ${NO_MODEL}`,
+        "Open the trial invitation",
+        { type: "open-move", move: toolMove("trial-kit", "Open the trial invitation") }
       );
     case "no-replies": {
       const due = moves.find((move) => move.kind === "record-result");
@@ -228,17 +228,17 @@ export function routeIntent(
       const task = workspace.weeklyTask;
       if (task)
         return route(
-          "This week's task",
+          "Product task",
           `You already have a task this week (“${clipString(task.proposal?.title ?? task.intake.pain, 60)}”). This opens it; your text is not added to it. ${NO_MODEL}`,
-          "Open this week's task",
-          { type: "open-move", move: toolMove("weekly-task", "Open this week's task") }
+          "Open the product task",
+          { type: "open-move", move: toolMove("weekly-task", "Open the product task") }
         );
       return route(
-        "This week's task",
+        "Product task",
         typed
-          ? `This will open This week's task with your text as the user pain. A proposal is written only if you ask for one there. ${NO_MODEL}`
-          : `This will open This week's task, where you describe where people get stuck. ${NO_MODEL}`,
-        "Open this week's task",
+          ? `This will open Product task with your text as the user pain. A proposal is written only if you ask for one there. ${NO_MODEL}`
+          : `This will open Product task, where you describe where people get stuck. ${NO_MODEL}`,
+        "Open the product task",
         { type: "prefill-weekly-task", pain: typed }
       );
     }

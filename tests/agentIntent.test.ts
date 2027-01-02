@@ -146,11 +146,11 @@ describe("routeIntent", () => {
         }
   });
 
-  it("puts the founder's sentence into Update to invitation, unless one is already open", () => {
+  it("puts the founder's sentence into Announce an update, unless one is already open", () => {
     const fresh = routeIntent("I just shipped CSV export", state())!;
-    expect(fresh.destination).toBe("Update to invitation");
+    expect(fresh.destination).toBe("Announce an update");
     expect(fresh.notice).toBe(
-      "This will open Update to invitation with your text as “What changed”. Nothing is sent to a model."
+      "This will open Announce an update with your text as “What changed”. Nothing is sent to a model."
     );
     expect(fresh.command).toEqual({
       type: "prefill-round",
@@ -168,7 +168,7 @@ describe("routeIntent", () => {
     expect(open.command?.type).toBe("open-move");
   });
 
-  it("sends first users to People to contact and a better audience to the trial kit, after a goal exists", () => {
+  it("sends first users to People to contact and a better audience to the trial invitation, after a goal exists", () => {
     const users = routeIntent("", state(), "first-users")!;
     expect(users.destination).toBe("People to contact");
     expect(users.command).toMatchObject({
@@ -203,7 +203,7 @@ describe("routeIntent", () => {
     expect(none.command).toEqual({ type: "open-home" });
   });
 
-  it("puts 'people visit but don't sign up' into this week's task as the pain", () => {
+  it("puts 'people visit but don't sign up' into the product task as the pain", () => {
     const text = "People visit but don't sign up";
     const fresh = routeIntent(text, state())!;
     expect(fresh.command).toEqual({ type: "prefill-weekly-task", pain: text });

@@ -35,7 +35,7 @@ interface MissionEditor {
   example: AgentMission | null;
 }
 
-/** A standing delegation is separate from a one-off trial kit. Real authorization
+/** A standing delegation is separate from a one-off trial invitation. Real authorization
  * is server-owned; the fictional preview is explicitly ephemeral and makes no calls. */
 export function DailyResearchMission({
   ownerId,
@@ -270,7 +270,7 @@ export function DailyResearchMission({
     if (result?.run) {
       acknowledge({
         receipt:
-          "Check request received. See the actual task receipt in Growth Agent, then review its result before adding a trial to Today.",
+          "Check request received. See the actual task receipt on the Agent page, then review its result before adding a trial to Home.",
       });
       remote.refresh();
       onRunsChanged?.();
@@ -290,7 +290,7 @@ export function DailyResearchMission({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-accent-300">
-            Growth Agent · daily delegation
+            Agent · daily search
           </p>
           <h3 className="mt-2 text-xl font-semibold">
             Research while you are away. You still approve what ships.
@@ -395,7 +395,7 @@ export function DailyResearchMission({
               disabled={!mission.enabled || remote.busy}
               onClick={() => void pause()}
             >
-              Pause daily research
+              Pause daily search
             </Button>
             <Button
               variant="ghost"
@@ -410,40 +410,40 @@ export function DailyResearchMission({
       ) : null}
       <details className="mt-4 rounded-lg border border-line p-4">
         <summary className="cursor-pointer py-1 text-sm font-medium">
-          {mission ? "Prepare a new authorization" : "Set up your daily research"}
+          {mission ? "Prepare a new authorization" : "Set up your daily search"}
         </summary>
         <div className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label="Daily research audience"
+              label="Daily search audience"
               value={editor.brief.audience}
               onChange={(audience) => updateBrief({ audience })}
             />
             <Field
-              label="Daily research trial task"
+              label="Daily search trial task"
               value={editor.brief.task}
               onChange={(task) => updateBrief({ task })}
             />
           </div>
           <Field
-            label="Daily research feedback question"
+            label="Daily search feedback question"
             value={editor.brief.feedbackQuestion}
             onChange={(feedbackQuestion) => updateBrief({ feedbackQuestion })}
           />
           <Field
-            label="Daily research approved product entry"
+            label="Daily search approved product entry"
             value={editor.brief.entryUrl}
             onChange={(entryUrl) => updateBrief({ entryUrl })}
           />
           <Field
-            label="Daily research public search queries — one per line, 1–3"
+            label="Daily search public search queries — one per line, 1–3"
             textarea
             value={editor.queries}
             onChange={(queries) => update({ queries })}
             placeholder="Public product problem or workflow; no names, email addresses, customer quotes or secrets"
           />
           <Field
-            label="Daily research allowed domains — exact hostnames, one per line, 1–5"
+            label="Daily search allowed domains — exact hostnames, one per line, 1–5"
             textarea
             value={editor.domains}
             onChange={(domains) => update({ domains })}
@@ -466,14 +466,14 @@ export function DailyResearchMission({
                 there.
               </p>
               <Field
-                label="Daily research manual publishing venue"
+                label="Daily search manual publishing venue"
                 value={editor.brief.venue}
                 onChange={(venue) => updateBrief({ venue })}
               />
               {editor.brief.steps.map((step, index) => (
                 <Field
                   key={index}
-                  label={`Daily research trial step ${index + 1}`}
+                  label={`Daily search trial step ${index + 1}`}
                   value={step}
                   onChange={(value) => {
                     const steps: TrialResearchInput["steps"] = [...editor.brief.steps];
@@ -525,7 +525,7 @@ export function DailyResearchMission({
               ? "Saving authorization…"
               : demo
                 ? "Preview daily authorization"
-                : "Save & authorize daily research"}
+                : "Save & authorize daily search"}
           </Button>
         </div>
       </details>

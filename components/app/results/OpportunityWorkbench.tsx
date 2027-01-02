@@ -169,7 +169,7 @@ export function OpportunityWorkbench({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-accent-300">
-            Growth Agent · your CMO workbench
+            Agent · trial invitation
           </p>
           <h3 className="text-xl font-semibold sm:text-2xl">
             Prepare one useful product trial
@@ -181,7 +181,7 @@ export function OpportunityWorkbench({
       </div>
       <p className="mt-2 max-w-3xl text-sm text-neutral-400">
         Tell PostBeacon who should try one task. Get an invitation, trial steps and a
-        feedback question — then review it into Today. No automatic posting or outreach.
+        feedback question — then review it onto Home. No automatic posting or outreach.
       </p>
       <ol
         aria-label="Trial preparation flow"
@@ -189,9 +189,9 @@ export function OpportunityWorkbench({
       >
         {[
           ["Your Brief", "Three quick decisions"],
-          ["Review a trial kit", "Draft, entry, steps and evidence"],
+          ["Review a trial invitation", "Draft, entry, steps and evidence"],
           [
-            "Put it into Today",
+            "Put it on Home",
             activeBriefStep === 3
               ? "Confirmed in your workspace; publishing stays manual"
               : "You approve; you publish",
@@ -232,7 +232,7 @@ export function OpportunityWorkbench({
         />
       )}
       <Button className="mt-4 min-h-11" variant="ghost" onClick={() => setOpen(!open)}>
-        {open ? "Collapse Brief & trial kit" : "Open CMO Brief & trial kit"}
+        {open ? "Collapse Brief & trial invitation" : "Open CMO Brief & trial invitation"}
       </Button>
       {open && (
         <div className="mt-4 space-y-5">
@@ -317,8 +317,8 @@ export function OpportunityWorkbench({
               {loading || agent.busy
                 ? "Please wait…"
                 : demo
-                  ? "Preview fictional trial kit →"
-                  : "Prepare my trial kit →"}
+                  ? "Preview fictional trial invitation →"
+                  : "Prepare my trial invitation →"}
             </Button>
             {!demo && !agent.checking && !agent.enabled && (
               <ButtonLink href="/app?demo=1" variant="outline" className="min-h-11">
@@ -341,7 +341,7 @@ export function OpportunityWorkbench({
           )}
           {research && (
             <section
-              aria-label="Prepared trial kits"
+              aria-label="Prepared trial invitations"
               className="space-y-4 border-t border-line pt-5"
             >
               <p className="text-xs text-neutral-400">
@@ -367,7 +367,7 @@ export function OpportunityWorkbench({
               {oversizedContext && (
                 <p role="alert" className="text-sm text-amber-300">
                   This evidence context exceeds the saved-trial limit. Reduce the product
-                  context and prepare a new kit before adding it to Today.
+                  context and prepare a new kit before adding it to Home.
                 </p>
               )}
               {productLedResult && (
@@ -419,20 +419,20 @@ export function OpportunityWorkbench({
                     disabled={loading || stale || inputsChanged}
                     onClick={() => select(candidate.id)}
                   >
-                    Review this trial kit
+                    Review this trial invitation
                   </Button>
                 </div>
               ))}
               {!research.opportunities.length && (
                 <p role="status" className="text-sm text-neutral-400">
-                  No safe trial kit was returned. Keep the existing plan, revise the Brief
-                  or sources and retry explicitly. No opportunity was invented.
+                  No safe trial invitation was returned. Keep the existing plan, revise the
+                  Brief or sources and retry explicitly. No opportunity was invented.
                 </p>
               )}
               {opportunity && (productLedResult || source) && (
                 <div className="space-y-4 rounded-xl border border-accent-500/40 p-4 sm:p-5">
                   <p className="text-xs font-semibold uppercase tracking-wide text-accent-300">
-                    Your review · trial kit
+                    Your review · trial invitation
                   </p>
                   <h4 className="text-lg font-semibold">{research.input.task}</h4>
                   <p className="text-sm text-neutral-400">
@@ -530,7 +530,7 @@ export function OpportunityWorkbench({
                         onQueue(research.id, opportunity.id, rulesChecked, trialChecked)
                       }
                     >
-                      Confirm trial into Today
+                      Add this trial to Home
                     </Button>
                     <Button
                       variant="ghost"
@@ -559,7 +559,7 @@ export function OpportunityWorkbench({
                     <p role="status" className="text-sm text-accent-300">
                       Trial confirmed · {confirmedPlan.status}.{" "}
                       {confirmedPlan.status === "ready"
-                        ? "Added to Today. Next: Review prepared draft in your queue, then publish manually."
+                        ? "Added to Home. Next: Review prepared draft in your queue, then publish manually."
                         : "The independent experiment remains in your project history."}
                       {confirmedPlan.status === "ready" && onOpenToday && (
                         <>
@@ -569,7 +569,7 @@ export function OpportunityWorkbench({
                             onClick={onOpenToday}
                             className="font-medium underline underline-offset-2 hover:text-accent-200 max-sm:min-h-11"
                           >
-                            Open Today
+                            Open Home
                           </button>
                         </>
                       )}
@@ -593,7 +593,7 @@ export function OpportunityWorkbench({
                   setCopyStatus("");
                 }}
               >
-                Discard trial kit — keep confirmed experiments
+                Discard trial invitation — keep confirmed experiments
               </Button>
             </section>
           )}

@@ -178,7 +178,7 @@ describe("Today in the prepare state", () => {
     const ui = await mount();
     expect(ui.rows("today-tools")).toEqual([
       "Product taskNot startedOpen",
-      "New updateNot startedOpen",
+      "Announce an updateNot startedOpen",
       "People to contactNo one addedOpen",
     ]);
     expect(ui.rows("agent-tools")).toEqual([]);
@@ -254,7 +254,7 @@ describe("what Today never folds", () => {
     expect(ui.shown(ui.button("Save & get the read"))).toBe(true);
   });
 
-  it("an Agent tool that needs the founder: named on Home, and it opens on Agent", async () => {
+  it("agent work that waits for the founder is Home's task, said once", async () => {
     const run = {
       id: "run-1",
       projectId: "p1",
@@ -279,44 +279,43 @@ describe("what Today never folds", () => {
       projectId: "p1",
       growthAgent: { ...baseProps().growthAgent, enabled: true, runs: [run] },
     });
-    expect(ui.rows("home-agent")).toContain("Trial invitationReady for your review");
-    await act(async () => ui.button("Trial invitationReady for your review").click());
+    // Finished agent work is the next step, so it is Home's task: it is not
+    // listed a second time as waiting.
+    const task = ui.all('h3[id="home-task"]')[0].textContent!;
+    expect(task).toMatch(/agent|research|task/i);
+    expect(ui.rows("home-agent").filter((row) => row.endsWith("Waiting for you"))).toEqual(
+      []
+    );
+    await act(async () => ui.button("See all in Agent").click());
     expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
-    await ui.render({ surface: "agent" });
-    const row = ui
-      .all('section[aria-labelledby="agent-tools"] button[aria-expanded]')
-      .find((node) => node.textContent?.startsWith("Trial invitation"));
-    expect(row?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("a request in flight is the only thing that says the agent is working", async () => {
     const ui = await mount();
-    expect(ui.visibleText()).not.toContain("Working on a request now.");
+    expect(ui.visibleText()).not.toContain("Running now:");
     await ui.render({ growthAgent: { ...baseProps().growthAgent, busy: true } });
-    expect(ui.visibleText()).toContain("Working on a request now.");
-    // Said once: the tool's own "Working" row is not listed as waiting for a yes.
-    expect(ui.rows("home-agent").some((row) => row.includes("Working"))).toBe(false);
+    expect(ui.visibleText()).toContain("Running now: Sending your research request");
+    await ui.render({ growthAgent: baseProps().growthAgent, loading: true });
+    expect(ui.visibleText()).toContain("Running now:");
+    await ui.render({ loading: false });
+    expect(ui.visibleText()).not.toContain("Running now:");
   });
 
   it("a plan without a goal: Home says setup is needed, Agent holds the setup card", async () => {
     const ui = await mount({ workspace: { experiments: [], taskLog: [] }, demo: false });
     expect(ui.rows("today-tools")).toEqual([
       "Product taskNot startedOpen",
-      "New updateNot startedOpen",
+      "Announce an updateNot startedOpen",
     ]);
-    expect(ui.rows("home-agent")).toContain("Agent toolsSetup needed");
-    expect(ui.shown(ui.button("Complete experiment setup"))).toBe(false);
-    // The pointer lands on the card it points at, not on the top of Agent.
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
-    await act(async () => ui.button("Agent toolsSetup needed").click());
+    expect(ui.shown(ui.button("Finish setup"))).toBe(false);
+    await act(async () => ui.button("See all in Agent").click());
     expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
     await ui.render({ surface: "agent" });
-    await act(async () => new Promise<void>((done) => requestAnimationFrame(() => done())));
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Growth Agent setup");
-    expect(ui.shown(ui.button("Complete experiment setup"))).toBe(true);
-    await act(async () => ui.button("Complete experiment setup").click());
+    // Agent says what is missing, once as its objective and once where the tools go.
+    expect(ui.visibleText()).toContain("No goal set yet");
+    expect(ui.all('[aria-label="Agent setup"]')).toHaveLength(1);
+    expect(ui.shown(ui.button("Finish setup"))).toBe(true);
+    await act(async () => ui.button("Finish setup").click());
     expect(ui.props.onCompleteSetup).toHaveBeenCalledTimes(1);
   });
 });

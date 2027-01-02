@@ -469,7 +469,7 @@ describe("review → confirm → independent trial execution", () => {
         state.profile!,
         ["scheduled jobs"]
       )
-    ).toContain("The trial kit contains a claim you marked as never to use.");
+    ).toContain("The trial invitation contains a claim you marked as never to use.");
     const goal = [{ ...state.facts[0], field: "conversionGoal" }];
     expect(
       trialSafety(

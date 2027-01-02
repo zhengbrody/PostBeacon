@@ -446,7 +446,7 @@ describe("source-free trial publish confirmation", () => {
       expect(confirm().disabled).toBe(false);
       await render({ currentTrialContextKey: "new-facts-same-ids" });
       expect(confirm().disabled).toBe(true);
-      expect(container.textContent).toContain("prepare a fresh trial kit");
+      expect(container.textContent).toContain("prepare a fresh trial invitation");
       await act(async () => confirm().click());
       expect(props.onConfirm).not.toHaveBeenCalled();
     } finally {

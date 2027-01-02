@@ -303,7 +303,7 @@ export function LaunchSetup({
               ))}
             </div>
             <span className="mt-1 block text-xs text-neutral-500">
-              Today&apos;s action list budgets itself against this.
+              Your task list on Home is sized against this.
             </span>
           </div>
 

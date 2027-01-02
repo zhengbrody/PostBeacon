@@ -869,9 +869,7 @@ export function RoundCard({
   return (
     <Card className="no-print mb-6 p-4 sm:p-5" id="round">
       <section aria-labelledby="round-title">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
-          Update to invitation
-        </p>
+        <p className="text-[13px] font-semibold text-accent-300">Announce an update</p>
         <h2 id="round-title" className="mt-0.5 text-sm font-semibold text-neutral-100">
           {!round
             ? "Tell a few people what you just shipped"

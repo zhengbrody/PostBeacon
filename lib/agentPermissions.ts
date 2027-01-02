@@ -172,7 +172,7 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
   {
     id: "change-authorization",
     group: "needs-you",
-    capability: "Change what daily research may check",
+    capability: "Change what daily search may check",
     enforcedBy:
       "Saving needs the revision you saw and both consents. Pausing always works, even when research is switched off.",
     files: ["lib/agentMissions.ts", "app/api/agent-missions/route.ts"],
@@ -283,13 +283,13 @@ export function permissionSwitches(status: {
   return [
     {
       id: "scheduled-publishing",
-      label: "Scheduled publishing (Buffer)",
+      label: "Scheduled posting (Buffer)",
       state: status.publishing ?? NOT_READ,
       note: "Off unless the operator switches it on. Even when on, nothing is scheduled without your approval of the exact post.",
     },
     {
       id: "daily-research",
-      label: "Daily research",
+      label: "Daily search",
       state: status.dailyResearch ?? NOT_READ,
       note: "Reads only the public queries and sites you approve. It is never permission to post or to contact anyone.",
     },

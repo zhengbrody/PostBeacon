@@ -188,7 +188,7 @@ export default function AppPage() {
     []
   );
   // A different step or surface is a different page: it starts at its top.
-  // Jumps inside one surface (the trial kit row, a publish receipt) keep the
+  // Jumps inside one surface (the trial invitation row, a publish receipt) keep the
   // founder where they are.
   const shownView = useRef({ step, surface });
   useEffect(() => {

@@ -243,7 +243,7 @@ export const api = {
     );
     const data = await res.json();
     if (!res.ok)
-      throw new Error(data.error || "Daily research settings could not be loaded.");
+      throw new Error(data.error || "Daily search settings could not be loaded.");
     return data;
   },
   agentMissionCommand: (body: AgentMissionCommand, ownerId: string, signal?: AbortSignal) =>

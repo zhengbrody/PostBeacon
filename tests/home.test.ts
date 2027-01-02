@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { agentCenterInput, agentInbox, homeAgentSummary } from "@/lib/agentInbox";
+import type { AgentRun } from "@/lib/agentRuns";
+import { DEMO_PROJECT } from "@/lib/demo";
 import { deriveWeekFigures, figureText, goalLine, homeHeadline } from "@/lib/home";
 import type { NextMove } from "@/lib/nextMove";
 import { defaultSuccessContract } from "@/lib/successContract";
@@ -298,5 +301,87 @@ describe("the one task's headline", () => {
       headline: "Nothing is waiting for you",
       status: "You are up to date",
     });
+  });
+});
+
+describe("Home's agent activity is the Agent page's own records", () => {
+  const run = (patch: Partial<AgentRun>) =>
+    ({
+      id: "run-1",
+      projectId: "p1",
+      status: "ready",
+      phase: "ready",
+      provider: "openai",
+      interrupted: false,
+      canResume: false,
+      modelAttempted: true,
+      sourceCount: 1,
+      checkedSources: 1,
+      updatedAt: ago(1),
+      createdAt: ago(2),
+      input: {
+        mode: "product-led",
+        sources: [],
+        brief: { audience: "a", task: "t", feedback: "f" },
+      },
+      ...patch,
+    }) as AgentRun;
+  const input = (patch: Partial<Parameters<typeof agentCenterInput>[0]> = {}) =>
+    agentCenterInput({
+      strategy: DEMO_PROJECT.strategy,
+      result: DEMO_PROJECT.result,
+      workspace: { experiments: [], taskLog: [] },
+      profile: DEMO_PROJECT.profile,
+      facts: DEMO_PROJECT.facts,
+      demo: false,
+      runs: [],
+      runsChecked: true,
+      planLoading: false,
+      roundDrafting: false,
+      contactsDrafting: false,
+      taskPlanning: false,
+      researchBusy: false,
+      ...patch,
+    });
+
+  it("says nothing is running unless a request or a task is in flight", () => {
+    expect(homeAgentSummary(input(), NOW).working).toBeUndefined();
+    expect(homeAgentSummary(input({ researchBusy: true }), NOW).working).toBe(
+      "Sending your research request"
+    );
+    expect(
+      homeAgentSummary(input({ planLoading: true, planMessage: "Ranking channels…" }), NOW)
+        .working
+    ).toBe("Ranking channels…");
+    expect(
+      homeAgentSummary(input({ runs: [run({ status: "running" })] }), NOW).working
+    ).toMatch(/^Research task: /);
+    // A task whose worker stopped, and a finished one, are not work in progress.
+    for (const stopped of [run({ status: "running", interrupted: true }), run({})])
+      expect(homeAgentSummary(input({ runs: [stopped] }), NOW).working).toBeUndefined();
+  });
+
+  it("lists what the agent prepared, in the inbox's order, without Home's own task", () => {
+    const state = input({ runs: [run({})] });
+    const prepared = agentInbox(state, NOW).filter((item) => item.preparedBy === "agent");
+    expect(prepared.length).toBeGreaterThan(0);
+    expect(homeAgentSummary(state, NOW).waiting.map((item) => item.id)).toEqual(
+      prepared.map((item) => item.id)
+    );
+    expect(
+      homeAgentSummary(state, NOW, prepared[0].id).waiting.map((item) => item.id)
+    ).toEqual(prepared.slice(1).map((item) => item.id));
+  });
+
+  it("shows at most three events, all the agent's own, newest first", () => {
+    const events = homeAgentSummary(
+      input({ runs: [run({}), run({ id: "run-2", status: "failed", updatedAt: ago(3) })] }),
+      NOW
+    ).events;
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.length).toBeLessThanOrEqual(3);
+    expect(events.every((event) => event.actor === "agent")).toBe(true);
+    const times = events.map((event) => event.at);
+    expect([...times].sort().reverse()).toEqual(times);
   });
 });

@@ -277,7 +277,7 @@ export function AgentCenter(props: AgentCenterProps) {
               taskId: command.taskId,
               revision: command.revision,
               at,
-            }) ?? "Plan approved. It is this week's task now, and building it is yours."
+            }) ?? "Plan approved. It is the product task now, and building it is yours."
           );
         case "abandon-weekly-task":
           return (
@@ -302,7 +302,7 @@ export function AgentCenter(props: AgentCenterProps) {
           return "Cancel requested. A request that was already sent may still finish.";
         case "pause-mission":
           mission?.pause();
-          return "Pause requested. The daily research row shows the result.";
+          return "Pause requested. The daily search row shows the result.";
         case "set-goal":
           props.onSetGoal();
           return "";
@@ -311,11 +311,11 @@ export function AgentCenter(props: AgentCenterProps) {
           return "";
         case "prefill-round":
           props.onPrefill({ tool: "round", text: command.text });
-          props.onOpenMove(toolMove("round", "Open Update to invitation"));
+          props.onOpenMove(toolMove("round", "Open Announce an update"));
           return "";
         case "prefill-weekly-task":
           props.onPrefill({ tool: "weekly-task", text: command.pain });
-          props.onOpenMove(toolMove("weekly-task", "Open this week's task"));
+          props.onOpenMove(toolMove("weekly-task", "Open the product task"));
           return "";
         case "ask-copilot":
           props.onAskCopilot(command.prompt);
@@ -492,7 +492,7 @@ export function AgentCenter(props: AgentCenterProps) {
         <div className="space-y-6 p-4">
           <p className="text-sm leading-relaxed text-neutral-400">
             The agent prepares and you decide. It runs only while a step you started is in
-            flight, or inside a daily research authorization you gave. These are its steps,
+            flight, or inside a daily search authorization you gave. These are its steps,
             and below them what it may and may not do.
           </p>
           {props.plan}

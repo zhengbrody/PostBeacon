@@ -64,6 +64,6 @@ it("opens with the move the page decided, including what only the page knows", a
   };
   await act(async () => root.render(createElement(CopilotPanel, props)));
   await act(async () => container.querySelector("button")!.click());
-  expect(container.textContent).toContain(`Next move: ${decision.primary.title}`);
-  expect(container.textContent).not.toContain(`Next move: ${alone.primary.title}`);
+  expect(container.textContent).toContain(`Next step: ${decision.primary.title}`);
+  expect(container.textContent).not.toContain(`Next step: ${alone.primary.title}`);
 });
