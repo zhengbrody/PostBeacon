@@ -1,8 +1,8 @@
+import { TRUTH_CHECK_PASSED_LABEL } from "@/lib/appLabels";
 import type { DraftSafetyReport } from "@/lib/contentSafety";
 
 /** The one wording of a clean check, shared with Today's status line. */
-export const TRUTH_CHECK_PASSED =
-  "✓ Truth check passed — no high-confidence unsupported claims detected.";
+export const TRUTH_CHECK_PASSED = `✓ ${TRUTH_CHECK_PASSED_LABEL} — no high-confidence unsupported claims detected.`;
 
 export function DraftSafetyNotice({ report }: { report: DraftSafetyReport }) {
   if (report.ready) {

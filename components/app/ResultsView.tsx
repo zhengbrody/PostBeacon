@@ -1070,6 +1070,11 @@ function ResultsWorkspace({
       {surface === "today" && !printing && (
         <TodayTab
           exampleStrip={exampleStrip}
+          taskCardOpen={
+            move.target.surface === "today" &&
+            "tool" in move.target &&
+            toolStatuses[move.target.tool].attention
+          }
           week={week}
           activity={activity}
           update={
@@ -1218,9 +1223,13 @@ function ResultsWorkspace({
                   : "Save this project to your account before starting a persistent task. No research runs in the background yet."}
               </p>
               {tools.agentTools === "needs-setup" ? (
-                <Button onClick={onCompleteSetup}>Finish setup →</Button>
+                <Button variant="outline" onClick={onCompleteSetup}>
+                  Finish setup →
+                </Button>
               ) : (
-                <Button onClick={() => void onSaveProject()}>Save project first →</Button>
+                <Button variant="outline" onClick={() => void onSaveProject()}>
+                  Save project first →
+                </Button>
               )}
             </Card>
           )}

@@ -10,6 +10,7 @@ import { PublishedPostCard } from "./PublishedPostCard";
 import { WEEK_SOURCE_NOTE, WeekTiles } from "./ProgressSummary";
 import { experimentLifecycle } from "@/lib/execution";
 import { NOTHING_RUNNING, type HomeAgentSummary } from "@/lib/agentInbox";
+import { addResultsLabel } from "@/lib/appLabels";
 import { goalLine, homeHeadline, type WeekFigures } from "@/lib/home";
 import { ROUND_LIMITS } from "@/lib/round";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
@@ -89,7 +90,7 @@ function MoveButtons({
           disabled={loading}
           onClick={() => onRecord(a)}
         >
-          Add {a.checkpoint ? `${a.checkpoint} ` : ""}results
+          {addResultsLabel(a.checkpoint)}
         </Button>
       )}
       {a?.kind === "prepare" && a.plannedExperimentId && (
@@ -345,6 +346,7 @@ export function TodayTab({
   activity,
   update,
   exampleStrip,
+  taskCardOpen = false,
   ...handlers
 }: TodayActions & {
   /** The move in the card: the decision's primary, or one the founder opened. */
@@ -392,6 +394,11 @@ export function TodayTab({
   };
   /** The example's one strip. Above the task from `sm`, under it below. */
   exampleStrip?: ReactNode;
+  /**
+   * The task is a tool whose card is already open further down Home. That
+   * card holds the filled button, so the task's own only leads to it.
+   */
+  taskCardOpen?: boolean;
 }) {
   const action = actionOf(move);
   // While waiting, the one optional thing to do sits on the card itself.
@@ -537,7 +544,7 @@ export function TodayTab({
                   />
                 ))}
               <div className="flex flex-wrap gap-2">
-                <MoveButtons move={move} primary handlers={handlers} />
+                <MoveButtons move={move} primary={!taskCardOpen} handlers={handlers} />
                 {move.kind === "wait" && (
                   <Button variant="ghost" touch onClick={handlers.onOpenResults}>
                     See results

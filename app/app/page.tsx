@@ -263,11 +263,12 @@ export default function AppPage() {
 
   return (
     // Below `lg` the workspace keeps room under the page for the bottom bar
-    // (56 px) and for a task's action bar pinned above it (up to 64 px).
+    // (57 px with its border), the move card's floating button pinned above
+    // it below `sm` (61 px) and 24 px of air: 142 px plus the safe area.
     <main
       className={`mx-auto max-w-4xl px-5 ${
         workspaceNav
-          ? "pb-[calc(10rem+env(safe-area-inset-bottom))] pt-4 sm:pt-8 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
+          ? "pb-[calc(8.875rem+env(safe-area-inset-bottom))] pt-4 sm:pt-8 lg:flex lg:max-w-6xl lg:items-start lg:gap-8 lg:pb-8 print:block print:pb-8"
           : "py-8"
       }`}
     >

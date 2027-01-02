@@ -101,7 +101,13 @@ export function ReviewTab({
             </p>
           </div>
           {decision.primary.kind !== "wait" && (
-            <Button touch onClick={() => onOpenMove(decision.primary)}>
+            // One filled button per screen: a choice made on this page has its
+            // own above, so the pointer to it is not filled a second time.
+            <Button
+              touch
+              variant={decision.primary.target.surface === "review" ? "outline" : "primary"}
+              onClick={() => onOpenMove(decision.primary)}
+            >
               {buttonLabel(decision.primary)}
             </Button>
           )}

@@ -101,7 +101,7 @@ export function PostCard({
                   onClick={() => switchHook(c)}
                   className={`rounded-md px-2 py-1 text-xs transition-colors ${
                     c === post.hook
-                      ? "bg-accent-600 text-white"
+                      ? "bg-accent-500/15 text-accent-100 ring-1 ring-accent-500"
                       : "bg-surface-2 text-neutral-300 hover:text-white"
                   }`}
                 >
@@ -149,7 +149,7 @@ export function PostCard({
         </Button>
         <Button
           size="sm"
-          variant={posted ? "primary" : "outline"}
+          variant="outline"
           disabled={!posted && (!safety.ready || trialIssues.length > 0)}
           title={
             !posted && !safety.ready
@@ -157,7 +157,7 @@ export function PostCard({
               : undefined
           }
           onClick={posted ? onTogglePosted : onPublish}
-          className={posted ? "bg-emerald-700 hover:bg-emerald-600" : ""}
+          className={posted ? "border-emerald-600 text-emerald-200" : ""}
         >
           {posted ? "✓ Posted" : "Mark as posted"}
         </Button>

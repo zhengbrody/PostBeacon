@@ -1,31 +1,41 @@
+import {
+  BEST_FIRST_TEST_LABEL,
+  PRODUCT_URL_LABEL,
+  PUBLISH_QUESTION,
+  TRUTH_CHECK_PASSED_LABEL,
+  addResultsLabel,
+} from "@/lib/appLabels";
 import { bufferPublishingDisclosed, guestPreviewConfigured } from "@/lib/privacy";
 
-/** `label` is the wording of the control or line the step shows in the app. */
-const STEPS: { title: string; body: string; label?: string }[] = [
+/**
+ * `label` is the wording of the control or line the step shows in the app,
+ * read from the constants the app itself renders (`lib/appLabels.ts`).
+ */
+export const STEPS: { title: string; body: string; label?: string }[] = [
   {
     title: "Paste your product URL",
     body: "PostBeacon reads the page and separates what it says from what is only inferred or still unknown.",
-    label: "Product URL",
+    label: PRODUCT_URL_LABEL,
   },
   {
     title: "Get one concrete suggestion",
     body: "One place to post, why it fits your product and the angle to take. The full ranking is there if you want it.",
-    label: "Best first test",
+    label: BEST_FIRST_TEST_LABEL,
   },
   {
     title: "Edit a truth-checked draft",
     body: "The draft is checked against what your page says. Change anything; a claim the page does not support is flagged until you fix it.",
-    label: "Truth check passed",
+    label: TRUTH_CHECK_PASSED_LABEL,
   },
   {
     title: "Post it yourself",
     body: "Copy the draft, post it from your own account, then say that you did. PostBeacon never posts for you.",
-    label: "I published it",
+    label: PUBLISH_QUESTION,
   },
   {
     title: "Record what happened",
     body: "After 24 and 72 hours, enter what you saw: replies, clicks, signups. A field you leave empty is not counted as zero.",
-    label: "Record results",
+    label: addResultsLabel("24h"),
   },
   {
     title: "Get the next step",
@@ -62,7 +72,7 @@ export function HowItWorks() {
             <div className="min-w-0">
               <h3 className="font-semibold">{s.title}</h3>
               <p className="mt-1.5 text-base leading-relaxed text-neutral-400">
-                {s.label === "I published it" && bufferPublishingDisclosed()
+                {s.label === PUBLISH_QUESTION && bufferPublishingDisclosed()
                   ? APPROVED_SCHEDULE_BODY
                   : s.body}
               </p>

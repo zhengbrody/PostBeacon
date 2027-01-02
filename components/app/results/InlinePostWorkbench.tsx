@@ -51,7 +51,7 @@ const NO_REWRITE = "No new draft arrived. Your draft is unchanged.";
  * Copilot button on the right. It is in the row again while a draft is edited,
  * so the keyboard never sits under a floating button.
  */
-const STICKY_PRIMARY =
+export const STICKY_PRIMARY =
   "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[calc(3.5625rem+env(safe-area-inset-bottom))] max-sm:z-20 max-sm:border-t max-sm:border-line max-sm:bg-surface max-sm:p-2 max-sm:pr-[7.5rem] print:static";
 
 const TEXTAREA =

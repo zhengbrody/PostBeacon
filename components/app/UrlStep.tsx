@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { PRODUCT_URL_LABEL } from "@/lib/appLabels";
 import { PROVIDER_PRIVACY, providerFallbackNotice } from "@/lib/privacy";
 import type { Provider } from "@/lib/types";
 
@@ -32,7 +33,7 @@ export function UrlStep({
   return (
     <Card className="p-6">
       <label htmlFor="url" className="mb-2 block text-sm font-medium">
-        Product URL
+        {PRODUCT_URL_LABEL}
       </label>
       <input
         id="url"

@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import {
+  BEST_FIRST_TEST_LABEL,
+  PRODUCT_URL_LABEL,
+  TRUTH_CHECK_PASSED_LABEL,
+} from "@/lib/appLabels";
 import { getSupabase } from "@/lib/supabase/client";
 import {
   clearPreviewHandoff,
@@ -87,14 +92,14 @@ function GuestPreviewCard({
               : "bg-amber-500/10 text-amber-300"
           }`}
         >
-          {draft.report.ready ? "Truth check passed" : "Your edit needs a fix"}
+          {draft.report.ready ? TRUTH_CHECK_PASSED_LABEL : "Your edit needs a fix"}
         </span>
       </div>
 
       <div className="mt-5 rounded-lg border border-line bg-surface-2/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-neutral-100">
-            Best first test: {preview.channel.platformName}
+            {BEST_FIRST_TEST_LABEL}: {preview.channel.platformName}
           </h3>
           <span className="text-xs text-accent-300">fit {preview.channel.score}/100</span>
         </div>
@@ -261,7 +266,7 @@ export function AuthScreen({ onDemo }: { onDemo?: () => void }) {
       {previewEnabled && (
         <Card className="p-5 sm:p-6">
           <label htmlFor="guest-preview-url" className="mb-2 block text-sm font-medium">
-            Product URL
+            {PRODUCT_URL_LABEL}
           </label>
           <div className="flex flex-col gap-3 sm:flex-row">
             <input
