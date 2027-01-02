@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResultsView } from "@/components/app/ResultsView";
 import { WEEK_SOURCE_NOTE } from "@/components/app/results/ProgressSummary";
+import { WATCH_QUESTION } from "@/components/app/results/TodayTab";
 import { initialFlowState } from "@/hooks/launchFlowReducer";
 import { NOTHING_RUNNING } from "@/lib/agentInbox";
 import { DEMO_PROJECT } from "@/lib/demo";
@@ -213,6 +214,22 @@ describe("Home: the one task, per state", () => {
     const ui = await mount({ workspace: workspace([experiment(30, [outcome("24h")])]) });
     expect(ui.headline()).toBe("Waiting for results on X / Twitter");
     expect(ui.status()).toMatch(/^Posted by you · 72h check opens in /);
+    expect(ui.filled()).toEqual([]);
+  });
+
+  it("waiting: Copilot can be asked what to watch for; the question is written, not sent", async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    const ui = await mount({ workspace: workspace([experiment(30, [outcome("24h")])]) });
+    const ask = ui.button("✦ What should I watch for?");
+    expect(ask.textContent).toContain("1 model request if you send it");
+    await act(async () => ask.click());
+    expect(ui.props.onAskCopilot).toHaveBeenCalledTimes(1);
+    const [prompt, platformId] = vi.mocked(ui.props.onAskCopilot).mock.calls[0];
+    expect(prompt).toContain(WATCH_QUESTION);
+    expect(prompt).toContain("Do not invent results.");
+    expect(platformId).toBe("twitter");
+    expect(fetched).not.toHaveBeenCalled();
     expect(ui.filled()).toEqual([]);
   });
 

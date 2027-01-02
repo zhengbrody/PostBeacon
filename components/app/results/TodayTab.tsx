@@ -52,6 +52,10 @@ interface TodayActions {
   onPreparePlanned: (id: string) => void;
 }
 
+/** Written into Copilot's box for a post that is waiting; the founder sends it. */
+export const WATCH_QUESTION =
+  "This post is live and I am waiting for its next check. Tell me exactly what to look for and how each number would change what I do next. Do not invent results.";
+
 function MoveButtons({
   move,
   primary,
@@ -546,9 +550,22 @@ export function TodayTab({
               <div className="flex flex-wrap gap-2">
                 <MoveButtons move={move} primary={!taskCardOpen} handlers={handlers} />
                 {move.kind === "wait" && (
-                  <Button variant="ghost" touch onClick={handlers.onOpenResults}>
-                    See results
-                  </Button>
+                  <>
+                    <Button variant="ghost" touch onClick={handlers.onOpenResults}>
+                      See results
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      touch
+                      disabled={handlers.loading}
+                      onClick={() => handlers.onAskCopilot(move, WATCH_QUESTION)}
+                    >
+                      ✦ What should I watch for?
+                      <span className="text-[13px] font-normal text-neutral-400">
+                        1 model request if you send it
+                      </span>
+                    </Button>
+                  </>
                 )}
               </div>
             </div>
