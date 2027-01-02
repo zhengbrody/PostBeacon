@@ -727,8 +727,9 @@ export function agentInProgress(input: AgentCenterInput, now: Date): AgentProgre
   if (inFlight?.research)
     request(
       "research",
-      "Sending your research request",
-      "Waiting for the server to answer."
+      // Starting, resuming and cancelling a task all pass through here.
+      "Sending your research task request",
+      "Starting, resuming or cancelling a research task. Waiting for the server to answer."
     );
 
   if (input.remote?.checked)
@@ -1012,8 +1013,12 @@ export function agentActivity(
       at: run.createdAt,
       actor: run.autonomous ? "agent" : "you",
       what: run.autonomous
-        ? "Started the daily search check you authorized"
+        ? "Started a daily search check you authorized"
         : "Started a research task",
+      // The record holds the authorization, not who set this check off.
+      changed: run.autonomous
+        ? "Set off by the daily schedule or by your “Check now”: the record does not say which."
+        : undefined,
       source,
     });
     if (run.status === "queued" || (run.status === "running" && !run.interrupted)) continue;

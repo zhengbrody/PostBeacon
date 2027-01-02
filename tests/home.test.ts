@@ -397,7 +397,7 @@ describe("Home's agent activity is the Agent page's own records", () => {
   it("says nothing is running unless a request or a task is in flight", () => {
     expect(homeAgentSummary(input(), NOW).working).toBeUndefined();
     expect(homeAgentSummary(input({ researchBusy: true }), NOW).working).toBe(
-      "Sending your research request"
+      "Sending your research task request"
     );
     expect(
       homeAgentSummary(input({ planLoading: true, planMessage: "Ranking channels…" }), NOW)

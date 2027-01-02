@@ -294,7 +294,7 @@ describe("what Today never folds", () => {
     const ui = await mount();
     expect(ui.visibleText()).not.toContain("Running now:");
     await ui.render({ growthAgent: { ...baseProps().growthAgent, busy: true } });
-    expect(ui.visibleText()).toContain("Running now: Sending your research request");
+    expect(ui.visibleText()).toContain("Running now: Sending your research task request");
     await ui.render({ growthAgent: baseProps().growthAgent, loading: true });
     expect(ui.visibleText()).toContain("Running now:");
     await ui.render({ loading: false });

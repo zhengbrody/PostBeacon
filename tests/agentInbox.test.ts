@@ -853,3 +853,27 @@ describe("a check that is open is never called a result that was left out (M30 r
     expect(said).not.toContain("the 72h check decides.");
   });
 });
+
+describe("what the records cannot say is not claimed (M30 review)", () => {
+  it("a request in flight is not called 'sending' a new research request: it may be a cancel or a resume", () => {
+    const input = { ...make(ws()), inFlight: { research: true } };
+    const row = agentInProgress(input, now).find((item) => item.kind === "request")!;
+    expect(row.title).toBe("Sending your research task request");
+    expect(row.detail).toContain("Starting, resuming or cancelling");
+  });
+
+  it("a daily check does not say who set it off, because the record does not", () => {
+    const input = make(ws(), {
+      remote: { checked: true, runs: [run("m1", "running", { autonomous: true })] },
+    });
+    const start = agentActivity(input, now).find((event) => event.id === "run:m1:start")!;
+    expect(start.what).toBe("Started a daily search check you authorized");
+    expect(start.changed).toContain("by the daily schedule or by your “Check now”");
+    const own = make(ws(), {
+      remote: { checked: true, runs: [run("r1", "running")] },
+    });
+    expect(
+      agentActivity(own, now).find((event) => event.id === "run:r1:start")
+    ).toMatchObject({ actor: "you", what: "Started a research task" });
+  });
+});
