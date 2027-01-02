@@ -152,7 +152,7 @@ describe("the Agent surface in the workspace", () => {
     });
     await ui.click("Show where this goes");
     expect(ui.container.textContent).toContain(
-      "This will open Announce an update with your text as “What changed”. Nothing is sent to a model."
+      "This will open Announce an update with your text as “What changed”. Nothing is posted: you post and send it yourself. Nothing is sent to a model."
     );
     expect(ui.props.onSurface).not.toHaveBeenCalled();
     await ui.click("Open Announce an update");
@@ -164,6 +164,40 @@ describe("the Agent surface in the workspace", () => {
       "I just shipped CSV export"
     );
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("'I just added CSV export, post this for me' shows the update flow under the box and posts nothing", async () => {
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    const ui = await mount();
+    const sentence = "I just added CSV export, post this for me";
+    const input = ui.container.querySelector<HTMLInputElement>('input[type="text"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        sentence
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await ui.click("Show where this goes");
+    // The decision is the element right after the form that holds the box.
+    const status = input.closest("form")!.nextElementSibling!;
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.textContent).toContain(
+      "This will open Announce an update with your text as “What changed”."
+    );
+    expect(status.textContent).toContain(
+      "Nothing is posted: you post and send it yourself."
+    );
+    expect(status.textContent).toContain("Nothing is sent to a model.");
+    expect(ui.props.onSurface).not.toHaveBeenCalled();
+    await ui.click("Open Announce an update");
+    await ui.render({ surface: "today" });
+    expect(
+      ui.container.querySelector<HTMLTextAreaElement>("#round-new-change")?.value
+    ).toBe(sentence);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
   });
 
   it("lands 'people visit but don't sign up' in the product task as the pain", async () => {

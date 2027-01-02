@@ -295,7 +295,7 @@ describe("AgentCenter", () => {
     const called = render();
     click("I just shipped something");
     expect(container.textContent).toContain(
-      "This will open Announce an update, where you say what changed. Nothing is sent to a model."
+      "This will open Announce an update, where you say what changed. Nothing is posted: you post and send it yourself. Nothing is sent to a model."
     );
     expect(called.onPrefill).not.toHaveBeenCalled();
     expect(called.onOpenMove).not.toHaveBeenCalled();

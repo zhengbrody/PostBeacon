@@ -68,24 +68,7 @@ export function AgentCommandInput({
           Show where this goes
         </Button>
       </form>
-      <ul className="flex flex-wrap gap-2" aria-label="Common requests">
-        {QUICK_INTENTS.map((intent) => (
-          <li key={intent.id}>
-            <button
-              type="button"
-              className={CHIP}
-              aria-pressed={asked?.chip === intent.id}
-              onClick={() => setAsked({ text, chip: intent.id })}
-            >
-              {intent.label}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="text-[13px] text-neutral-500">
-        This box matches a few plain phrases. It does not call a model and starts nothing by
-        itself.
-      </p>
+      {/* Directly under the box: where the words would lead, before anything happens. */}
       {route && (
         <div
           role="status"
@@ -115,6 +98,24 @@ export function AgentCommandInput({
           </div>
         </div>
       )}
+      <ul className="flex flex-wrap gap-2" aria-label="Common requests">
+        {QUICK_INTENTS.map((intent) => (
+          <li key={intent.id}>
+            <button
+              type="button"
+              className={CHIP}
+              aria-pressed={asked?.chip === intent.id}
+              onClick={() => setAsked({ text, chip: intent.id })}
+            >
+              {intent.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[13px] text-neutral-500">
+        This box matches a few plain phrases. It does not call a model and starts nothing by
+        itself.
+      </p>
     </section>
   );
 }

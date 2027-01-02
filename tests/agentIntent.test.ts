@@ -150,7 +150,7 @@ describe("routeIntent", () => {
     const fresh = routeIntent("I just shipped CSV export", state())!;
     expect(fresh.destination).toBe("Announce an update");
     expect(fresh.notice).toBe(
-      "This will open Announce an update with your text as “What changed”. Nothing is sent to a model."
+      "This will open Announce an update with your text as “What changed”. Nothing is posted: you post and send it yourself. Nothing is sent to a model."
     );
     expect(fresh.command).toEqual({
       type: "prefill-round",
@@ -254,5 +254,20 @@ describe("routeIntent", () => {
     )!;
     expect(demo.command).toBeUndefined();
     expect(demo.notice).toContain("Copilot is off in the example project");
+  });
+});
+
+describe("a request to hold back is not a request to post (M30 review)", () => {
+  it.each([
+    "don't post anything this week",
+    "Do not promote this yet",
+    "stop sharing my product",
+  ])("%s → none of the quick routes", (text) => {
+    expect(matchIntent(text)).toBe("other");
+  });
+
+  it("'where are my results' is not a question about the audience", () => {
+    expect(matchIntent("where are my results")).not.toBe("audience");
+    expect(matchIntent("where are my users")).toBe("audience");
   });
 });

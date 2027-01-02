@@ -56,6 +56,10 @@ export interface IntentRoute {
 }
 
 const NO_MODEL = "Nothing is sent to a model.";
+const NOT_POSTED = "Nothing is posted: you post and send it yourself.";
+/** "Don't post…", "stop promoting…": a request to hold back is not a request to post. */
+const HOLD_BACK =
+  /\b(don'?t|do not|never|stop|no more|not going to|won'?t)\b.{0,20}\b(post|promot|shar|announc|market|publish)/;
 
 /** First match wins, so the narrower complaints are read before "post" or "ship". */
 const TABLE: ReadonlyArray<{ intent: AgentIntentId; patterns: RegExp[] }> = [
@@ -91,7 +95,8 @@ const TABLE: ReadonlyArray<{ intent: AgentIntentId; patterns: RegExp[] }> = [
     patterns: [
       /\b(better|right|another|different|new) (audience|channel|place|community|market)\b/,
       /\baudience\b/,
-      /\b(who should|which channel|where should|where do|where are)\b/,
+      /\b(who should|which channel|where should|where do)\b/,
+      /\bwhere are (my |the )?(users|customers|people|audience)\b/,
     ],
   },
   {
@@ -114,6 +119,7 @@ const TABLE: ReadonlyArray<{ intent: AgentIntentId; patterns: RegExp[] }> = [
 export function matchIntent(text: string): AgentIntentId | undefined {
   const lower = text.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
   if (!lower) return undefined;
+  if (HOLD_BACK.test(lower)) return "other";
   return (
     TABLE.find((row) => row.patterns.some((pattern) => pattern.test(lower)))?.intent ??
     "other"
@@ -168,8 +174,8 @@ export function routeIntent(
       return route(
         "Announce an update",
         typed
-          ? `This will open Announce an update with your text as “What changed”. ${NO_MODEL}`
-          : `This will open Announce an update, where you say what changed. ${NO_MODEL}`,
+          ? `This will open Announce an update with your text as “What changed”. ${NOT_POSTED} ${NO_MODEL}`
+          : `This will open Announce an update, where you say what changed. ${NOT_POSTED} ${NO_MODEL}`,
         "Open Announce an update",
         { type: "prefill-round", text: typed.slice(0, ROUND_LIMITS.change) }
       );
