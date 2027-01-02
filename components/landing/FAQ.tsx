@@ -26,7 +26,7 @@ const FAQS = [
   },
   {
     q: "Is this another marketing report I use once?",
-    a: "No. The initial analysis opens into a workspace: prepare one experiment, publish manually, record the 24h and 72h signals, receive an explainable verdict, then act on the next experiment. The product becomes more useful as your project accumulates real evidence.",
+    a: "No. The initial analysis opens into a workspace: prepare one post, publish it yourself, record the 24h and 72h results, read what they say and why, then choose the next post. The product becomes more useful as your project accumulates real evidence.",
   },
   {
     q: "I shipped an update. Do I need a full plan to tell people?",

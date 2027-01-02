@@ -384,7 +384,7 @@ export function CopilotPanel({
         onClick={() => setOpen(true)}
         className="no-print fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-accent-500 bg-surface px-3 text-sm font-medium text-accent-200 shadow-lg shadow-black/40 transition-colors hover:bg-surface-2 sm:right-6 sm:px-4 lg:bottom-6"
       >
-        ✦ <span className="hidden sm:inline">Ask your CMO</span>
+        ✦ <span className="hidden sm:inline">Ask Copilot</span>
         <span className="sm:hidden">Copilot</span>
       </button>
     );

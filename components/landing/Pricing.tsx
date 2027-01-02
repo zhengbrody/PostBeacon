@@ -17,7 +17,7 @@ const TIERS = [
       "All 19+ platforms evaluated",
       "One evidence-backed next move",
       "Truth-checked, ready-to-post draft",
-      "24h/72h result and verdict",
+      "24h and 72h results, explained",
     ],
   },
   {

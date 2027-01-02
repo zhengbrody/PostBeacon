@@ -292,7 +292,7 @@ export function OutcomePanel({
             </p>
           )}
           <label className="mb-4 block text-xs text-neutral-400">
-            Is this experiment usable?
+            Can this result be used?
             <select
               className="mt-1 min-h-11 w-full rounded-md border border-line bg-surface-2 px-2 text-sm"
               value={invalidatedReason ?? ""}

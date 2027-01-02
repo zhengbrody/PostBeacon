@@ -1301,7 +1301,7 @@ function ResultsWorkspace({
             >
               <p className="text-xs font-semibold text-accent-300">Agent</p>
               <h3 className="mt-2 text-xl font-semibold">
-                Give your next experiment a clear goal
+                Give your next post a clear goal
               </h3>
               <p className="my-3 text-sm text-neutral-400">
                 {tools.agentTools === "needs-setup"
