@@ -327,7 +327,11 @@ export function AgentCenter(props: AgentCenterProps) {
   };
 
   return (
-    <div className="no-print mx-auto max-w-3xl space-y-8">
+    <div
+      role="region"
+      aria-label="Agent command centre"
+      className="no-print mx-auto max-w-3xl space-y-8"
+    >
       {demo && (
         <p className="text-sm text-amber-300">
           <span className={EXAMPLE}>Fictional example</span> Everything on this page is

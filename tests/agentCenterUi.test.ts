@@ -90,8 +90,12 @@ const handlers = () => ({
   onAskCopilot: vi.fn(),
 });
 const controllers = (refusal: string | null = null) => ({
-  round: { drafting: false, send: vi.fn(() => refusal) },
-  weeklyTask: { planning: false, send: vi.fn(() => refusal), cancelPlanning: vi.fn() },
+  round: { drafting: false, send: vi.fn((_command: unknown) => refusal) },
+  weeklyTask: {
+    planning: false,
+    send: vi.fn((_command: unknown) => refusal),
+    cancelPlanning: vi.fn(),
+  },
   outreach: { drafting: false },
   growthAgent: {
     runs: [],

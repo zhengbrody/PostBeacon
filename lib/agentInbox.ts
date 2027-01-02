@@ -583,9 +583,10 @@ function fromMove(
     }
     case "publish-scheduled":
     case "test-channel": {
-      // A draft held for later is not waiting for approval now, and a channel
-      // with no draft has nothing to review.
-      if (move.label === "later" || !draft?.post || !draft.platformId) return undefined;
+      // One draft at a time: the one the next move is about. Other scheduled
+      // drafts stay under "Other moves", and a channel with no draft has
+      // nothing to review.
+      if (move.label !== "primary" || !draft?.post || !draft.platformId) return undefined;
       return {
         ...base,
         kind: "draft-ready",

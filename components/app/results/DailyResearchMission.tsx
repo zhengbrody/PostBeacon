@@ -248,6 +248,8 @@ export function DailyResearchMission({
             pause: () => void pauseNow.current(),
           }
     );
+    // A card that goes away takes its authorization off the Agent surface.
+    return () => onMission?.(null);
   }, [onMission, missionEnabled, missionExpiresAt, missionLastRunAt, stale, expired, demo]);
   const runNow = async () => {
     if (!mission?.enabled || stale || expired || !canWrite || remote.busy) return;
