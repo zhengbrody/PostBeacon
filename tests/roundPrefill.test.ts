@@ -44,7 +44,11 @@ const verified = (overrides: Partial<WeeklyTask> = {}): WeeklyTask => ({
   id: "task-1",
   revision: 5,
   status: "verified",
-  intake: { pain: "Failed runs are hard to find", successSignal: "Found fast", hoursAvailable: 3 },
+  intake: {
+    pain: "Failed runs are hard to find",
+    successSignal: "Found fast",
+    hoursAvailable: 3,
+  },
   proposal: {
     kind: "product-improvement",
     title: "Show the failed run first",
@@ -92,7 +96,12 @@ const ws = (overrides: Partial<WorkspaceState> = {}) => ({
 });
 const prefill = (
   workspace: Partial<WorkspaceState> = {},
-  extra: { text?: string; taskId?: string; facts?: Fact[]; profile?: ProductProfile | null } = {}
+  extra: {
+    text?: string;
+    taskId?: string;
+    facts?: Fact[];
+    profile?: ProductProfile | null;
+  } = {}
 ) =>
   roundPrefill({
     workspace: ws(workspace),
@@ -122,7 +131,13 @@ describe("roundPrefill: what changed", () => {
     const result = prefill(
       {
         weeklyTaskHistory: [
-          { id: "old", title: "Show the failed run first", kind: "product-improvement", outcome: "verified", endedAt: AT },
+          {
+            id: "old",
+            title: "Show the failed run first",
+            kind: "product-improvement",
+            outcome: "verified",
+            endedAt: AT,
+          },
         ],
       },
       { taskId: "old" }
@@ -133,8 +148,14 @@ describe("roundPrefill: what changed", () => {
   });
 
   it.each([
-    ["building", verified({ status: "building", evidence: undefined, verifiedAt: undefined })],
-    ["verifying", verified({ status: "verifying", evidence: undefined, verifiedAt: undefined })],
+    [
+      "building",
+      verified({ status: "building", evidence: undefined, verifiedAt: undefined }),
+    ],
+    [
+      "verifying",
+      verified({ status: "verifying", evidence: undefined, verifiedAt: undefined }),
+    ],
   ])("takes nothing from a task that is only %s", (_status, task) => {
     const result = prefill({ weeklyTask: task }, { taskId: "task-1" });
     expect(result.inputs.change).toBe("");
@@ -145,7 +166,13 @@ describe("roundPrefill: what changed", () => {
 
   it("takes nothing from an abandoned task or an unknown id", () => {
     const history = [
-      { id: "gone", title: "Dropped", kind: "validate-demand" as const, outcome: "abandoned" as const, endedAt: AT },
+      {
+        id: "gone",
+        title: "Dropped",
+        kind: "validate-demand" as const,
+        outcome: "abandoned" as const,
+        endedAt: AT,
+      },
     ];
     for (const taskId of ["gone", "nope"]) {
       const result = prefill({ weeklyTaskHistory: history }, { taskId });
@@ -155,7 +182,10 @@ describe("roundPrefill: what changed", () => {
   });
 
   it("prefers typed words over the task's summary, and still links the task", () => {
-    const result = prefill({ weeklyTask: verified() }, { taskId: "task-1", text: "My words win." });
+    const result = prefill(
+      { weeklyTask: verified() },
+      { taskId: "task-1", text: "My words win." }
+    );
     expect(result.inputs.change).toBe("My words win.");
     expect(result.originTaskId).toBe("task-1");
   });
@@ -216,7 +246,10 @@ describe("roundPrefill: who, what to try, which question", () => {
     const result = prefill({ weeklyTask: verified() }, { taskId: "task-1" });
     expect(result.inputs.tryAction).toBe("");
     expect(result.tryChips).toEqual([
-      { text: "Open the dashboard and see last night's failed run first", source: "task-check" },
+      {
+        text: "Open the dashboard and see last night's failed run first",
+        source: "task-check",
+      },
       { text: "Connect a first job", source: "goal" },
     ]);
   });
@@ -244,7 +277,9 @@ describe("roundPrefill: who, what to try, which question", () => {
 
   it("offers nothing twice", () => {
     const result = prefill({
-      rounds: [round({ question: STANDARD_ROUND_QUESTIONS[0], tryAction: "Connect a first job" })],
+      rounds: [
+        round({ question: STANDARD_ROUND_QUESTIONS[0], tryAction: "Connect a first job" }),
+      ],
     });
     expect(result.questionChips).toHaveLength(3);
     expect(result.tryChips).toEqual([]);
@@ -252,7 +287,12 @@ describe("roundPrefill: who, what to try, which question", () => {
 
   it("has nothing to suggest without a profile, and says nothing", () => {
     const result = prefill({}, { profile: null });
-    expect(result.inputs).toEqual({ change: "", audience: "", tryAction: "", question: "" });
+    expect(result.inputs).toEqual({
+      change: "",
+      audience: "",
+      tryAction: "",
+      question: "",
+    });
     expect(result.sources).toEqual({});
     expect(result.tryChips).toEqual([]);
   });
@@ -274,25 +314,30 @@ describe("built is not public", () => {
       prefill({ weeklyTask: verified() }, { taskId: "task-1" }),
       prefill({ rounds: [round({ availability: "customer-used" })] }),
     ])
-      expect(Object.keys(result.inputs)).toEqual(["change", "audience", "tryAction", "question"]);
+      expect(Object.keys(result.inputs)).toEqual([
+        "change",
+        "audience",
+        "tryAction",
+        "question",
+      ]);
   });
 
   it("has one answer per stored value and adds none", () => {
     expect(STRANGER_ANSWERS.map((item) => item.value).sort()).toEqual(
       (Object.keys(ROUND_AVAILABILITY_LABEL) as RoundAvailability[]).sort()
     );
-    expect(STRANGER_ANSWERS.filter((item) => item.answer.startsWith("Yes")).map((i) => i.value)).toEqual([
-      "public",
-      "customer-used",
-    ]);
-    expect(STRANGER_ANSWERS.filter((item) => item.answer.startsWith("No")).map((i) => i.value)).toEqual([
-      "code-complete",
-      "self-checked",
-    ]);
+    expect(
+      STRANGER_ANSWERS.filter((item) => item.answer.startsWith("Yes")).map((i) => i.value)
+    ).toEqual(["public", "customer-used"]);
+    expect(
+      STRANGER_ANSWERS.filter((item) => item.answer.startsWith("No")).map((i) => i.value)
+    ).toEqual(["code-complete", "self-checked"]);
   });
 
   it("says what each answer does before the founder starts", () => {
-    expect(strangerAnswerEffect(undefined)).toContain("Verified by you is not the same as public");
+    expect(strangerAnswerEffect(undefined)).toContain(
+      "Verified by you is not the same as public"
+    );
     expect(strangerAnswerEffect("public", "https://cronwise.dev")).toBe(
       "You are saying this is reachable now at https://cronwise.dev. The public post and the link are offered only because of this answer."
     );
@@ -322,7 +367,14 @@ describe("built is not public", () => {
     expect(
       applyRoundCommand(
         start.next,
-        { type: "edit-invitation", field: "publicPost", text: "Now live", roundId: "r", revision: 0, at: AT },
+        {
+          type: "edit-invitation",
+          field: "publicPost",
+          text: "Now live",
+          roundId: "r",
+          revision: 0,
+          at: AT,
+        },
         { facts: [], profile, contextKey: "k" }
       )
     ).toEqual({
@@ -349,7 +401,8 @@ describe("the five situations", () => {
   });
 
   it("maps the reachable ones to Yes and the unreachable ones to No", () => {
-    const answers = (id: string) => ROUND_SITUATIONS.find((item) => item.id === id)!.answers;
+    const answers = (id: string) =>
+      ROUND_SITUATIONS.find((item) => item.id === id)!.answers;
     for (const id of ["live-product", "new-feature", "re-promote"])
       expect(answers(id)).toEqual(["public", "customer-used"]);
     expect(answers("beta")).toEqual(["self-checked"]);
@@ -380,7 +433,11 @@ describe("the five situations", () => {
 describe("three screenshots for an update", () => {
   it("are written by code from the one thing to try: before, the action, after", () => {
     const jobs = roundScreenshotJobs("Open the dashboard and check last night's runs.");
-    expect(jobs.map((job) => job.title)).toEqual(["1 · Before", "2 · The action", "3 · After"]);
+    expect(jobs.map((job) => job.title)).toEqual([
+      "1 · Before",
+      "2 · The action",
+      "3 · After",
+    ]);
     expect(jobs[0].shot).toBe(
       "The screen a person sees just before this: “Open the dashboard and check last night's runs”."
     );

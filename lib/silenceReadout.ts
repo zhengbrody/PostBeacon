@@ -121,7 +121,8 @@ function read(
 }
 
 const ALL = CAUSES;
-const isRound = (subject: Experiment | Round): subject is Round => "availability" in subject;
+const isRound = (subject: Experiment | Round): subject is Round =>
+  "availability" in subject;
 
 function experimentReadout(
   experiment: Experiment,
@@ -153,7 +154,9 @@ function experimentReadout(
       recorded: `No number was entered for ${judged}. That is unknown, not zero.`,
       reach: views === undefined ? "unknown" : views < LOW_REACH_VIEWS ? "low" : "observed",
       reachNote:
-        views === undefined ? "Reach is unknown: no views were recorded." : `${views} views.`,
+        views === undefined
+          ? "Reach is unknown: no views were recorded."
+          : `${views} views.`,
       ...read(ALL, {
         evidence: "The number this post is judged by was not recorded.",
       }),
@@ -261,7 +264,8 @@ function experimentReadout(
       {
         reach: `${views} views: it was seen.`,
         audience: "Who the viewers were is not recorded.",
-        value: "It was seen and nobody responded. The first line is what most viewers read.",
+        value:
+          "It was seen and nobody responded. The first line is what most viewers read.",
         "call-to-action": "It was seen and nobody followed it.",
         entry: arrivalsKnown
           ? "Zero arrivals were recorded, so nobody reached the entry."

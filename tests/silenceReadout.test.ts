@@ -9,7 +9,13 @@ import {
   type SilenceReadout,
 } from "@/lib/silenceReadout";
 import { verdictFor } from "@/lib/today";
-import type { Experiment, Outcome, Round, RoundCheckIn, SuccessContract } from "@/lib/types";
+import type {
+  Experiment,
+  Outcome,
+  Round,
+  RoundCheckIn,
+  SuccessContract,
+} from "@/lib/types";
 
 const T0 = Date.parse("2027-01-04T09:00:00.000Z");
 const at = (hours: number) => new Date(T0 + hours * 3_600_000).toISOString();
@@ -63,7 +69,10 @@ const round = (checkIns: RoundCheckIn[], overrides: Partial<Round> = {}): Round 
   confirmedAt: at(0),
   ...overrides,
 });
-const checkIn = (checkpoint: RoundCheckIn["checkpoint"], values: Partial<RoundCheckIn>) => ({
+const checkIn = (
+  checkpoint: RoundCheckIn["checkpoint"],
+  values: Partial<RoundCheckIn>
+) => ({
   checkpoint,
   recordedAt: at(checkpoint === "72h" ? 73 : 25),
   ...values,
@@ -93,7 +102,9 @@ describe("silenceReadout: a post", () => {
       silenceReadout(post([outcome("72h", { signups: 0, impressions: 40 })]))
     );
     expect(readout.reach).toBe("low");
-    expect(readout.reachNote).toBe(`40 views were recorded, fewer than ${LOW_REACH_VIEWS}.`);
+    expect(readout.reachNote).toBe(
+      `40 views were recorded, fewer than ${LOW_REACH_VIEWS}.`
+    );
     expect(readout.cannotRuleOut).toContain("reach");
     expect(readout.causes.find((item) => item.cause === "audience")?.why).toBe(
       "At this reach the audience cannot be told apart from the wording."
@@ -132,8 +143,12 @@ describe("silenceReadout: a post", () => {
       silenceReadout(post([outcome("72h", { signups: 0, impressions: 900, clicks: 12 })]))
     );
     expect(readout.cannotRuleOut).toEqual(["call-to-action", "entry", "evidence"]);
-    expect(readout.recorded).toBe("You recorded zero signups / installs. 12 people followed the link.");
-    expect(readout.causes.find((item) => item.cause === "reach")?.state).toBe("less-likely");
+    expect(readout.recorded).toBe(
+      "You recorded zero signups / installs. 12 people followed the link."
+    );
+    expect(readout.causes.find((item) => item.cause === "reach")?.state).toBe(
+      "less-likely"
+    );
     expect(readout.adjustment).toEqual({
       kind: "check-entry",
       text: "Open your own link signed out, on a phone, and do the one thing the post asks for. It is the only cause you can confirm alone.",
@@ -143,15 +158,25 @@ describe("silenceReadout: a post", () => {
   it("nothing entered for the judged number is unknown, not zero", () => {
     const readout = read(silenceReadout(post([outcome("72h", { impressions: 300 })])));
     expect(readout.observation).toBe("not-measured");
-    expect(readout.recorded).toBe("No number was entered for signups / installs. That is unknown, not zero.");
-    expect(readout.headline).toBe("No response was recorded, and none was ruled out either.");
+    expect(readout.recorded).toBe(
+      "No number was entered for signups / installs. That is unknown, not zero."
+    );
+    expect(readout.headline).toBe(
+      "No response was recorded, and none was ruled out either."
+    );
     expect(readout.adjustment.kind).toBe("record-numbers");
   });
 
   it("a number marked unavailable is not a zero either", () => {
     const readout = read(
       silenceReadout(
-        post([outcome("72h", { signups: 0, unavailableMetrics: ["signups"], qualitativeFeedback: "x" })])
+        post([
+          outcome("72h", {
+            signups: 0,
+            unavailableMetrics: ["signups"],
+            qualitativeFeedback: "x",
+          }),
+        ])
       )
     );
     expect(readout.observation).toBe("not-measured");
@@ -159,16 +184,22 @@ describe("silenceReadout: a post", () => {
 
   it("observed zero, not measured and a real response read differently", () => {
     const zero = read(silenceReadout(post([outcome("72h", { signups: 0 })])));
-    const unknown = read(silenceReadout(post([outcome("72h", { qualitativeFeedback: "a note" })])));
+    const unknown = read(
+      silenceReadout(post([outcome("72h", { qualitativeFeedback: "a note" })]))
+    );
     expect(zero.recorded).not.toBe(unknown.recorded);
     expect(zero.headline).not.toBe(unknown.headline);
     expect(zero.adjustment.text).not.toBe(unknown.adjustment.text);
-    expect(silenceReadout(post([outcome("72h", { signups: 0, replies: 2 })]))).toBeUndefined();
+    expect(
+      silenceReadout(post([outcome("72h", { signups: 0, replies: 2 })]))
+    ).toBeUndefined();
     expect(silenceReadout(post([outcome("72h", { signups: 1 })]))).toBeUndefined();
   });
 
   it("names a judged number that was left empty beside a zero that was entered", () => {
-    const readout = read(silenceReadout(post([outcome("72h", { replies: 0, comments: 0 })])));
+    const readout = read(
+      silenceReadout(post([outcome("72h", { replies: 0, comments: 0 })]))
+    );
     expect(readout.observation).toBe("observed-zero");
     expect(readout.recorded).toBe(
       "You recorded zero qualified replies / conversations and comments. Signups / installs was not entered."
@@ -178,7 +209,9 @@ describe("silenceReadout: a post", () => {
   it("is silent about a result the founder marked unusable, and about no result", () => {
     expect(silenceReadout(post([]))).toBeUndefined();
     expect(
-      silenceReadout(post([outcome("72h", { signups: 0, invalidatedReason: "post-removed" })]))
+      silenceReadout(
+        post([outcome("72h", { signups: 0, invalidatedReason: "post-removed" })])
+      )
     ).toBeUndefined();
   });
 
@@ -210,9 +243,9 @@ describe("silenceReadout: a post", () => {
       outcome("72h", { signups: 0, replies: 3 }),
     ]);
     expect(silenceReadout(experiment)).toBeUndefined();
-    expect(read(silenceReadout(experiment, experiment.outcomes.slice(0, 1))).adjustment.kind).toBe(
-      "wait-for-check"
-    );
+    expect(
+      read(silenceReadout(experiment, experiment.outcomes.slice(0, 1))).adjustment.kind
+    ).toBe("wait-for-check");
   });
 
   it("works without a goal: the judged numbers are named generally", () => {
@@ -236,7 +269,9 @@ describe("silenceReadout: a post", () => {
         /\bfail(?:ed|ure|s|ing)?\b|no demand|nobody wants|does not work|bad (?:product|idea)|give up/i
       );
       // All six explanations are always accounted for, and exactly one adjustment.
-      expect(readout.causes.map((item) => item.cause)).toEqual(Object.keys(SILENCE_CAUSE_LABEL));
+      expect(readout.causes.map((item) => item.cause)).toEqual(
+        Object.keys(SILENCE_CAUSE_LABEL)
+      );
       expect(Object.keys(readout.adjustment)).toEqual(["kind", "text"]);
     }
   });
@@ -246,7 +281,9 @@ describe("silenceReadout: an invitation", () => {
   it("observed zero at 72h with nobody marked invited: reach unknown, check the entry", () => {
     const readout = read(silenceReadout(round([checkIn("72h", { replies: 0, tried: 0 })])));
     expect(readout.observation).toBe("observed-zero");
-    expect(readout.recorded).toBe("You recorded zero replies and zero people who tried it.");
+    expect(readout.recorded).toBe(
+      "You recorded zero replies and zero people who tried it."
+    );
     expect(readout.reach).toBe("unknown");
     expect(readout.reachNote).toBe(
       "Nobody is marked as invited with this update. A check-in has no place for views, so the reach of the post is unknown."
@@ -269,13 +306,17 @@ describe("silenceReadout: an invitation", () => {
 
   it("counts the people the founder marked as invited, and says when that is few", () => {
     const few = read(
-      silenceReadout(round([checkIn("72h", { replies: 0, tried: 0 })]), undefined, { invited: 2 })
+      silenceReadout(round([checkIn("72h", { replies: 0, tried: 0 })]), undefined, {
+        invited: 2,
+      })
     );
     expect(few.reach).toBe("low");
     expect(few.reachNote).toContain("You marked 2 people as invited with this update.");
     expect(few.cannotRuleOut).toContain("reach");
     const more = read(
-      silenceReadout(round([checkIn("72h", { replies: 0, tried: 0 })]), undefined, { invited: 8 })
+      silenceReadout(round([checkIn("72h", { replies: 0, tried: 0 })]), undefined, {
+        invited: 8,
+      })
     );
     expect(more.reach).toBe("observed");
     expect(more.cannotRuleOut).not.toContain("reach");
@@ -285,7 +326,12 @@ describe("silenceReadout: an invitation", () => {
     const readout = read(
       silenceReadout(
         round([checkIn("72h", { replies: 0, tried: 0 })], {
-          invitation: { directMessage: "Hi", followUp: "No rush.", source: "founder", factIds: [] },
+          invitation: {
+            directMessage: "Hi",
+            followUp: "No rush.",
+            source: "founder",
+            factIds: [],
+          },
         }),
         undefined,
         { invited: 3 }
@@ -307,7 +353,9 @@ describe("silenceReadout: an invitation", () => {
   it("a note with no numbers is unknown, and a missing number is named", () => {
     const note = read(silenceReadout(round([checkIn("72h", { note: "Busy week." })])));
     expect(note.observation).toBe("not-measured");
-    expect(note.recorded).toBe("Only a note was saved. Replies and tries were not entered.");
+    expect(note.recorded).toBe(
+      "Only a note was saved. Replies and tries were not entered."
+    );
     const partial = read(silenceReadout(round([checkIn("72h", { replies: 0 })])));
     expect(partial.recorded).toBe(
       "You recorded zero replies. People who tried it were not entered."
@@ -324,7 +372,9 @@ describe("silenceReadout: an invitation", () => {
   });
 
   it("is silent once somebody tried it, and before any check-in", () => {
-    expect(silenceReadout(round([checkIn("72h", { replies: 0, tried: 1 })]))).toBeUndefined();
+    expect(
+      silenceReadout(round([checkIn("72h", { replies: 0, tried: 1 })]))
+    ).toBeUndefined();
     expect(silenceReadout(round([]))).toBeUndefined();
   });
 

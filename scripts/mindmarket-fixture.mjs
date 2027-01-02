@@ -21,7 +21,10 @@ const STAGES = {
   start: { hour: 0, what: "the plan and the thread draft; nothing posted or sent" },
   posted: { hour: 0, what: "thread recorded as posted, message as sent; no result yet" },
   "after-72h": { hour: 73, what: "24h and 72h entered; one follow-up to choose" },
-  "second-loop": { hour: 160, what: "task verified and announced; second update is a draft" },
+  "second-loop": {
+    hour: 160,
+    what: "task verified and announced; second update is a draft",
+  },
   silence: { hour: 73, what: "the failure path: zero replies recorded, reach unknown" },
 };
 const T0 = Date.parse("2027-01-04T09:00:00.000Z");

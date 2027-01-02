@@ -37,7 +37,7 @@ export const ROUND_PREFILL_SOURCE_LABEL: Record<RoundPrefillSource, string> = {
   "task-title": "the task's title only, so say what changed",
   "last-invitation": "your last invitation",
   profile: "your product profile",
-  "profile-inferred": "a guess from your page, so check it",
+  "profile-inferred": "your page (a guess, so check it)",
   "task-check": "the first check of your task, written for a tester",
   goal: "your goal",
   standard: "a standard question",
@@ -223,11 +223,7 @@ export function strangerAnswerEffect(
 /* ----------------------------- five situations ----------------------------- */
 
 export type RoundSituation =
-  | "live-product"
-  | "new-feature"
-  | "beta"
-  | "not-public"
-  | "re-promote";
+  "live-product" | "new-feature" | "beta" | "not-public" | "re-promote";
 
 export interface RoundSituationGuide {
   id: RoundSituation;

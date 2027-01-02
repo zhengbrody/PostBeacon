@@ -343,7 +343,9 @@ function AnswersForm({
               />
               <span>
                 {answer}{" "}
-                <span className="text-neutral-500">({ROUND_AVAILABILITY_LABEL[value]})</span>
+                <span className="text-neutral-500">
+                  ({ROUND_AVAILABILITY_LABEL[value]})
+                </span>
               </span>
             </label>
           ))}

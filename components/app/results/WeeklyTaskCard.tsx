@@ -791,8 +791,8 @@ export function WeeklyTaskCard({
                   </Button>
                   <p className="mt-1 text-xs text-neutral-500">
                     Opens the update form with what you wrote above as a suggestion.
-                    Verified by you is not public: you are asked whether a stranger can
-                    open it, and nothing is posted or sent.
+                    Verified by you is not public: you are asked whether a stranger can open
+                    it, and nothing is posted or sent.
                   </p>
                 </div>
               )}

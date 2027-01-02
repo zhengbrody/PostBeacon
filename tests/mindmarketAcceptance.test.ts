@@ -1,7 +1,17 @@
 // M30.4 acceptance (brief §17): one update goes round the whole loop, on the
 // real reducer and the real pure libs, with no model request and nothing
 // posted or sent. MindMarket is a FICTIONAL test scenario: see the fixture.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   flowReducer,
   initialFlowState,
@@ -23,7 +33,7 @@ import {
 } from "@/lib/round";
 import { roundPrefill, roundScreenshotJobs, STRANGER_ANSWERS } from "@/lib/roundPrefill";
 import { silenceReadout } from "@/lib/silenceReadout";
-import { DRAFT_SCHEMA_VERSION } from "@/lib/storage";
+import { DRAFT_SCHEMA_VERSION, migrateDraft } from "@/lib/storage";
 import { applyWeeklyTaskCommand, type WeeklyTaskCommand } from "@/lib/weeklyTask";
 import type { Experiment, Outcome, RoundAvailability } from "@/lib/types";
 import {
@@ -202,12 +212,12 @@ function walk(demo: boolean) {
 describe("the fixture itself", () => {
   it("states product facts only as founder-confirmed, never as observed", () => {
     expect(facts.filter((fact) => fact.status === "observed")).toEqual([]);
-    expect(facts.filter((fact) => fact.claim).every((fact) => fact.sourceType === "user")).toBe(
-      true
-    );
-    expect(facts.some((fact) => fact.status === "unknown" && fact.field === "pricing")).toBe(
-      true
-    );
+    expect(
+      facts.filter((fact) => fact.claim).every((fact) => fact.sourceType === "user")
+    ).toBe(true);
+    expect(
+      facts.some((fact) => fact.status === "unknown" && fact.field === "pricing")
+    ).toBe(true);
     expect(MINDMARKET_PROJECT.analysisReceipt).toBeNull();
     expect(MINDMARKET_PROJECT.schemaVersion).toBe(DRAFT_SCHEMA_VERSION);
   });
@@ -232,21 +242,70 @@ describe("the fixture itself", () => {
     for (const part of THREAD_PARTS) expect(part.length).toBeLessThanOrEqual(280);
     const budget = charBudget(threadPost, 280);
     expect(budget).toMatchObject({ fitsSingle: false, fitsThread: true });
-    expect([threadPost.hook, ...threadPost.body.split(/\n{2,}/)]).toEqual([...THREAD_PARTS]);
+    expect([threadPost.hook, ...threadPost.body.split(/\n{2,}/)]).toEqual([
+      ...THREAD_PARTS,
+    ]);
     for (const voice of ["founder", "brand"] as const) {
-      const report = auditDraftSafety(threadPost, facts, { ...profile, publisherVoice: voice }, X.id);
+      const report = auditDraftSafety(
+        threadPost,
+        facts,
+        { ...profile, publisherVoice: voice },
+        X.id
+      );
       expect(report.issues).toEqual([]);
       expect(report.ready).toBe(true);
     }
   });
 
   it("states no figure, no return and no advice in any wording", () => {
-    const wording = [...THREAD_PARTS, SINGLE_POST, DIRECT_MESSAGE, FOLLOW_UP, FOUNDER_ANSWER];
+    const wording = [
+      ...THREAD_PARTS,
+      SINGLE_POST,
+      DIRECT_MESSAGE,
+      FOLLOW_UP,
+      FOUNDER_ANSWER,
+    ];
     for (const text of wording) {
       expect(text).not.toMatch(/\d+\s?%|\$\s?\d/);
-      expect(text).not.toMatch(/\b(returns?|profit|gain|outperform|beat the market|buy|sell)\b/i);
+      expect(text).not.toMatch(
+        /\b(returns?|profit|gain|outperform|beat the market|buy|sell)\b/i
+      );
     }
     expect(THREAD_PARTS[1]).toContain("Not investment advice.");
+  });
+
+  it("does not block the honest disclaimers a founder of this product would write", () => {
+    for (const line of [
+      "It is a simulation on a sample portfolio, not a forecast.",
+      "It does not predict the market. Not investment advice.",
+      "It will not tell you what to buy or sell.",
+      "Past declines do not tell you what happens next.",
+      "I have no users yet, which is why I am asking.",
+      "This is an early version and parts of it are rough.",
+    ])
+      expect(
+        auditDraftSafety({ ...threadPost, hook: line, body: "" }, facts, profile, X.id)
+          .issues
+      ).toEqual([]);
+  });
+
+  it("every stage file is a v14 draft the app loads as it is", () => {
+    for (const name of ["start", "posted", "after-72h", "second-loop", "silence"]) {
+      const raw = JSON.parse(
+        readFileSync(new URL(`./fixtures/mindmarket-${name}.json`, import.meta.url), "utf8")
+      );
+      const draft = migrateDraft(raw)!;
+      expect(draft.schemaVersion).toBe(DRAFT_SCHEMA_VERSION);
+      const loaded = flowReducer(initialFlowState, {
+        type: "PROJECT_LOADED",
+        project: draft,
+        demo: false,
+      });
+      expect(loaded.step).toBe("results");
+      // Nothing is dropped or repaired on the way in.
+      expect(loaded.workspace).toEqual(raw.workspace);
+      expect(JSON.stringify(raw)).not.toContain('"observed"');
+    }
   });
 
   it("maps the goal onto a signal that exists, with the founder's own number", () => {
@@ -344,7 +403,12 @@ describe.each([
       title: "Finish the invitation you started",
     });
     // Written by hand: the message and the follow-up. The thread is the public post.
-    w.round({ type: "edit-invitation", field: "directMessage", text: "Draft.", ...w.bound() });
+    w.round({
+      type: "edit-invitation",
+      field: "directMessage",
+      text: "Draft.",
+      ...w.bound(),
+    });
     w.round({
       type: "edit-invitation",
       field: "directMessage",
@@ -371,7 +435,9 @@ describe.each([
       type: "POST_PATCHED",
       platformId: X.id,
       idx: 0,
-      patch: { hook: threadPost.hook.replace("a sharp market decline", "a steep market decline") },
+      patch: {
+        hook: threadPost.hook.replace("a sharp market decline", "a steep market decline"),
+      },
     });
     expect(w.thread().hook).toContain("a steep market decline");
     expect(auditDraftSafety(w.thread(), w.s.facts, w.s.profile!, X.id).ready).toBe(true);
@@ -458,7 +524,12 @@ describe.each([
     // Somebody responded: there is no silence to explain.
     expect(silenceReadout(w.experiment(EXP))).toBeUndefined();
 
-    w.round({ type: "record-check-in", checkpoint: "24h", ...roundCheckIns["24h"], ...w.bound() });
+    w.round({
+      type: "record-check-in",
+      checkpoint: "24h",
+      ...roundCheckIns["24h"],
+      ...w.bound(),
+    });
     // An observed zero at 24h: nothing to change yet, and no verdict on anything.
     expect(silenceReadout(w.open(), undefined, { invited: 1 })).toMatchObject({
       observation: "observed-zero",
@@ -479,9 +550,17 @@ describe.each([
 
   it("12–13 · the 72h read decides, and one next move follows", async () => {
     w.clock(73);
-    expect(w.onePrimary().primary).toMatchObject({ kind: "record-result", experimentId: EXP });
+    expect(w.onePrimary().primary).toMatchObject({
+      kind: "record-result",
+      experimentId: EXP,
+    });
     w.outcome(EXP, "72h", threadResults["72h"]);
-    w.round({ type: "record-check-in", checkpoint: "72h", ...roundCheckIns["72h"], ...w.bound() });
+    w.round({
+      type: "record-check-in",
+      checkpoint: "72h",
+      ...roundCheckIns["72h"],
+      ...w.bound(),
+    });
 
     const read = w.experiment(EXP).outcomes[1].verdict!;
     // One of five: honestly below the founder's own target. Not a failed product.
@@ -543,15 +622,24 @@ describe.each([
     expect(current().status).toBe("building");
     // Not verified yet: it cannot be announced.
     expect(
-      roundPrefill({ workspace: w.s.workspace, profile: w.s.profile, facts: w.s.facts, taskId: TASK })
-        .originTaskId
+      roundPrefill({
+        workspace: w.s.workspace,
+        profile: w.s.profile,
+        facts: w.s.facts,
+        taskId: TASK,
+      }).originTaskId
     ).toBeUndefined();
   });
 
   it("14 · verified by the founder, then Announce this starts the second loop", async () => {
     w.clock(160);
     const current = () => w.s.workspace.weeklyTask!;
-    w.task({ type: "ready-to-verify", taskId: TASK, revision: current().revision, at: at(160) });
+    w.task({
+      type: "ready-to-verify",
+      taskId: TASK,
+      revision: current().revision,
+      at: at(160),
+    });
     w.task({
       type: "evidence-submitted",
       taskId: TASK,
@@ -632,9 +720,25 @@ describe.each([
     const side = walk(demo);
     side.clock(0);
     side.load();
-    side.round({ type: "start", id: "r", at: at(0), ...roundAnswers, availability: "public" });
-    side.round({ type: "edit-invitation", field: "directMessage", text: DIRECT_MESSAGE, ...side.bound() });
-    side.round({ type: "edit-invitation", field: "publicPost", text: SINGLE_POST, ...side.bound() });
+    side.round({
+      type: "start",
+      id: "r",
+      at: at(0),
+      ...roundAnswers,
+      availability: "public",
+    });
+    side.round({
+      type: "edit-invitation",
+      field: "directMessage",
+      text: DIRECT_MESSAGE,
+      ...side.bound(),
+    });
+    side.round({
+      type: "edit-invitation",
+      field: "publicPost",
+      text: SINGLE_POST,
+      ...side.bound(),
+    });
     expect(SINGLE_POST.length).toBeLessThanOrEqual(280);
     expect(roundIssues(side.open(), side.s.facts, side.s.profile)).toEqual([]);
     side.round({ type: "confirm", confirmed: true, ...side.bound() });
@@ -645,9 +749,25 @@ describe.each([
     const again = walk(demo);
     again.clock(0);
     again.load();
-    again.round({ type: "start", id: "r", at: at(0), ...roundAnswers, availability: "public" });
-    again.round({ type: "edit-invitation", field: "directMessage", text: DIRECT_MESSAGE, ...again.bound() });
-    again.round({ type: "edit-invitation", field: "publicPost", text: threadText, ...again.bound() });
+    again.round({
+      type: "start",
+      id: "r",
+      at: at(0),
+      ...roundAnswers,
+      availability: "public",
+    });
+    again.round({
+      type: "edit-invitation",
+      field: "directMessage",
+      text: DIRECT_MESSAGE,
+      ...again.bound(),
+    });
+    again.round({
+      type: "edit-invitation",
+      field: "publicPost",
+      text: threadText,
+      ...again.bound(),
+    });
     expect(
       roundIssues(again.open(), again.s.facts, again.s.profile).map((item) => item.issue)
     ).toEqual([`Shorten the post to 280 characters. It is ${threadText.length} now.`]);
@@ -701,12 +821,17 @@ describe.each([
     ]);
     const said = JSON.stringify(readout);
     expect(said).not.toMatch(/\b(fail(ed|ure|s)?|nobody wants|no demand|bad product)\b/i);
-    expect(readout.headline).toBe("No response recorded. That is not a verdict on the product.");
+    expect(readout.headline).toBe(
+      "No response recorded. That is not a verdict on the product."
+    );
   });
 
   it("names one small adjustment, inside the one step that already follows", () => {
     const decision = w.onePrimary();
-    expect(decision.primary).toMatchObject({ kind: "decide-after-result", experimentId: EXP });
+    expect(decision.primary).toMatchObject({
+      kind: "decide-after-result",
+      experimentId: EXP,
+    });
     const readout = silenceReadout(w.experiment(EXP))!;
     expect(readout.adjustment.kind).toBe("record-reach");
     // The same first thing the step's own advice asks for: look up the reach.
@@ -715,6 +840,8 @@ describe.each([
     expect(readout.adjustment.text).toMatch(/^Look up the views/);
     // It is an explanation, not a move: it has no id, rank or target.
     expect(Object.keys(readout.adjustment)).toEqual(["kind", "text"]);
-    expect(allMoves(decision).some((move) => move.title === readout.adjustment.text)).toBe(false);
+    expect(allMoves(decision).some((move) => move.title === readout.adjustment.text)).toBe(
+      false
+    );
   });
 });
