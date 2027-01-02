@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { useLaunchFlow } from "@/hooks/useLaunchFlow";
 import { Button } from "@/components/ui/Button";
 import { DiagnosisSummary } from "@/components/app/DiagnosisSummary";
@@ -75,13 +76,34 @@ export function DiagnoseStep({
   profile,
   onBuildStrategy,
   onReanalyze,
+  jump,
+  onJumpDone,
 }: {
   f: ReturnType<typeof useLaunchFlow>;
   profile: ProductProfile;
   /** Already wrapped in the history guard by the page. */
   onBuildStrategy: () => void;
   onReanalyze: (sources: EvidenceSourceInput[]) => void;
+  /** A plan link that leads to one of the tool rows: open it and land on it. */
+  jump?: { id: ToolId; count: number } | null;
+  onJumpDone?: () => void;
 }) {
+  // After the page has put this step at its top, bring the asked-for row into
+  // view, opened (its `openSignal`) and focused. The jump is then handed back,
+  // so returning to Diagnose later does not repeat it.
+  const toolRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
+  useEffect(() => {
+    if (!jump) return;
+    const frame = requestAnimationFrame(() => {
+      const target = toolRows.current[jump.id];
+      if (target) {
+        target.scrollIntoView({ behavior: "instant", block: "start" });
+        target.focus({ preventScroll: true });
+      }
+      onJumpDone?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, onJumpDone]);
   const tools = placeTools({
     hasProfile: true,
     hasGoal: Boolean(f.successContract),
@@ -179,14 +201,24 @@ export function DiagnoseStep({
           or one invitation needs the facts above, not a channel strategy.
         </h2>
         {tools.map(({ id, title }) => (
-          <ToolDisclosure
+          <div
             key={id}
-            title={title}
-            status={toolStatuses[id] ?? { text: "", attention: false }}
-            autoOpen={false}
+            ref={(node) => {
+              toolRows.current[id] = node;
+            }}
+            tabIndex={-1}
+            aria-label={title}
+            className="scroll-mt-4 rounded-xl"
           >
-            {toolCard(id)}
-          </ToolDisclosure>
+            <ToolDisclosure
+              title={title}
+              status={toolStatuses[id] ?? { text: "", attention: false }}
+              openSignal={jump?.id === id ? jump.count : 0}
+              autoOpen={false}
+            >
+              {toolCard(id)}
+            </ToolDisclosure>
+          </div>
         ))}
       </section>
     </div>

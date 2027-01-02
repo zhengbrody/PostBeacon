@@ -10,3 +10,19 @@ export function scheduleDate(launchDate: string, day: number): string {
     day: "numeric",
   });
 }
+
+/**
+ * A calendar date ("2027-02-01") as "Feb 1, 2027": the same words in every
+ * locale and time zone, for one-line summaries. Unreadable input is returned
+ * as typed rather than guessed at.
+ */
+export function shortCalendarDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  if (isNaN(date.getTime())) return isoDate;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}

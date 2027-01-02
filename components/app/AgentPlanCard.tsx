@@ -8,6 +8,7 @@ import type {
   AgentAction,
   AgentPlan,
   AgentStep,
+  AgentStepId,
   AgentStepStatus,
   AgentView,
 } from "@/lib/agentPlan";
@@ -35,7 +36,7 @@ function StepRow({
   current: boolean;
   view: AgentView;
   expanded: boolean;
-  onOpen: (view: AgentView) => void;
+  onOpen: (view: AgentView, stepId: AgentStepId) => void;
 }) {
   const status = STATUS[step.status];
   // On its own surface the plan is not the step it describes, so every step
@@ -68,7 +69,7 @@ function StepRow({
         <button
           type="button"
           className="mt-1.5 text-xs font-medium text-accent-300 hover:text-accent-200"
-          onClick={() => onOpen(step.view!)}
+          onClick={() => onOpen(step.view!, step.id)}
         >
           Open this step
         </button>
@@ -102,7 +103,7 @@ export function AgentPlanCard({
   loading: boolean;
   demo: boolean;
   onRun: (action: AgentAction) => void;
-  onOpen: (view: AgentView) => void;
+  onOpen: (view: AgentView, stepId: AgentStepId) => void;
   agentRun: {
     active: boolean;
     stopped: "needs-you" | "failed" | "incomplete" | "by-you" | null;
@@ -118,28 +119,31 @@ export function AgentPlanCard({
   const panelId = useId();
   return (
     <Card className="no-print mb-6 p-4 sm:p-5">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
-        className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 text-left"
-      >
-        <span className="min-w-0">
-          <span className="block text-xs font-semibold text-accent-300">
-            Marketing agent
+      {/* A heading, so the plan is reachable by heading navigation. */}
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((current) => !current)}
+          className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold text-accent-300">
+              Marketing agent
+            </span>
+            <span className="mt-0.5 block text-sm font-semibold text-neutral-100">
+              {current
+                ? `Next: ${current.title.toLowerCase()}`
+                : "This experiment is recorded"}
+            </span>
           </span>
-          <span className="mt-0.5 block text-sm font-semibold text-neutral-100">
-            {current
-              ? `Next: ${current.title.toLowerCase()}`
-              : "This experiment is recorded"}
+          <span className="text-xs text-neutral-400">
+            {plan.doneCount} of {plan.steps.length} steps done ·{" "}
+            {open ? "hide plan" : "show plan"}
           </span>
-        </span>
-        <span className="text-xs text-neutral-400">
-          {plan.doneCount} of {plan.steps.length} steps done ·{" "}
-          {open ? "hide plan" : "show plan"}
-        </span>
-      </button>
+        </button>
+      </h2>
       <div id={panelId} hidden={!open}>
         <ol className="mt-4 space-y-2" aria-label="Agent plan">
           {plan.steps.map((step) => (

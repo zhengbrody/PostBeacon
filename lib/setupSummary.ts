@@ -1,5 +1,7 @@
+import type { AgentStepId } from "./agentPlan";
+import { shortCalendarDate } from "./dates";
 import type { Fact, ProductProfile, SuccessContract } from "./types";
-import type { ToolStatus } from "./toolStatus";
+import type { ToolId, ToolStatus } from "./toolStatus";
 
 /**
  * M29.2 what the short Diagnose page says in one line each: the fact counts,
@@ -7,7 +9,7 @@ import type { ToolStatus } from "./toolStatus";
  * status of the two closed review rows. Pure, so the page keeps no copy of it.
  */
 
-export interface FactCounts {
+interface FactCounts {
   /** Found on the page by a checked quote, or confirmed by the founder. */
   verified: number;
   inferred: number;
@@ -34,11 +36,13 @@ export const WEEKLY_BUDGETS: ReadonlyArray<{ label: string; minutes: number }> =
 function weeklyBudgetLabel(minutes: number): string {
   const known = WEEKLY_BUDGETS.find((budget) => budget.minutes === minutes);
   if (known) return known.label;
+  // Below one hour the budget is said in minutes, never rounded to "0 h".
+  if (minutes < 60) return `${Math.round(minutes)} min/week`;
   const hours = Math.round((minutes / 60) * 10) / 10;
   return `${hours} h/week`;
 }
 
-export interface MoreSettings {
+interface MoreSettings {
   successContract?: SuccessContract;
   launchDate: string;
   weeklyMinutes?: number;
@@ -61,7 +65,9 @@ export function moreSettingsSummary(settings: MoreSettings): string {
         : `Baseline ${unit}${successContract.baseline}`
     );
   }
-  parts.push(launchDate.trim() ? `Starts ${launchDate.trim()}` : "Relative days");
+  parts.push(
+    launchDate.trim() ? `Starts ${shortCalendarDate(launchDate.trim())}` : "Relative days"
+  );
   parts.push(
     weeklyMinutes && weeklyMinutes > 0
       ? weeklyBudgetLabel(weeklyMinutes)
@@ -100,4 +106,30 @@ export function evidenceRowStatus(facts: Fact[]): ToolStatus {
     text: `${verified} verified · ${open} not verified`,
     attention: open > 0,
   };
+}
+
+/**
+ * The closed Diagnose row an agent-plan step leads to. A plan link that lands
+ * on Diagnose opens that row, so the founder arrives at the card the step is
+ * about and not at a page that hides it.
+ */
+export function diagnoseToolForStep(stepId: AgentStepId): ToolId | undefined {
+  if (stepId === "improve") return "weekly-task";
+  if (stepId === "reach") return "outreach";
+  return undefined;
+}
+
+/**
+ * The example holds one prepared strategy. When the visitor has changed the
+ * goal, that strategy was not ranked against it, and the page says so.
+ */
+export function exampleStrategyNotice(input: {
+  demo: boolean;
+  goal?: string;
+  preparedGoal?: string;
+}): string | null {
+  const goal = input.goal?.trim();
+  const prepared = input.preparedGoal?.trim();
+  if (!input.demo || !goal || !prepared || goal === prepared) return null;
+  return `Example: this strategy was prepared for the example's original goal (${prepared}), not for "${goal}". No request is made in the example.`;
 }

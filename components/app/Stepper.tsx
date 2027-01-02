@@ -25,8 +25,9 @@ export function Stepper({
         const done = i < idx;
         return (
           <li key={s.id} className="flex items-center gap-2">
-            {/* The current step is marked by its border, not by the solid
-                accent fill that belongs to the page's one primary button. */}
+            {/* The current step is marked by its border and a done step by a
+                tick, not by the solid accent fill that belongs to the page's
+                one primary button. */}
             <button
               type="button"
               disabled={!canGo}
@@ -40,6 +41,14 @@ export function Stepper({
                     : "border-transparent bg-surface-2 text-neutral-400"
               } ${canGo ? "cursor-pointer hover:border-accent-500" : "cursor-default"}`}
             >
+              {done && (
+                <>
+                  <span aria-hidden className="text-emerald-300">
+                    ✓
+                  </span>
+                  <span className="sr-only">done: </span>
+                </>
+              )}
               <span className="font-mono">{i + 1}</span>
               {s.label}
             </button>

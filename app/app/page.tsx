@@ -22,6 +22,9 @@ import { deriveAgentPlan, type AgentAction } from "@/lib/agentPlan";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { UrlStep } from "@/components/app/UrlStep";
 import { DiagnoseStep } from "@/components/app/DiagnoseStep";
+import { DEMO_PROJECT } from "@/lib/demo";
+import { diagnoseToolForStep, exampleStrategyNotice } from "@/lib/setupSummary";
+import type { ToolId } from "@/lib/toolStatus";
 import { StrategyView } from "@/components/app/StrategyView";
 import { ResultsView } from "@/components/app/ResultsView";
 import { ProjectBar } from "@/components/app/ProjectBar";
@@ -395,6 +398,17 @@ function AppFlow({
     run: runAgentStep,
   });
 
+  const [diagnoseJump, setDiagnoseJump] = useState<{ id: ToolId; count: number } | null>(
+    null
+  );
+  const diagnoseJumps = useRef(0);
+  const clearDiagnoseJump = useCallback(() => setDiagnoseJump(null), []);
+  const exampleNotice = exampleStrategyNotice({
+    demo: f.demo,
+    goal: f.successContract?.primaryGoal,
+    preparedGoal: DEMO_PROJECT.profile.conversionGoal,
+  });
+
   // In the workspace the plan is its own surface (Agent), opened; on the setup
   // steps it is a closed bar: above Diagnose and Strategy, below the URL field
   // on Analyze.
@@ -408,9 +422,15 @@ function AppFlow({
       demo={f.demo}
       onRun={runAgentStep}
       agentRun={agentRun}
-      onOpen={(view) => {
+      onOpen={(view, stepId) => {
         if (!reachable.includes(view)) return;
         if (view === "results") onSurface(DEFAULT_SURFACE);
+        // On Diagnose the step's card sits in a closed row: open and land on it.
+        const tool = view === "profile" ? diagnoseToolForStep(stepId) : undefined;
+        if (tool) {
+          diagnoseJumps.current += 1;
+          setDiagnoseJump({ id: tool, count: diagnoseJumps.current });
+        }
         f.setStep(view);
       }}
     />
@@ -544,7 +564,15 @@ function AppFlow({
           onReanalyze={(sources) =>
             guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
           }
+          jump={diagnoseJump}
+          onJumpDone={clearDiagnoseJump}
         />
+      )}
+
+      {f.step === "strategy" && f.strategy && exampleNotice && (
+        <p role="note" className="no-print mb-4 text-xs text-neutral-400">
+          {exampleNotice}
+        </p>
       )}
 
       {f.step === "strategy" && f.strategy && (

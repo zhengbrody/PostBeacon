@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  diagnoseToolForStep,
   diagnosisRowStatus,
+  exampleStrategyNotice,
   evidenceRowStatus,
   factCounts,
   moreSettingsSummary,
@@ -53,7 +55,7 @@ describe("the closed More settings row", () => {
         weeklyMinutes: 300,
         publisherVoice: "founder",
       })
-    ).toBe("Baseline 2 · Starts 2027-02-01 · 5 h/week · Founder voice");
+    ).toBe("Baseline 2 · Starts Feb 1, 2027 · 5 h/week · Founder voice");
   });
 
   it("keeps an observed zero baseline and marks money as money", () => {
@@ -75,6 +77,65 @@ describe("the closed More settings row", () => {
     expect(moreSettingsSummary({ launchDate: "", weeklyMinutes: 0 })).toContain(
       "No weekly budget"
     );
+  });
+});
+
+describe("summary wording", () => {
+  it("never prints a budget as 0 h and keeps an unreadable date as typed", () => {
+    expect(moreSettingsSummary({ launchDate: "", weeklyMinutes: 20 })).toContain(
+      "20 min/week"
+    );
+    expect(moreSettingsSummary({ launchDate: "", weeklyMinutes: 59 })).not.toContain(
+      "h/week"
+    );
+    expect(moreSettingsSummary({ launchDate: "", weeklyMinutes: 60 })).toContain(
+      "1 h/week"
+    );
+    expect(moreSettingsSummary({ launchDate: "soon" })).toContain("Starts soon");
+    expect(moreSettingsSummary({ launchDate: "2026-12-31" })).toContain(
+      "Starts Dec 31, 2026"
+    );
+  });
+});
+
+describe("plan links that land on Diagnose", () => {
+  it("lead to the row of the step's own card, and only for those steps", () => {
+    expect(diagnoseToolForStep("improve")).toBe("weekly-task");
+    expect(diagnoseToolForStep("reach")).toBe("outreach");
+    for (const id of [
+      "read",
+      "confirm",
+      "channel",
+      "drafts",
+      "publish",
+      "measure",
+    ] as const)
+      expect(diagnoseToolForStep(id)).toBeUndefined();
+    expect(diagnoseToolForStep("research")).toBeUndefined();
+  });
+});
+
+describe("the example's prepared strategy", () => {
+  const preparedGoal = "Free signups that connect a first job";
+  it("is flagged only in the example and only when the goal was changed", () => {
+    expect(
+      exampleStrategyNotice({ demo: true, goal: preparedGoal, preparedGoal })
+    ).toBeNull();
+    expect(
+      exampleStrategyNotice({ demo: true, goal: ` ${preparedGoal} `, preparedGoal })
+    ).toBeNull();
+    expect(
+      exampleStrategyNotice({ demo: false, goal: "Paying customers", preparedGoal })
+    ).toBeNull();
+    expect(exampleStrategyNotice({ demo: true, preparedGoal })).toBeNull();
+    const notice = exampleStrategyNotice({
+      demo: true,
+      goal: "Paying customers",
+      preparedGoal,
+    });
+    expect(notice).toContain("original goal");
+    expect(notice).toContain("Paying customers");
+    expect(notice).toContain(preparedGoal);
   });
 });
 

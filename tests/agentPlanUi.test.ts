@@ -97,6 +97,10 @@ describe("AgentPlanCard", () => {
     );
     act(() => links[0].click());
     expect(onOpen).toHaveBeenCalledTimes(1);
+    // The step travels with the view, so the page can land on the step's card.
+    const linked = plan.steps.filter((step) => step.view && step.status !== "waiting");
+    expect(onOpen).toHaveBeenCalledWith(linked[0].view, linked[0].id);
+    expect(planToggle().closest("h2")).not.toBeNull();
   });
 
   it("is closed below the URL field on Analyze and opens on click", () => {
