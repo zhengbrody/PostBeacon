@@ -210,13 +210,10 @@ describe("the example walkthrough", () => {
   it("the simulated publish records the draft on screen, dated so the 24h check is open", async () => {
     const ui = await mount();
     await ui.click("Show me the draft");
-    const picker = ui.container.querySelector(
-      'select[aria-label="Draft variant"]'
-    ) as HTMLSelectElement;
-    await act(async () => {
-      picker.value = "1";
-      picker.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const versions = ui.container.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Versions"] button[aria-pressed]'
+    );
+    await act(async () => versions[1].click());
     await ui.click("Try the publish step");
     await ui.click("Simulate publish");
     const publish = vi.mocked(ui.props.onPublishExperiment);
@@ -305,7 +302,7 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
     expect(ui.props.onSurface).toHaveBeenCalledWith("today");
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
     expect(ui.props.onAddChannel).not.toHaveBeenCalled();
-    expect(ui.buttons("Start tracking")).toEqual([]);
+    expect(ui.buttons("Record this post")).toEqual([]);
   });
 
   it("a channel with no draft is labelled as one model request before it is started", async () => {
@@ -415,14 +412,14 @@ describe("a project saved by a newer build (read-only)", () => {
     expect(ui.visibleText()).toContain("Next best move");
     await ui.click("I published it");
     // The publish dialog does not open at all.
-    expect(ui.buttons("Start tracking")).toEqual([]);
+    expect(ui.buttons("Record this post")).toEqual([]);
     expect(ui.container.querySelector('[role="dialog"]')).toBeNull();
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
     expect(ui.visibleText()).toContain(
       "Nothing was changed. This project is read-only here"
     );
-    await ui.click("More");
-    await ui.click("Regenerate");
+    await ui.click("Improve");
+    await ui.click("Rewrite this draft");
     expect(ui.props.onRegenerate).not.toHaveBeenCalled();
     expect(ui.props.onAskCopilot).not.toHaveBeenCalled();
   });
@@ -445,7 +442,7 @@ describe("a project saved by a newer build (read-only)", () => {
   it("is an ordinary workspace without the flag", async () => {
     const ui = await mount({ demo: false });
     await ui.click("I published it");
-    await ui.click("Start tracking");
+    await ui.click("Record this post");
     expect(ui.props.onPublishExperiment).toHaveBeenCalledTimes(1);
     expect(ui.visibleText()).not.toContain("read-only");
   });

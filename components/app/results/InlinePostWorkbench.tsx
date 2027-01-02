@@ -135,7 +135,6 @@ export function InlinePostWorkbench({
   const [copying, setCopying] = useState(false);
   const [rewrite, setRewrite] = useState<"idle" | "running" | "failed">("idle");
   const rewriteAsked = useRef(false);
-  const improveId = useId();
   const handoffNoticeId = useId();
   const wasLoading = useRef(false);
   const postsBeforeLoading = useRef(content.posts);
@@ -639,15 +638,6 @@ export function InlinePostWorkbench({
               </Button>
             )}
             {publishButton("I published it →", false)}
-            <Button
-              variant="ghost"
-              touch
-              aria-expanded={improveOpen}
-              aria-controls={improveId}
-              onClick={() => setImproveOpen((current) => !current)}
-            >
-              Improve
-            </Button>
           </div>
         </>
       )}
@@ -803,9 +793,8 @@ export function InlinePostWorkbench({
         </div>
       )}
 
-      <div id={improveId} hidden={!improveOpen}>
-        <div className="space-y-3 rounded-lg border border-line p-3">
-          <p className="text-sm font-medium text-neutral-100">Improve this draft</p>
+      <Disclosure label="Improve" open={improveOpen} onOpenChange={setImproveOpen}>
+        <div className="space-y-3 p-3 sm:p-4">
           <ul className="space-y-2">
             {[
               {
@@ -899,7 +888,7 @@ export function InlinePostWorkbench({
             Open in Library
           </Button>
         </div>
-      </div>
+      </Disclosure>
 
       <ExecutionProgress steps={PREPARE_STEPS} />
 
