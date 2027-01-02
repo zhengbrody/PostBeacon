@@ -382,7 +382,10 @@ describe("real autosave Hook under delayed requests", () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
       expect(upsert).toHaveBeenCalledTimes(1);
       await hook.render({
-        flow: { ...flow("Opened", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), loadRevision: 1 },
+        flow: {
+          ...flow("Opened", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+          loadRevision: 1,
+        },
         auth,
       });
       await act(async () => void (await hook.current.saveNow()));
