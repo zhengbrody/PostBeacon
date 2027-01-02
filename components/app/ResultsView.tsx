@@ -25,6 +25,9 @@ import { TimelineTab } from "@/components/app/results/TimelineTab";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import { postTaskId } from "@/lib/experimentIdentity";
 import { ReviewTab } from "@/components/app/results/ReviewTab";
+import { CampaignsList } from "@/components/app/results/CampaignsList";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { deriveCampaigns, type CampaignTarget } from "@/lib/campaigns";
 import { DemoGuide, type DemoGuideStep } from "@/components/app/DemoGuide";
 import { PublishDialog, type PublishDetails } from "@/components/app/results/PublishDialog";
 import { OutcomePanel } from "@/components/app/results/OutcomePanel";
@@ -56,7 +59,6 @@ import {
 import { toSurface, type LegacySurface, type Surface } from "@/lib/appNav";
 import { deriveWeekFigures } from "@/lib/home";
 import { activeRound } from "@/lib/round";
-import { Disclosure } from "@/components/ui/Disclosure";
 import { checkpointExplainer, latestRelevantExperiment } from "@/lib/execution";
 import { useNow } from "@/hooks/useNow";
 import { refuseCommands } from "@/lib/readOnly";
@@ -248,6 +250,7 @@ function ResultsWorkspace({
   const prefillCount = useRef(0);
   const prefillTool = (tool: "round" | "weekly-task", text: string) =>
     setToolPrefill({ tool, text, count: ++prefillCount.current });
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [publishFor, setPublishFor] = useState<{
     platformId: string;
     postIdx: number;
@@ -1040,6 +1043,60 @@ function ResultsWorkspace({
     />
   );
 
+  const campaigns = deriveCampaigns({ result, workspace, posted }, now);
+  /** A Campaigns row opens the draft, the check or the result it names. */
+  const openCampaign = (target: CampaignTarget) => {
+    if (target.kind === "update") return openTool("round");
+    if (target.kind === "result") return setSurface("results");
+    if (target.kind === "record") {
+      setSurface("today");
+      return setOutcomeFor({
+        experimentId: target.experimentId,
+        checkpoint: target.checkpoint,
+      });
+    }
+    const draft = allMoves(decision).find(
+      (item) =>
+        item.target.surface === "today" &&
+        "action" in item.target &&
+        item.target.action.kind === "post" &&
+        item.target.action.platformId === target.platformId &&
+        item.target.action.postIdx === target.postIdx
+    );
+    // A draft that is not one of the next steps is read where all drafts are.
+    return draft ? openMove(draft) : setLibraryOpen(true);
+  };
+  const planReport = (
+    <PlanReport
+      currentTrialContextKey={currentTrialContextKey}
+      result={result}
+      strategy={strategy}
+      profile={profile}
+      facts={facts}
+      analysisReceipt={analysisReceipt}
+      workspace={workspace}
+      memory={memory}
+      posted={posted}
+      onTogglePosted={onTogglePosted}
+      onRegenerate={demo ? () => demoOnlyNotice("Regeneration") : onRegenerate}
+      onUpdatePost={onUpdatePost}
+      onUpdateStrategy={onUpdateStrategy}
+      onUpdateRecommendation={onUpdateRecommendation}
+      onUpdateScheduleItem={onUpdateScheduleItem}
+      onRemoveScheduleItem={onRemoveScheduleItem}
+      onAddScheduleItem={onAddScheduleItem}
+      onRemoveChannel={onRemoveChannel}
+      onAddChannel={demo ? () => demoOnlyNotice("Live generation") : onAddChannel}
+      onRequestPublish={requestPublish}
+      printing={printing}
+      launchDate={launchDate}
+      setLaunchDate={setLaunchDate}
+      loading={loading}
+      demo={demo}
+      onReset={onReset}
+    />
+  );
+
   return (
     <div className="space-y-6">
       {/* On Home the strip is placed by the page: under the task on a phone. */}
@@ -1265,38 +1322,25 @@ function ResultsWorkspace({
         </section>
       )}
 
-      {surface === "plan" && !printing && plannedCount > 0 && plannedQueue}
-
-      {(surface === "plan" || printing) && (
-        <PlanReport
-          currentTrialContextKey={currentTrialContextKey}
-          result={result}
-          strategy={strategy}
-          profile={profile}
-          facts={facts}
-          analysisReceipt={analysisReceipt}
-          workspace={workspace}
-          memory={memory}
-          posted={posted}
-          onTogglePosted={onTogglePosted}
-          onRegenerate={demo ? () => demoOnlyNotice("Regeneration") : onRegenerate}
-          onUpdatePost={onUpdatePost}
-          onUpdateStrategy={onUpdateStrategy}
-          onUpdateRecommendation={onUpdateRecommendation}
-          onUpdateScheduleItem={onUpdateScheduleItem}
-          onRemoveScheduleItem={onRemoveScheduleItem}
-          onAddScheduleItem={onAddScheduleItem}
-          onRemoveChannel={onRemoveChannel}
-          onAddChannel={demo ? () => demoOnlyNotice("Live generation") : onAddChannel}
-          onRequestPublish={requestPublish}
-          printing={printing}
-          launchDate={launchDate}
-          setLaunchDate={setLaunchDate}
-          loading={loading}
-          demo={demo}
-          onReset={onReset}
-        />
+      {surface === "plan" && !printing && (
+        <>
+          <h1 className="text-xl font-semibold text-neutral-50">Campaigns</h1>
+          <CampaignsList
+            campaigns={campaigns}
+            upNext={plannedCount > 0 ? plannedQueue : undefined}
+            onOpen={openCampaign}
+          />
+          {/* The strategy report and every channel's drafts: kept whole, below. */}
+          <Disclosure
+            label="Strategy and all drafts"
+            open={libraryOpen}
+            onOpenChange={setLibraryOpen}
+          >
+            <div className="p-4 sm:p-5">{planReport}</div>
+          </Disclosure>
+        </>
       )}
+      {printing && planReport}
 
       {/* Results: what happened first (the week, the live post, the history),
           then what to do about it. The recommendation is the one decision. */}
