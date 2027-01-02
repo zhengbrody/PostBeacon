@@ -49,6 +49,8 @@ export function InlinePostWorkbench({
   trialPlans = [],
   bannedClaims = [],
   moveScope = 0,
+  focusSignal = 0,
+  onSelectDraft,
 }: {
   content: PlatformContent;
   facts: Fact[];
@@ -70,6 +72,10 @@ export function InlinePostWorkbench({
   bannedClaims?: string[];
   /** Changes when the account or project does: a different move, same ids. */
   moveScope?: number;
+  /** Bump to bring the draft into view and put the focus on it. */
+  focusSignal?: number;
+  /** Reports the draft on screen, so every way to record a post uses it. */
+  onSelectDraft?: (platformId: string, postIdx: number) => void;
 }) {
   const requestedIsAvailable =
     defaultPostIdx !== undefined &&
@@ -93,6 +99,30 @@ export function InlinePostWorkbench({
   const draftsBeforeLoading = useRef(JSON.stringify(content.posts));
   const previousPostCount = useRef(content.posts.length);
   const previousPlatform = useRef(content.platformId);
+  const draftRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    onSelectDraft?.(content.platformId, postIdx);
+  }, [content.platformId, postIdx, onSelectDraft]);
+
+  useEffect(() => {
+    if (focusSignal <= 0) return;
+    const draft = draftRef.current;
+    if (!draft) return;
+    draft.scrollIntoView?.({ behavior: "instant", block: "center" });
+    draft.focus({ preventScroll: true });
+  }, [focusSignal]);
+
+  // A draft recorded as posted is history: the workbench moves to the next
+  // draft that can still be posted instead of offering the posted one again.
+  const currentPosted = Boolean(posted[`${content.platformId}-${postIdx}`]);
+  useEffect(() => {
+    if (!currentPosted || firstAvailable === postIdx) return;
+    setPostIdx(firstAvailable);
+    setEditing(false);
+    setHookChange(undefined);
+    setFeedback(DRAFT_READY);
+  }, [currentPosted, firstAvailable, postIdx]);
 
   useEffect(() => {
     setPostIdx(firstAvailable);
@@ -278,7 +308,9 @@ export function InlinePostWorkbench({
       <ExecutionProgress steps={PREPARE_STEPS} />
 
       <div
-        className="rounded-xl border border-line bg-black/20 p-4"
+        ref={draftRef}
+        tabIndex={-1}
+        className="rounded-xl border border-line bg-black/20 p-4 outline-none focus-visible:border-accent-500"
         role="group"
         aria-label={`Draft for ${content.platformName}`}
       >

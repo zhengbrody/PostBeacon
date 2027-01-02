@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +38,13 @@ import {
   type ToolStatus,
 } from "@/lib/toolStatus";
 import { deriveToday, type TodayAction } from "@/lib/today";
+import {
+  afterResult,
+  allMoves,
+  decideNextMove,
+  plannedActionId,
+  type NextMove,
+} from "@/lib/nextMove";
 import type { Surface } from "@/lib/appNav";
 import { latestRelevantExperiment } from "@/lib/execution";
 import { researchContextKey } from "@/lib/opportunityResearch";
@@ -211,7 +218,19 @@ export function ResultsView({
   const [notice, setNotice] = useState<{ title: string; detail: string } | null>(null);
   const [demoGuideOpen, setDemoGuideOpen] = useState(demo);
   const [demoPrepared, setDemoPrepared] = useState(false);
-  const [focusedPlanId, setFocusedPlanId] = useState<string>();
+  // A move the founder opened from a list. The decision's primary stays the
+  // recommendation and is named beside it.
+  const [focusedMoveId, setFocusedMoveId] = useState<string>();
+  // The draft on screen per channel, as the workbench reports it: every way
+  // to record a post starts from it.
+  const selectedDrafts = useRef<Record<string, number>>({});
+  const onSelectDraft = useCallback((platformId: string, postIdx: number) => {
+    selectedDrafts.current[platformId] = postIdx;
+  }, []);
+  const [draftFocus, setDraftFocus] = useState(0);
+  const [followUpOpen, setFollowUpOpen] = useState(0);
+  const todayRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
+  const [todayJump, setTodayJump] = useState<{ id: ToolId; count: number }>();
   const [pendingPublish, setPendingPublish] = useState<{
     id: string;
     platformName: string;
@@ -225,41 +244,63 @@ export function ResultsView({
         ? `${pendingPublish.platformName} example experiment started`
         : `${pendingPublish.platformName} experiment started`,
       detail: demo
-        ? "Simulated publish only. The temporary workspace is now ready for an example result."
+        ? "Simulated publish only, dated 25 hours ago so the example's 24h check is already open. Nothing was posted."
         : `Publish recorded in this workspace. The first useful result check opens ${new Date(Date.parse(saved.publishedAt) + 24 * 60 * 60 * 1000).toLocaleString()}; cloud save status is shown separately.`,
     });
     setPendingPublish(undefined);
     setPublishFor(null);
     setOutcomeFor(null);
     setSurface("today");
-    setFocusedPlanId(undefined);
+    setFocusedMoveId(undefined);
   }, [pendingPublish, workspace.experiments, demo, setSurface]);
 
   const derivedToday = useMemo(
     () => deriveToday({ launchDate, strategy, result, workspace }, new Date()),
     [launchDate, strategy, result, workspace]
   );
-  const focusedPlan = workspace.plannedExperiments?.find(
-    (item) => item.id === focusedPlanId && item.status === "ready"
-  );
-  const today = focusedPlan
-    ? {
-        ...derivedToday,
-        primaryAction: {
-          id: `planned:${focusedPlan.id}`,
-          kind: "post" as const,
-          title: `Review next experiment — ${focusedPlan.platformName}`,
-          whyNow: focusedPlan.heldConstant,
-          estMinutes: 20,
-          due: true,
-          platformId: focusedPlan.platformId,
-          postIdx: focusedPlan.postIdx,
-          plannedExperimentId: focusedPlan.id,
+  // THE next move. Today, Review, the follow-up choices and the walkthrough
+  // all read this one decision.
+  const agentRuns = growthAgent.runs;
+  const agentChecked = !growthAgent.checking && !growthAgent.error;
+  const decision = useMemo(
+    () =>
+      decideNextMove(
+        {
+          launchDate,
+          strategy,
+          result,
+          workspace,
+          profile,
+          facts,
+          memory,
+          productUrl,
+          remote: { runs: agentRuns, checked: agentChecked },
         },
-      }
-    : derivedToday;
+        new Date()
+      ),
+    [
+      launchDate,
+      strategy,
+      result,
+      workspace,
+      profile,
+      facts,
+      memory,
+      productUrl,
+      agentRuns,
+      agentChecked,
+    ]
+  );
+  const focusedMove = focusedMoveId
+    ? allMoves(decision).find((item) => item.id === focusedMoveId)
+    : undefined;
+  const move = focusedMove ?? decision.primary;
+  const moveAction =
+    move.target.surface === "today" && "action" in move.target
+      ? move.target.action
+      : undefined;
   const primaryPlan = workspace.plannedExperiments?.find(
-    (item) => item.id === today.primaryAction.plannedExperimentId
+    (item) => item.id === moveAction?.plannedExperimentId
   );
   const currentTrialContextKey =
     profile && workspace.successContract && productUrl
@@ -282,11 +323,14 @@ export function ResultsView({
         checking: growthAgent.checking,
         busy: growthAgent.busy,
         error: growthAgent.error,
+        // A task whose worker stopped is not working, whatever its last status.
         activeRuns: growthAgent.runs.filter(
-          (run) => run.status === "queued" || run.status === "running"
+          (run) => (run.status === "queued" || run.status === "running") && !run.interrupted
         ).length,
         readyRuns: growthAgent.runs.filter((run) => run.status === "ready").length,
-        failedRuns: growthAgent.runs.filter((run) => run.status === "failed").length,
+        failedRuns: growthAgent.runs.filter(
+          (run) => run.status === "failed" || run.interrupted
+        ).length,
       },
       readyPlans: (workspace.plannedExperiments ?? []).filter(
         (plan) => plan.status === "planned" || plan.status === "ready"
@@ -335,6 +379,16 @@ export function ResultsView({
     });
     return () => cancelAnimationFrame(frame);
   }, [agentJump, surface, tools.agentTools]);
+  // The same for a tool row on Today: its row opens in the same commit.
+  useEffect(() => {
+    if (!todayJump || surface !== "today") return;
+    const frame = requestAnimationFrame(() => {
+      const target = todayRows.current[todayJump.id];
+      target?.scrollIntoView?.({ behavior: "instant", block: "start" });
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [todayJump, surface]);
 
   // The move belongs to one account and project. A first save (no id, then an
   // id) is the same project, so an edit in progress is not reset by it.
@@ -382,30 +436,42 @@ export function ResultsView({
         : activeExperiment.outcomes.length === 0
           ? "measure"
           : "learn";
-  const primaryExperiment = today.primaryAction.experimentId
-    ? workspace.experiments.find(
-        (experiment) => experiment.id === today.primaryAction.experimentId
-      )
+  const moveExperiment = move.experimentId
+    ? workspace.experiments.find((experiment) => experiment.id === move.experimentId)
     : undefined;
-  const primaryContent = today.primaryAction.platformId
-    ? result.content.find(
-        (content) => content.platformId === today.primaryAction.platformId
-      )
+  const primaryContent = move.platformId
+    ? result.content.find((content) => content.platformId === move.platformId)
     : undefined;
-  const primaryRecommendation = today.primaryAction.platformId
+  const primaryRecommendation = move.platformId
     ? strategy?.recommendations.find(
-        (recommendation) => recommendation.platformId === today.primaryAction.platformId
+        (recommendation) => recommendation.platformId === move.platformId
       )
     : undefined;
+  // The experiment whose follow-up is the founder's to choose: the one the
+  // decision asks about, otherwise the latest with a result.
+  const decideMove = allMoves(decision).find((item) => item.kind === "decide-after-result");
+  const followUpExperiment = decideMove
+    ? workspace.experiments.find((item) => item.id === decideMove.experimentId)
+    : activeExperiment && activeExperiment.outcomes.length > 0
+      ? activeExperiment
+      : undefined;
 
   function requestPublish(platformId: string, requestedPostIdx?: number) {
     const content = result.content.find((item) => item.platformId === platformId);
+    // Without an explicit draft: the one on screen, then the first not posted.
+    const selected = selectedDrafts.current[platformId];
+    const free = (index: number | undefined): index is number =>
+      index !== undefined &&
+      Boolean(content?.posts[index]) &&
+      !posted[`${platformId}-${index}`];
     const postIdx =
       requestedPostIdx ??
-      Math.max(
-        0,
-        content?.posts.findIndex((_, index) => !posted[`${platformId}-${index}`]) ?? 0
-      );
+      (free(selected)
+        ? selected
+        : Math.max(
+            0,
+            content?.posts.findIndex((_, index) => !posted[`${platformId}-${index}`]) ?? 0
+          ));
     const plan = workspace.plannedExperiments?.find(
       (item) =>
         item.status === "ready" &&
@@ -457,7 +523,9 @@ export function ResultsView({
         successContract ? ` (${successContractSummary(successContract)})` : " within 72h"
       }`,
       trackedUrl: normalizeTrackedUrl(details.trackedUrl),
-      publishedAt: new Date().toISOString(),
+      // The example cannot wait a day: its simulated post is dated 25 hours
+      // back, so the 24h check it records next is a check that is open.
+      publishedAt: new Date(Date.now() - (demo ? 25 * 3_600_000 : 0)).toISOString(),
       status: "live",
       postIdx: details.postIdx,
       outcomes: [],
@@ -477,25 +545,36 @@ export function ResultsView({
     setPendingPublish({ id: experiment.id, platformName: publishContent.platformName });
   }
 
+  /** A scheduled check is recorded once; there is no way here to correct one. */
+  function recordOutcome(experimentId: string, outcome: Outcome) {
+    const experiment = workspace.experiments.find((item) => item.id === experimentId);
+    if (
+      outcome.checkpoint !== "manual" &&
+      experiment?.outcomes.some((item) => item.checkpoint === outcome.checkpoint)
+    )
+      return;
+    onRecordOutcome(experimentId, outcome);
+  }
+
   function demoGuideAction(step: DemoGuideStep) {
     if (!demo) return;
     if (step === "prepare") {
+      // Bring the founder to the draft itself; no notice is put above it.
       setSurface("today");
       setDemoPrepared(true);
-      setNotice({
-        title: "Example draft ready",
-        detail:
-          "Review the evidence-backed draft below, then try the publish confirmation.",
-      });
+      setFocusedMoveId(undefined);
+      setOutcomeFor(null);
+      setDraftFocus((count) => count + 1);
       return;
     }
     if (step === "publish") {
-      const platformId = today.primaryAction.platformId ?? result.content[0]?.platformId;
-      if (platformId) requestPublish(platformId, 0);
+      // The draft on screen, with its edits: never a fixed first draft.
+      const platformId = move.platformId ?? result.content[0]?.platformId;
+      if (platformId) requestPublish(platformId);
       return;
     }
     if (step === "measure" && activeExperiment) {
-      onRecordOutcome(activeExperiment.id, {
+      recordOutcome(activeExperiment.id, {
         id: crypto.randomUUID(),
         checkpoint: "24h",
         recordedAt: new Date().toISOString(),
@@ -504,18 +583,19 @@ export function ResultsView({
         clicks: 24,
         signups: 4,
         qualitativeFeedback:
-          "Example result: replies focused on the one-line setup and self-host option.",
+          "Simulated 24h result for the example: replies focused on the one-line setup and self-host option.",
       });
       setSurface("review");
       setNotice({
-        title: "Example result recorded",
+        title: "Simulated 24h result recorded",
         detail:
-          "The verdict and next experiment now come from the same temporary workspace state.",
+          "In your own project this check opens 24 hours after you post. It is a first signal; the 72h check is the one that decides.",
       });
       return;
     }
     if (step === "learn") {
       setSurface("review");
+      setFollowUpOpen((count) => count + 1);
       setDemoGuideOpen(false);
     }
   }
@@ -527,10 +607,14 @@ export function ResultsView({
         "The walkthrough never calls a model or saves data. Sign in and use your own project for live generation.",
     });
 
-  const skipTask = (a: TodayAction) => {
-    if (a.plannedExperimentId) {
+  const skipMove = (skipped: NextMove) => {
+    const a =
+      skipped.target.surface === "today" && "action" in skipped.target
+        ? skipped.target.action
+        : undefined;
+    setFocusedMoveId(undefined);
+    if (a?.plannedExperimentId) {
       onCancelPlanned(a.plannedExperimentId);
-      setFocusedPlanId(undefined);
       setNotice({
         title: "Planned experiment cancelled",
         detail: "The published history and other experiments remain unchanged.",
@@ -538,17 +622,68 @@ export function ResultsView({
       return;
     }
     onActTask({
-      id: a.id,
-      kind: a.kind === "record" ? "record" : a.kind === "post" ? "post" : "custom",
-      title: a.title,
+      id: skipped.id,
+      kind: a?.kind === "record" ? "record" : a?.kind === "post" ? "post" : "custom",
+      title: skipped.title,
       status: "skipped",
-      estMinutes: a.estMinutes,
+      estMinutes: a?.estMinutes ?? 0,
       at: new Date().toISOString(),
     });
     setNotice({
       title: "Move skipped",
       detail: "The workspace recalculated the next best available move.",
     });
+  };
+
+  const openAgent = () => {
+    if (tools.agentTools === "needs-setup") onCompleteSetup();
+    // The trial kit is a row on the Agent surface: go there and open it.
+    // An unsaved project is saved first; a failed save stays on Today
+    // with the save error the project bar shows.
+    else if (tools.agentTools === "needs-save")
+      void onSaveProject().then((saved) => {
+        if (saved) openAgentTool("trial-kit");
+      });
+    else openAgentTool("trial-kit");
+  };
+
+  /** Opens a move where it is done. Nothing here records or spends anything,
+   *  except the one labelled generation for a channel with no draft. */
+  const openMove = (opened: NextMove) => {
+    const target = opened.target;
+    if (target.surface === "agent") return openAgentTool(target.tool);
+    if (target.surface === "plan") {
+      if (demo) return demoOnlyNotice("Live generation");
+      onAddChannel(target.platformId);
+      return setSurface("plan");
+    }
+    if (target.surface === "review") {
+      if (opened.kind === "add-note") {
+        setOutcomeFor({ experimentId: target.experimentId, checkpoint: "manual" });
+        return setSurface("today");
+      }
+      if (opened.kind === "decide-after-result") {
+        setSurface("review");
+        return setFollowUpOpen((count) => count + 1);
+      }
+      return setSurface("today");
+    }
+    if ("tool" in target) {
+      setSurface("today");
+      return setTodayJump((current) => ({
+        id: target.tool,
+        count: (current?.count ?? 0) + 1,
+      }));
+    }
+    const a = target.action;
+    if (a.kind === "research") return openAgent();
+    if (a.kind === "review") return setSurface("review");
+    setSurface("today");
+    if (a.kind === "record" && a.experimentId && a.checkpoint)
+      return setOutcomeFor({ experimentId: a.experimentId, checkpoint: a.checkpoint });
+    setOutcomeFor(null);
+    setFocusedMoveId(opened.id === decision.primary.id ? undefined : opened.id);
+    if (a.kind === "post") setDraftFocus((count) => count + 1);
   };
 
   const doneCustom = (a: TodayAction) => {
@@ -574,7 +709,8 @@ export function ResultsView({
         checkpoint={outcomeFor.checkpoint}
         strategy={strategy}
         loading={loading}
-        onSave={(outcome) => onRecordOutcome(outcomeExperiment.id, outcome)}
+        step={afterResult(outcomeExperiment, workspace, new Date())}
+        onSave={(outcome) => recordOutcome(outcomeExperiment.id, outcome)}
         onGenerateVariant={() =>
           demo ? demoOnlyNotice("Variant generation") : onGenerateVariant(outcomeExperiment)
         }
@@ -587,6 +723,7 @@ export function ResultsView({
               memory.angles.find((item) => item.experimentId === outcomeExperiment.id)
                 ?.evidenceState
             }
+            step={afterResult(outcomeExperiment, workspace, new Date())}
             strategy={strategy}
             queue={workspace.plannedExperiments ?? []}
             loading={loading}
@@ -608,32 +745,40 @@ export function ResultsView({
   const toolRow = ({ id, title }: ToolRow) => {
     const status = toolStatuses[id];
     if (!profile) return null;
+    // A Today row can be opened and landed on from a move that leads to it.
+    const todayRow = (card: ReactNode) => (
+      <div
+        key={id}
+        ref={(node) => {
+          todayRows.current[id] = node;
+        }}
+        tabIndex={-1}
+        aria-label={title}
+        className="outline-none"
+      >
+        <ToolDisclosure
+          title={title}
+          status={status}
+          openSignal={todayJump?.id === id ? todayJump.count : 0}
+        >
+          {card}
+        </ToolDisclosure>
+      </div>
+    );
     if (id === "weekly-task")
-      return (
-        <ToolDisclosure key={id} title={title} status={status}>
-          <WeeklyTaskCard
-            key={`weekly:${ownerId ?? ""}:${projectId}:${demo}:${weeklyTask.task?.id ?? ""}`}
-            controller={weeklyTask}
-            workspace={workspace}
-            facts={facts}
-            productName={profile.name}
-            productUrl={productUrl ?? ""}
-            demo={demo}
-          />
-        </ToolDisclosure>
+      return todayRow(
+        <WeeklyTaskCard
+          key={`weekly:${ownerId ?? ""}:${projectId}:${demo}:${weeklyTask.task?.id ?? ""}`}
+          controller={weeklyTask}
+          workspace={workspace}
+          facts={facts}
+          productName={profile.name}
+          productUrl={productUrl ?? ""}
+          demo={demo}
+        />
       );
-    if (id === "round")
-      return (
-        <ToolDisclosure key={id} title={title} status={status}>
-          <RoundCard controller={round} />
-        </ToolDisclosure>
-      );
-    if (id === "outreach")
-      return (
-        <ToolDisclosure key={id} title={title} status={status}>
-          <OutreachCard controller={outreach} />
-        </ToolDisclosure>
-      );
+    if (id === "round") return todayRow(<RoundCard controller={round} />);
+    if (id === "outreach") return todayRow(<OutreachCard controller={outreach} />);
     const contract = workspace.successContract;
     if (!contract || !productUrl) return null;
     return (
@@ -673,7 +818,7 @@ export function ResultsView({
               onClear={onClearOpportunityResearch}
               onQueue={(researchId, opportunityId, rulesChecked, trialChecked) => {
                 onQueueOpportunity(researchId, opportunityId, rulesChecked, trialChecked);
-                setFocusedPlanId(opportunityId);
+                setFocusedMoveId(plannedActionId(opportunityId));
               }}
             />
           ) : id === "daily-research" ? (
@@ -738,7 +883,19 @@ export function ResultsView({
 
       {surface === "today" && !printing && (
         <TodayTab
-          view={today}
+          view={derivedToday}
+          move={move}
+          recommended={
+            focusedMove && focusedMove.id !== decision.primary.id
+              ? decision.primary
+              : undefined
+          }
+          alternatives={decision.alternatives}
+          later={decision.later}
+          onBackToRecommended={() => setFocusedMoveId(undefined)}
+          onOpenMove={openMove}
+          draftFocusSignal={draftFocus}
+          onSelectDraft={onSelectDraft}
           productName={profile?.name}
           primaryGoal={profile?.conversionGoal}
           successContract={workspace.successContract}
@@ -757,21 +914,11 @@ export function ResultsView({
               setOutcomeFor({ experimentId: a.experimentId, checkpoint: a.checkpoint });
             }
           }}
-          onSkip={skipTask}
+          onSkip={skipMove}
           onDoneCustom={doneCustom}
           onOpenContent={() => setSurface("plan")}
           onOpenReview={() => setSurface("review")}
-          onOpenAgent={() => {
-            if (tools.agentTools === "needs-setup") onCompleteSetup();
-            // The trial kit is a row on the Agent surface: go there and open it.
-            // An unsaved project is saved first; a failed save stays on Today
-            // with the save error the project bar shows.
-            else if (tools.agentTools === "needs-save")
-              void onSaveProject().then((saved) => {
-                if (saved) openAgentTool("trial-kit");
-              });
-            else openAgentTool("trial-kit");
-          }}
+          onOpenAgent={openAgent}
           onAskCopilot={(action, direction, postIdx) => {
             if (demo) return demoOnlyNotice("Copilot");
             onAskCopilot(
@@ -796,7 +943,7 @@ export function ResultsView({
           }
           posted={posted}
           activeExperiment={activeExperiment}
-          primaryExperiment={primaryExperiment}
+          moveExperiment={moveExperiment}
           notice={notice}
           onDismissNotice={() => setNotice(null)}
           recordEditor={recordEditor}
@@ -822,13 +969,13 @@ export function ResultsView({
           demo={demo}
           onPrepare={onPreparePlanned}
           onOpen={(plan) => {
-            setFocusedPlanId(plan.id);
+            setFocusedMoveId(plannedActionId(plan.id));
             setSurface("today");
             setOutcomeFor(null);
           }}
           onCancel={(id) => {
             onCancelPlanned(id);
-            setFocusedPlanId(undefined);
+            setFocusedMoveId(undefined);
             setNotice({
               title: "Planned experiment cancelled",
               detail:
@@ -948,13 +1095,15 @@ export function ResultsView({
 
       {surface === "review" && !printing && (
         <>
-          {activeExperiment && activeExperiment.outcomes.length > 0 && (
+          {followUpExperiment && (
             <NextExperimentChoices
-              experiment={activeExperiment}
+              experiment={followUpExperiment}
               evidenceState={
-                memory.angles.find((item) => item.experimentId === activeExperiment.id)
+                memory.angles.find((item) => item.experimentId === followUpExperiment.id)
                   ?.evidenceState
               }
+              step={afterResult(followUpExperiment, workspace, new Date())}
+              openSignal={followUpOpen}
               strategy={strategy}
               queue={workspace.plannedExperiments ?? []}
               loading={loading}
@@ -968,34 +1117,21 @@ export function ResultsView({
                     "Your decision is queued. Prepare the draft when ready; publishing remains manual.",
                 });
               }}
-              onStop={() => onStopExperiment(activeExperiment.id)}
+              onStop={() => onStopExperiment(followUpExperiment.id)}
             />
           )}
           <ReviewTab
             workspace={workspace}
             strategy={strategy}
-            onGoToday={() => setSurface("today")}
-            onRecord={(experimentId, checkpoint) => {
-              setOutcomeFor({ experimentId, checkpoint });
-              setSurface("today");
-            }}
-            onSchedule={(platformId) => {
-              const content = result.content.find(
-                (candidate) => candidate.platformId === platformId
-              );
-              if (content?.posts.length) {
-                requestPublish(platformId, 0);
-              } else {
-                onAddChannel(platformId);
-                setSurface("plan");
-              }
-            }}
+            decision={decision}
+            onOpenMove={openMove}
           />
         </>
       )}
 
       {publishFor && publishContent && profile && (
         <PublishDialog
+          key={`${publishFor.platformId}:${publishFor.postIdx}`}
           recording={Boolean(pendingPublish)}
           content={publishContent}
           facts={facts}

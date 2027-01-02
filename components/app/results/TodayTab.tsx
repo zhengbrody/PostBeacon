@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { InlinePostWorkbench } from "./InlinePostWorkbench";
-import { experimentLifecycle } from "@/lib/execution";
+import { experimentLifecycle, formatCountdown } from "@/lib/execution";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import { successContractSummary } from "@/lib/successContract";
 import { todayHeaderLine, type TodayAction, type TodayView } from "@/lib/today";
+import type { NextMove } from "@/lib/nextMove";
 import type {
   Experiment,
   Fact,
@@ -21,27 +22,36 @@ import type {
   PlannedExperiment,
 } from "@/lib/types";
 
+/** The Today action a move carries, when it is one. */
+function actionOf(move: NextMove): TodayAction | undefined {
+  return move.target.surface === "today" && "action" in move.target
+    ? move.target.action
+    : undefined;
+}
+
 interface TodayActions {
   loading: boolean;
   onPublish: (platformId: string, postIdx?: number) => void;
   onRecord: (action: TodayAction) => void;
-  onSkip: (action: TodayAction) => void;
+  onSkip: (move: NextMove) => void;
   onDoneCustom: (action: TodayAction) => void;
   onOpenContent: (platformId?: string) => void;
   onOpenReview: () => void;
   onOpenAgent?: () => void;
-  onAskCopilot: (action: TodayAction, direction?: string, postIdx?: number) => void;
+  /** Opens a move that is not a Today action: a tool, Review, or another draft. */
+  onOpenMove: (move: NextMove) => void;
+  onAskCopilot: (move: NextMove, direction?: string, postIdx?: number) => void;
   onRegenerate: (platformId: string) => void;
   onUpdatePost: (platformId: string, idx: number, patch: Partial<PlatformPost>) => void;
   onPreparePlanned: (id: string) => void;
 }
 
-function ActionButtons({
-  action: a,
+function MoveButtons({
+  move,
   primary,
   handlers,
 }: {
-  action: TodayAction;
+  move: NextMove;
   primary: boolean;
   handlers: TodayActions;
 }) {
@@ -54,24 +64,29 @@ function ActionButtons({
     onOpenContent,
     onOpenReview,
     onAskCopilot,
+    onOpenMove,
   } = handlers;
+  const a = actionOf(move);
+  // A draft that is not the card's own is opened on Today first, never
+  // recorded as posted from a list.
+  const opensDraft = move.kind === "test-channel" || (!primary && a?.kind === "post");
 
   return (
     <div className="flex flex-wrap gap-2">
-      {a.kind === "record" && (
+      {a?.kind === "record" && (
         <Button disabled={loading} onClick={() => onRecord(a)}>
           Record results
         </Button>
       )}
-      {a.kind === "prepare" && a.plannedExperimentId && (
+      {a?.kind === "prepare" && a.plannedExperimentId && (
         <Button
           disabled={loading}
           onClick={() => handlers.onPreparePlanned(a.plannedExperimentId!)}
         >
-          Prepare this experiment
+          Prepare this experiment · 1 model request
         </Button>
       )}
-      {a.kind === "post" && a.platformId && (
+      {a?.kind === "post" && a.platformId && !opensDraft && (
         <>
           <Button disabled={loading} onClick={() => onPublish(a.platformId!, a.postIdx)}>
             I published it
@@ -81,24 +96,35 @@ function ActionButtons({
           </Button>
         </>
       )}
-      {a.kind === "custom" && (
+      {a?.kind === "custom" && (
         <Button disabled={loading} onClick={() => onDoneCustom(a)}>
           Done
         </Button>
       )}
-      {a.kind === "review" && <Button onClick={onOpenReview}>Open weekly review</Button>}
-      {a.kind === "research" && (
+      {a?.kind === "review" && <Button onClick={onOpenReview}>Open weekly review</Button>}
+      {a?.kind === "research" && (
         <Button onClick={handlers.onOpenAgent ?? (() => onOpenContent())}>
           Open Growth Agent
         </Button>
       )}
-      {primary && (
-        <Button variant="outline" disabled={loading} onClick={() => onAskCopilot(a)}>
+      {(!a || opensDraft) && move.actionLabel && (
+        <Button
+          variant={primary ? "primary" : "outline"}
+          disabled={loading && move.modelRequests > 0}
+          onClick={() => onOpenMove(move)}
+        >
+          {move.actionLabel}
+          {move.modelRequests > 0 &&
+            ` · ${move.modelRequests} model request${move.modelRequests === 1 ? "" : "s"}`}
+        </Button>
+      )}
+      {primary && move.kind !== "wait" && (
+        <Button variant="outline" disabled={loading} onClick={() => onAskCopilot(move)}>
           ✦ Ask Copilot
         </Button>
       )}
-      {a.kind !== "review" && a.kind !== "research" && (
-        <Button variant="ghost" disabled={loading} onClick={() => onSkip(a)}>
+      {move.skippable && (
+        <Button variant="ghost" disabled={loading} onClick={() => onSkip(move)}>
           Skip
         </Button>
       )}
@@ -106,25 +132,24 @@ function ActionButtons({
   );
 }
 
-function AlternativeMove({
-  action,
-  handlers,
-}: {
-  action: TodayAction;
-  handlers: TodayActions;
-}) {
+function OtherMove({ move, handlers }: { move: NextMove; handlers: TodayActions }) {
+  const action = actionOf(move);
   return (
     <div className="border-t border-line px-4 py-3 first:border-t-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-medium text-neutral-200">{action.title}</h4>
-            <span className="text-xs text-neutral-500">~{action.estMinutes} min</span>
-            {!action.due && <span className="text-xs text-neutral-500">up next</span>}
+            <span className="rounded border border-line px-1.5 py-0.5 text-xs text-neutral-400">
+              {move.label === "later" ? "Later" : "Alternative"}
+            </span>
+            <h4 className="text-sm font-medium text-neutral-200">{move.title}</h4>
+            {action && move.label !== "later" && (
+              <span className="text-xs text-neutral-500">~{action.estMinutes} min</span>
+            )}
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-neutral-500">{action.whyNow}</p>
+          <p className="mt-1 text-xs leading-relaxed text-neutral-500">{move.why}</p>
         </div>
-        <ActionButtons action={action} primary={false} handlers={handlers} />
+        <MoveButtons move={move} primary={false} handlers={handlers} />
       </div>
     </div>
   );
@@ -148,7 +173,7 @@ function ActiveExperimentCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-xs font-semibold text-emerald-300">
-            Active experiment · {experiment.platformName}
+            Posted by you · {experiment.platformName}
           </div>
           <h3 className="mt-1 text-base font-semibold text-neutral-100">
             {lifecycle.headline}
@@ -180,8 +205,8 @@ function ActiveExperimentCard({
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {!lifecycle.complete && !lifecycle.due && (
-          <Button size="sm" onClick={onRecordEarly}>
-            Record an early result
+          <Button size="sm" variant="outline" onClick={onRecordEarly}>
+            Add a note before the {lifecycle.nextCheckpoint} check
           </Button>
         )}
         <Button size="sm" variant="outline" onClick={onAsk}>
@@ -196,12 +221,18 @@ function ActiveExperimentCard({
 }
 
 /**
- * M18 command center: one dominant next move. Existing M15 actions stay
- * available, but alternatives no longer compete above the fold. Since M29.1
- * the header is one block and the week's detail lives on Progress.
+ * M18 command center: one dominant next move. Since M30.0 the move is the one
+ * decision of `lib/nextMove.ts`; everything else is listed under it, labelled
+ * as an alternative or as something for later. Since M29.1 the header is one
+ * block and the week's detail lives on Progress.
  */
 export function TodayTab({
   view,
+  move,
+  recommended,
+  alternatives,
+  later,
+  onBackToRecommended,
   productName,
   primaryGoal,
   successContract,
@@ -211,7 +242,7 @@ export function TodayTab({
   primaryRecommendation,
   posted,
   activeExperiment,
-  primaryExperiment,
+  moveExperiment,
   notice,
   onDismissNotice,
   recordEditor,
@@ -221,12 +252,21 @@ export function TodayTab({
   trialPlans,
   bannedClaims,
   moveScope,
+  draftFocusSignal,
+  onSelectDraft,
   onAskExperiment,
   onRecordEarly,
   onOpenProgress,
   ...handlers
 }: TodayActions & {
   view: TodayView;
+  /** The move in the card: the decision's primary, or one the founder opened. */
+  move: NextMove;
+  /** Set when the founder opened another move: what the decision recommends. */
+  recommended?: NextMove;
+  alternatives: NextMove[];
+  later: NextMove[];
+  onBackToRecommended: () => void;
   productName?: string;
   primaryGoal?: string;
   successContract?: SuccessContract;
@@ -236,13 +276,17 @@ export function TodayTab({
   trialPlans?: PlannedExperiment[];
   bannedClaims?: string[];
   moveScope?: number;
+  /** Bump to bring the draft into view and focus it. */
+  draftFocusSignal?: number;
+  onSelectDraft?: (platformId: string, postIdx: number) => void;
   facts: Fact[];
   profile?: ProductProfile | null;
   primaryContent?: PlatformContent;
   primaryRecommendation?: PlatformRecommendation;
   posted: Record<string, boolean>;
   activeExperiment?: Experiment;
-  primaryExperiment?: Experiment;
+  /** The experiment the move is about, when it is about one. */
+  moveExperiment?: Experiment;
   notice?: { title: string; detail: string } | null;
   onDismissNotice: () => void;
   recordEditor?: ReactNode;
@@ -250,9 +294,13 @@ export function TodayTab({
   onRecordEarly: (experiment: Experiment) => void;
   onOpenProgress: () => void;
 }) {
-  const primary = view.primaryAction;
-  const activeIsPrimaryRecord =
-    primary.kind === "record" && primary.experimentId === activeExperiment?.id;
+  const action = actionOf(move);
+  const others = [...alternatives, ...later].filter((item) => item.id !== move.id);
+  const now = new Date();
+  const opensIn =
+    move.kind === "wait" && move.dueAt
+      ? `opens in ${formatCountdown(Date.parse(move.dueAt) - now.getTime())}`
+      : undefined;
 
   return (
     <section className="space-y-4">
@@ -301,7 +349,9 @@ export function TodayTab({
         </p>
       </div>
 
-      {activeExperiment && !activeIsPrimaryRecord && !recordEditor && (
+      {/* A post the move is not about keeps its own status card; the post the
+          move IS about is shown inside the move. */}
+      {activeExperiment && activeExperiment.id !== moveExperiment?.id && !recordEditor && (
         <ActiveExperimentCard
           experiment={activeExperiment}
           onAsk={() => onAskExperiment(activeExperiment)}
@@ -313,22 +363,38 @@ export function TodayTab({
       <Card className="overflow-hidden border-accent-700/60 bg-gradient-to-br from-accent-950/50 to-surface/80">
         <div className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-accent-300">Next best move</h3>
+            <h3 className="text-xs font-semibold text-accent-300">
+              {recommended ? "Opened by you" : "Next best move"}
+            </h3>
             <span className="text-xs text-neutral-400">
-              ~{primary.estMinutes} min{primary.due ? " · due now" : " · up next"}
+              {action
+                ? `~${action.estMinutes} min${action.due ? " · due now" : " · up next"}`
+                : (opensIn ?? "")}
             </span>
           </div>
           <h4 className="mt-1 text-xl font-semibold text-neutral-50">
-            {recordEditor ? "Record results and get the read" : primary.title}
+            {recordEditor ? "Record results and get the read" : move.title}
           </h4>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-neutral-300">
             {recordEditor
               ? "Enter only what you actually observed. The verdict and next action update here immediately."
-              : primary.whyNow}
+              : move.why}
           </p>
+          {recommended && !recordEditor && (
+            <p className="mt-2 text-xs text-neutral-400">
+              The recommended next move is still “{recommended.title}”.{" "}
+              <button
+                type="button"
+                onClick={onBackToRecommended}
+                className="font-medium text-accent-300 hover:text-accent-200 max-sm:min-h-11"
+              >
+                Back to it
+              </button>
+            </p>
+          )}
           {recordEditor ? (
             <div className="mt-5 border-t border-line pt-5">{recordEditor}</div>
-          ) : primary.kind === "post" && primaryContent && profile ? (
+          ) : action?.kind === "post" && primaryContent && profile ? (
             <InlinePostWorkbench
               content={primaryContent}
               facts={facts}
@@ -341,37 +407,52 @@ export function TodayTab({
               trialPlans={trialPlans}
               bannedClaims={bannedClaims}
               moveScope={moveScope}
+              focusSignal={draftFocusSignal}
+              onSelectDraft={onSelectDraft}
               posted={posted}
-              defaultPostIdx={primary.postIdx}
+              defaultPostIdx={action.postIdx}
               loading={handlers.loading}
               onUpdatePost={handlers.onUpdatePost}
               onRegenerate={handlers.onRegenerate}
               onPublish={(platformId, postIdx) => handlers.onPublish(platformId, postIdx)}
               onAskCopilot={(direction, postIdx) =>
-                handlers.onAskCopilot(primary, direction, postIdx)
+                handlers.onAskCopilot(move, direction, postIdx)
               }
-              onOpenLibrary={() => handlers.onOpenContent(primary.platformId)}
+              onOpenLibrary={() => handlers.onOpenContent(move.platformId)}
             />
           ) : (
             <div className="mt-5 space-y-4">
-              {primary.kind === "record" && primaryExperiment && (
-                <ExecutionProgress
-                  steps={experimentLifecycle(primaryExperiment, new Date()).steps}
-                />
+              {moveExperiment && (
+                <ExecutionProgress steps={experimentLifecycle(moveExperiment, now).steps} />
               )}
-              <ActionButtons action={primary} primary handlers={handlers} />
+              <div className="flex flex-wrap gap-2">
+                <MoveButtons move={move} primary handlers={handlers} />
+                {move.kind === "wait" && moveExperiment && (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => onAskExperiment(moveExperiment)}
+                    >
+                      ✦ What should I measure?
+                    </Button>
+                    <Button variant="ghost" onClick={onOpenProgress}>
+                      View experiment progress →
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>
       </Card>
 
-      {!recordEditor && view.alternatives.length > 0 && (
+      {!recordEditor && others.length > 0 && (
         <Disclosure
-          label={`Other valid moves (${view.alternatives.length})`}
+          label={`Other moves (${others.length})`}
           className="overflow-hidden bg-surface/40"
         >
-          {view.alternatives.map((action) => (
-            <AlternativeMove key={action.id} action={action} handlers={handlers} />
+          {others.map((item) => (
+            <OtherMove key={item.id} move={item} handlers={handlers} />
           ))}
         </Disclosure>
       )}

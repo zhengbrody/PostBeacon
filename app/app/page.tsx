@@ -16,7 +16,7 @@ import {
   type AppNavId,
   type Surface,
 } from "@/lib/appNav";
-import { deriveToday } from "@/lib/today";
+import { decideNextMove, type NextMoveDecision } from "@/lib/nextMove";
 import { AgentPlanCard } from "@/components/app/AgentPlanCard";
 import { deriveAgentPlan, type AgentAction } from "@/lib/agentPlan";
 import { useAgentRun } from "@/hooks/useAgentRun";
@@ -193,20 +193,33 @@ export default function AppPage() {
     if (result) steps.push("results");
     return steps;
   }, [f.profile, strategy, result]);
-  const dueRecordCount = useMemo(
+  // M30.0 the one next move: the Today count and the agent plan's heading
+  // read the same decision the workspace shows.
+  const nextMove = useMemo(
     () =>
       result
-        ? deriveToday({ launchDate, strategy, result, workspace }, new Date())
-            .dueRecordCount
-        : 0,
-    [launchDate, strategy, result, workspace]
+        ? decideNextMove(
+            {
+              launchDate,
+              strategy,
+              result,
+              workspace,
+              profile: f.profile,
+              facts: f.facts,
+              memory: f.memory,
+              productUrl: f.url,
+            },
+            new Date()
+          )
+        : undefined,
+    [launchDate, strategy, result, workspace, f.profile, f.facts, f.memory, f.url]
   );
   const nav = deriveAppNav({
     step,
     surface,
     hasResult: Boolean(result) && !checkingAuth && !needsAuth,
     reachable,
-    dueRecordCount,
+    dueRecordCount: nextMove?.attentionCount ?? 0,
   });
   const navigate = (id: AppNavId) => {
     const target = appNavTarget(id, reachable);
@@ -291,6 +304,7 @@ export default function AppPage() {
             reachable={reachable}
             surface={surface}
             onSurface={setSurface}
+            nextMove={nextMove}
             f={{ ...f, reset: afterSaving(f.reset), loadDemo: afterSaving(f.loadDemo) }}
             onSaveProject={saveNow}
             canReceiveEmail={Boolean(userEmail)}
@@ -322,6 +336,7 @@ function AppFlow({
   reachable,
   surface,
   onSurface,
+  nextMove,
   f,
   onSaveProject,
   canReceiveEmail,
@@ -336,6 +351,7 @@ function AppFlow({
   reachable: Step[];
   surface: Surface;
   onSurface: (surface: Surface) => void;
+  nextMove: NextMoveDecision | undefined;
   f: ReturnType<typeof useLaunchFlow>;
   onSaveProject: () => Promise<boolean>;
   canReceiveEmail: boolean;
@@ -374,6 +390,7 @@ function AppFlow({
     loading: f.loading,
     demo: f.demo,
     now: new Date(),
+    nextMove,
   });
   // Replacing a plan that has published experiments is asked first, once, here:
   // every rebuild and re-analysis entry point on this page goes through it.

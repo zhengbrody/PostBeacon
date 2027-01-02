@@ -133,11 +133,7 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
   const draftRequests =
     Math.max(1, input.selectedCount) * AGENT_STEP_REQUESTS.draftsPerChannel;
   const running = (ready: boolean, action: AgentAction): AgentStepStatus =>
-    loading && ready && input.inFlight === action
-      ? "running"
-      : ready
-        ? "ready"
-        : "waiting";
+    loading && ready && input.inFlight === action ? "running" : ready ? "ready" : "waiting";
 
   const read: AgentStep = {
     id: "read",
@@ -248,7 +244,10 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
       ? "Needs a posted experiment first."
       : due.length > 0
         ? `Due now: ${due
-            .map(({ experiment, checkpoint }) => `the ${checkpoint} check for ${experiment.platformName}`)
+            .map(
+              ({ experiment, checkpoint }) =>
+                `the ${checkpoint} check for ${experiment.platformName}`
+            )
             .join(", ")}. Enter the numbers you see; missing numbers stay blank.`
         : nextCheck
           ? `${

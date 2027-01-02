@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Disclosure } from "@/components/ui/Disclosure";
 import { VARIABLE_LABELS } from "@/lib/experimentQueue";
+import { checkpointExplainer } from "@/lib/execution";
+import type { AfterResult } from "@/lib/nextMove";
+import { checkpointLabel, memorySentence, verdictLabel } from "@/lib/resultLabels";
+import { isFinalContractCheckpoint } from "@/lib/successContract";
 import type {
   AngleRecord,
   Experiment,
@@ -11,7 +16,12 @@ import type {
   PlannedExperiment,
 } from "@/lib/types";
 
-/** Explicit confirmation creates work, never a publication or invented result. */
+/**
+ * What the latest result says and the founder's choice of follow-up. Explicit
+ * confirmation creates work, never a publication or an invented result. Which
+ * option is advised, and whether it is time to choose at all, come from the
+ * one next-move decision (`step`); this card ranks nothing itself.
+ */
 export function NextExperimentChoices({
   experiment,
   strategy,
@@ -20,6 +30,8 @@ export function NextExperimentChoices({
   onPlan,
   onStop,
   evidenceState,
+  step,
+  openSignal = 0,
 }: {
   experiment: Experiment;
   strategy: MarketingStrategy | null;
@@ -28,8 +40,23 @@ export function NextExperimentChoices({
   onPlan: (plan: PlannedExperiment) => void;
   onStop: () => void;
   evidenceState?: AngleRecord["evidenceState"];
+  /** Where this experiment stands: waiting for its deciding check, or ready. */
+  step?: AfterResult;
+  /** Bump to open the choices, bring them into view and focus them. */
+  openSignal?: number;
 }) {
   const [choice, setChoice] = useState<"hook" | "venue" | "stop">();
+  const [early, setEarly] = useState(false);
+  const choicesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (openSignal <= 0) return;
+    setEarly(true);
+    const frame = requestAnimationFrame(() => {
+      choicesRef.current?.scrollIntoView?.({ behavior: "instant", block: "center" });
+      choicesRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openSignal]);
   const [platformId, setPlatformId] = useState(experiment.platformId);
   const [venue, setVenue] = useState("");
   const queued = queue.some(
@@ -61,41 +88,35 @@ export function NextExperimentChoices({
       angle: experiment.angle,
       variable: snapshot ? choice : "exploratory",
       heldConstant: !snapshot
-        ? "Legacy published body unavailable; exploratory test, no controlled comparison"
+        ? "The original post's text was not kept, so this is a fresh test, not a comparison."
         : choice === "hook"
-          ? "Intended: preserve body, angle, venue and evidence. Publish verifies the actual snapshot."
-          : "Intended: same angle, another venue. Native-format changes may make this exploratory.",
+          ? "Keep the body, angle and venue the same; change only the hook."
+          : "Keep the angle and change the venue. If the format has to change too, the two results cannot be compared directly.",
       successContract: experiment.successContract,
       status: "planned",
       createdAt: new Date().toISOString(),
     });
     setChoice(undefined);
   }
-  return (
-    <div className="mt-5 rounded-xl border border-line bg-surface-2/40 p-4">
-      <div
-        className="mb-4 border-b border-line pb-3 text-xs text-neutral-400"
-        role="status"
-      >
-        <p className="font-semibold text-neutral-200">Learning receipt</p>
-        <p className="mt-1">
-          Result: {experiment.outcomes.at(-1)?.checkpoint || "none"} ·{" "}
-          {experiment.outcomes.at(-1)?.verdict?.assessment?.replaceAll("-", " ") ||
-            "historical read"}
-        </p>
-        <p>
-          Angle evidence:{" "}
-          {evidenceState || "not added — legacy, early, unavailable or invalid evidence"}
-        </p>
-        <p>
-          Next move: {queued ? "confirmed and queued" : "awaiting your decision"}. The
-          strategy is not silently overwritten.
-        </p>
-      </div>
-      <h3 className="text-sm font-semibold">Choose the next experiment</h3>
+  const latest = experiment.outcomes.at(-1);
+  const window = experiment.successContract?.evaluationWindow ?? "72h";
+  const waiting = step?.stage === "wait" && !queued;
+  const advised = step?.stage === "decide" ? step.recommended : undefined;
+  const choices = (
+    <div
+      ref={choicesRef}
+      tabIndex={-1}
+      role="group"
+      aria-label="Follow-up choices"
+      className="outline-none"
+    >
+      <h3 className="text-sm font-semibold">
+        {waiting ? "Choose a follow-up early" : "Choose the next experiment"}
+      </h3>
       <p className="mt-1 text-xs text-neutral-400">
-        One observation is not proof of causality. Review what is still unknown before
-        committing more time.
+        {waiting
+          ? `Optional. The ${step?.checkpoint ?? window} check has not been read yet, so a choice made now is made on a first signal.`
+          : "One result does not prove why it happened. Change one thing, or pause."}
       </p>
       {queued ? (
         <p className="mt-3 text-sm text-emerald-300" role="status">
@@ -105,12 +126,12 @@ export function NextExperimentChoices({
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
             size="sm"
-            variant="outline"
+            variant={advised === "hook" ? "primary" : "outline"}
             className="min-h-11"
             disabled={loading}
             onClick={() => setChoice("hook")}
           >
-            Same channel, new hook
+            Same channel, new hook{advised === "hook" ? " · recommended" : ""}
           </Button>
           <Button
             size="sm"
@@ -185,6 +206,56 @@ export function NextExperimentChoices({
             </Button>
           </div>
         </div>
+      )}
+    </div>
+  );
+  return (
+    <div className="mt-5 rounded-xl border border-line bg-surface-2/40 p-4">
+      <div
+        className="mb-4 border-b border-line pb-3 text-xs text-neutral-400"
+        role="status"
+      >
+        <p className="font-semibold text-neutral-200">
+          {latest
+            ? `${checkpointLabel(latest.checkpoint)}: ${
+                latest.verdict ? verdictLabel(latest.verdict) : "saved"
+              }`
+            : "No result recorded yet"}
+        </p>
+        <p className="mt-1">{checkpointExplainer(window)}</p>
+        <p className="mt-1">
+          {queued
+            ? "You confirmed the next experiment; it is in your queue."
+            : (step?.title ?? "The next step is your choice.")}
+        </p>
+        <details className="mt-1">
+          <summary className="min-h-11 cursor-pointer py-1 text-neutral-500 sm:min-h-0">
+            Details
+          </summary>
+          <p className="mt-1">
+            {memorySentence({
+              evidenceState,
+              verdict: latest?.verdict,
+              deciding: latest
+                ? isFinalContractCheckpoint(latest.checkpoint, window)
+                : false,
+              window,
+              comparable: Boolean(experiment.snapshot),
+            })}
+          </p>
+          <p className="mt-1">Your strategy changes only when you confirm a choice.</p>
+        </details>
+      </div>
+      {waiting ? (
+        <Disclosure
+          label="Choose a follow-up early (optional)"
+          open={early}
+          onOpenChange={setEarly}
+        >
+          <div className="p-3">{choices}</div>
+        </Disclosure>
+      ) : (
+        choices
       )}
     </div>
   );

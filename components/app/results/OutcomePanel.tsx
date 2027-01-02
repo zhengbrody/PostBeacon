@@ -5,8 +5,9 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { parseMetric } from "@/lib/coerce";
-import { nextActionsAfter } from "@/lib/today";
-import { experimentLifecycle } from "@/lib/execution";
+import { checkpointExplainer, experimentLifecycle } from "@/lib/execution";
+import type { AfterResult } from "@/lib/nextMove";
+import { checkpointLabel, verdictLabel } from "@/lib/resultLabels";
 import { effectiveExperimentVerdict, outcomeVerdict } from "@/lib/experimentHistory";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import {
@@ -28,15 +29,16 @@ import type {
 
 /**
  * Record a check-in's results, then get the read back IMMEDIATELY: the
- * verdict (rule-based, in code), what to continue/stop, ≤3 next actions,
- * and the one-click follow-up (variant) or stop suggestion.
+ * verdict (rule-based, in code) and the one next step for this experiment,
+ * which is the next-move decision's (`step`), not a second opinion. A
+ * scheduled check is recorded once: opened again, the panel shows its read.
  */
 
-const CALL_STYLE: Record<VerdictCall, { label: string; cls: string }> = {
-  supported: { label: "hypothesis supported", cls: "bg-emerald-500/15 text-emerald-300" },
-  promising: { label: "promising", cls: "bg-accent-600/20 text-accent-300" },
-  weak: { label: "weak signal", cls: "bg-amber-500/15 text-amber-300" },
-  "no-signal": { label: "no signal", cls: "bg-surface-2 text-neutral-400" },
+const CALL_STYLE: Record<VerdictCall, string> = {
+  supported: "bg-emerald-500/15 text-emerald-300",
+  promising: "bg-accent-600/20 text-accent-300",
+  weak: "bg-amber-500/15 text-amber-300",
+  "no-signal": "bg-surface-2 text-neutral-400",
 };
 
 function NumField({
@@ -73,6 +75,7 @@ export function OutcomePanel({
   onStop,
   onClose,
   nextExperimentControls,
+  step,
   mode = "modal",
 }: {
   experiment: Experiment;
@@ -84,9 +87,18 @@ export function OutcomePanel({
   onStop: () => void;
   onClose: () => void;
   nextExperimentControls?: React.ReactNode;
+  /** The one next step for this experiment after its latest result. */
+  step?: AfterResult;
   mode?: "modal" | "inline";
 }) {
-  const [phase, setPhase] = useState<"form" | "feedback">("form");
+  // One result per scheduled check: a check that is already recorded opens on
+  // its read, so a second entry cannot silently replace the first.
+  const [phase, setPhase] = useState<"form" | "feedback">(() =>
+    checkpoint !== "manual" &&
+    experiment.outcomes.some((outcome) => outcome.checkpoint === checkpoint)
+      ? "feedback"
+      : "form"
+  );
   const [inputs, setInputs] = useState<Partial<Record<OutcomeMetric, string>>>({});
   const [unavailable, setUnavailable] = useState<OutcomeMetric[]>([]);
   const [invalidatedReason, setInvalidatedReason] =
@@ -125,8 +137,7 @@ export function OutcomePanel({
     effectiveExperimentVerdict(experiment);
   const trackedHref = normalizeTrackedUrl(experiment.trackedUrl);
   const lifecycle = experimentLifecycle(experiment, new Date());
-  const checkpointLabel =
-    checkpoint === "manual" ? "Early result" : `${checkpoint} results`;
+  const window = experiment.successContract?.evaluationWindow;
   const contract = experiment.successContract;
   const fields = channelMetrics(experiment.platformId, contract?.primarySignal);
   const latestOutcome = [...experiment.outcomes]
@@ -181,11 +192,12 @@ export function OutcomePanel({
       {phase === "form" ? (
         <>
           <h2 className="text-lg font-semibold">
-            {checkpointLabel} — {experiment.platformName}
+            {checkpointLabel(checkpoint)} — {experiment.platformName}
           </h2>
+          <p className="mt-1 text-xs text-neutral-400">{checkpointExplainer(window)}</p>
           <p className="mb-4 mt-1 text-xs text-neutral-500">
             {checkpoint === "manual"
-              ? "Record only a real signal you can already see. This is an early read; the scheduled 24h and 72h checks remain. "
+              ? "Write down only what you can already see. A note is not a result: the 24h and 72h checks stay open. "
               : "Type or paste what you see on the live post. "}
             {trackedHref
               ? "Use the live-post link below if you need it. "
@@ -295,7 +307,7 @@ export function OutcomePanel({
           )}
           <details className="mt-3">
             <summary className="min-h-11 cursor-pointer text-xs text-neutral-400">
-              Other measured signals (including legacy metrics)
+              Other numbers you measured
             </summary>
             <div className="grid grid-cols-2 gap-3">
               {OUTCOME_METRICS.filter(
@@ -323,15 +335,16 @@ export function OutcomePanel({
         </>
       ) : (
         <>
-          <h2 className="text-lg font-semibold">The read</h2>
+          <h2 className="text-lg font-semibold">
+            {checkpointLabel(checkpoint)} — what it says
+          </h2>
           {verdict ? (
             <>
               <p className="mt-3">
                 <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${CALL_STYLE[verdict.call].cls}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${CALL_STYLE[verdict.call]}`}
                 >
-                  {verdict.assessment?.replaceAll("-", " ") ??
-                    CALL_STYLE[verdict.call].label}
+                  {verdictLabel(verdict)}
                 </span>
               </p>
               <p className="mt-3 text-sm text-neutral-200">{verdict.reason}</p>
@@ -349,20 +362,20 @@ export function OutcomePanel({
                   ))}
                 </div>
               )}
-              <p className="mt-2 text-sm text-neutral-300">
-                <span className="text-neutral-500">Where to spend the next hour: </span>
-                {verdict.advice}
+              {/* A waiting step already says which check decides. */}
+              {step?.stage !== "wait" && (
+                <p className="mt-2 text-xs text-neutral-400">
+                  {checkpointExplainer(window)}
+                </p>
+              )}
+              <p className="mt-3 text-sm text-neutral-300">
+                <span className="text-neutral-500">Next: </span>
+                {step?.stage === "wait"
+                  ? `${step.title}. ${step.why}`
+                  : step
+                    ? `${step.title}. ${verdict.advice}`
+                    : verdict.advice}
               </p>
-              <div className="mt-4">
-                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                  Next, in order
-                </div>
-                <ol className="list-decimal space-y-1 pl-5 text-sm text-neutral-300">
-                  {nextActionsAfter(experiment, verdict, strategy).map((a, i) => (
-                    <li key={i}>{a}</li>
-                  ))}
-                </ol>
-              </div>
               {nextExperimentControls ?? (
                 <div className="mt-5 flex flex-wrap gap-2">
                   {verdict.assessment !== "insufficient" &&

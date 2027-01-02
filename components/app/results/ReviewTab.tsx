@@ -4,23 +4,39 @@ import { ExecutionProgress } from "./ExecutionProgress";
 import { weeklyReview } from "@/lib/today";
 import { experimentLifecycle, latestRelevantExperiment } from "@/lib/execution";
 import { clipString } from "@/lib/coerce";
-import type { MarketingStrategy, OutcomeCheckpoint, WorkspaceState } from "@/lib/types";
+import type { NextMove, NextMoveDecision } from "@/lib/nextMove";
+import { callLabel } from "@/lib/resultLabels";
+import type { MarketingStrategy, WorkspaceState } from "@/lib/types";
 
-/** Actionable weekly learning surface, projected from the same experiment state as Today. */
+const buttonLabel = (move: NextMove): string =>
+  move.target.surface === "today" && "action" in move.target
+    ? move.target.action.kind === "record"
+      ? `Record ${move.target.action.checkpoint ?? ""} results`.replace("  ", " ")
+      : "Open on Today"
+    : `${move.actionLabel || "Open on Today"}${
+        move.modelRequests > 0
+          ? ` · ${move.modelRequests} model request${move.modelRequests === 1 ? "" : "s"}`
+          : ""
+      }`;
+
+/**
+ * Weekly learning surface, projected from the same experiment state as Today.
+ * What to do next is the one next-move decision, passed in: this tab prints
+ * it and ranks nothing itself.
+ */
 export function ReviewTab({
   workspace,
   strategy,
+  decision,
   now = new Date(),
-  onGoToday,
-  onRecord,
-  onSchedule,
+  onOpenMove,
 }: {
   workspace: WorkspaceState;
   strategy: MarketingStrategy | null;
+  decision: NextMoveDecision;
   now?: Date;
-  onGoToday: () => void;
-  onRecord: (experimentId: string, checkpoint: OutcomeCheckpoint) => void;
-  onSchedule: (platformId: string) => void;
+  /** Opens a move where it is done: Today, a tool, or the follow-up choices. */
+  onOpenMove: (move: NextMove) => void;
 }) {
   const review = weeklyReview({ workspace, strategy }, now);
   const activeExperiment = latestRelevantExperiment(workspace);
@@ -28,6 +44,7 @@ export function ReviewTab({
     ? experimentLifecycle(activeExperiment, now)
     : undefined;
   const measuredChannels = review.channels.filter((channel) => channel.outcomes > 0);
+  const others = [...decision.alternatives, ...decision.later];
 
   return (
     <section className="space-y-5">
@@ -58,35 +75,62 @@ export function ReviewTab({
         </div>
       </Card>
 
-      {activeExperiment && lifecycle && !lifecycle.complete && (
-        <Card className="border-accent-800/70 bg-accent-950/20 p-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wide text-accent-300">
-                What happens next · {activeExperiment.platformName}
-              </div>
-              <h3 className="mt-1 text-lg font-semibold text-neutral-100">
-                {lifecycle.headline}
-              </h3>
-              <p className="mt-1 max-w-2xl text-sm text-neutral-400">{lifecycle.detail}</p>
-            </div>
-            {lifecycle.due && lifecycle.nextCheckpoint ? (
-              <Button
-                onClick={() => onRecord(activeExperiment.id, lifecycle.nextCheckpoint!)}
-              >
-                Record {lifecycle.nextCheckpoint} results
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={onGoToday}>
-                View today&apos;s work
-              </Button>
-            )}
+      <Card className="border-accent-800/70 bg-accent-950/20 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-accent-300">
+              Next move
+            </h3>
+            <p className="mt-1 text-lg font-semibold text-neutral-100">
+              {decision.primary.title}
+            </p>
+            <p className="mt-1 max-w-2xl text-sm text-neutral-400">
+              {decision.primary.why}
+            </p>
           </div>
+          {decision.primary.kind !== "wait" && (
+            <Button onClick={() => onOpenMove(decision.primary)}>
+              {buttonLabel(decision.primary)}
+            </Button>
+          )}
+        </div>
+        {activeExperiment && lifecycle && !lifecycle.complete && (
           <div className="mt-5">
+            <p className="mb-2 text-xs text-neutral-500">
+              {activeExperiment.platformName}: {lifecycle.headline}
+            </p>
             <ExecutionProgress steps={lifecycle.steps} />
           </div>
-        </Card>
-      )}
+        )}
+        {others.length > 0 && (
+          <ul className="mt-5 space-y-2 border-t border-line pt-4" aria-label="Other moves">
+            {others.map((move) => (
+              <li
+                key={move.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/50 px-3 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-200">
+                    <span className="rounded border border-line px-1.5 py-0.5 text-xs text-neutral-400">
+                      {move.label === "later" ? "Later" : "Alternative"}
+                    </span>
+                    {move.title}
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-500">{move.why}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={() => onOpenMove(move)}
+                >
+                  {buttonLabel(move)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       {measuredChannels.length > 0 && (
         <Card className="p-6">
@@ -108,8 +152,8 @@ export function ReviewTab({
                   {channel.outcomes === 1 ? "" : "s"}
                 </span>
                 {channel.bestCall && (
-                  <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-neutral-300">
-                    strongest checkpoint: {channel.bestCall}
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-neutral-300">
+                    best result: {callLabel(channel.bestCall)}
                   </span>
                 )}
               </div>
@@ -117,38 +161,6 @@ export function ReviewTab({
           </div>
         </Card>
       )}
-
-      <Card className="p-6">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">
-          Recommended next experiment
-        </h3>
-        {review.unprovenChannel ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-surface-2/50 p-4">
-            <div>
-              <div className="font-medium text-neutral-100">
-                Test {review.unprovenChannel.platformName}
-              </div>
-              <p className="mt-1 text-xs text-neutral-500">
-                It is the highest-ranked channel in your strategy without an experiment yet.
-              </p>
-            </div>
-            <Button onClick={() => onSchedule(review.unprovenChannel!.platformId)}>
-              Prepare {review.unprovenChannel.platformName} →
-            </Button>
-          </div>
-        ) : (
-          <div className="mt-3">
-            <ul className="space-y-1.5 text-sm text-neutral-300">
-              {review.suggestions.map((suggestion, index) => (
-                <li key={index}>· {suggestion}</li>
-              ))}
-            </ul>
-            <Button className="mt-4" variant="outline" onClick={onGoToday}>
-              Continue from Today
-            </Button>
-          </div>
-        )}
-      </Card>
     </section>
   );
 }

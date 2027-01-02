@@ -202,9 +202,7 @@ export function afterResult(
       title: `Wait for the ${checkpoint} check on ${experiment.platformName}`,
       why: first
         ? `${
-            firstRead
-              ? "Your target is already met at 24h."
-              : "The 24h result is recorded."
+            firstRead ? "Your target is already met at 24h." : "The 24h result is recorded."
           } Leave the post as it is: the ${checkpoint} check ${opens}. ${checkpointExplainer(window)}`
         : `You recorded this post and no check is open yet: the ${checkpoint} check ${opens}. ${checkpointExplainer(window)}`,
       checkpoint,
@@ -351,8 +349,7 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
     (action) => action.plannedExperimentId && action.kind === "post"
   );
   const blockedReady = new Set(ready.filter(draftBlocked).map((action) => action.id));
-  for (const action of ready)
-    if (blockedReady.has(action.id)) add(blockedDraft(action, 1));
+  for (const action of ready) if (blockedReady.has(action.id)) add(blockedDraft(action, 1));
   if (input.remote?.checked) {
     const stopped = [...input.remote.runs]
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
@@ -727,8 +724,7 @@ export function buildBriefing(input: NextMoveInput, now: Date): Briefing {
   const chips: Briefing["chips"] = [];
 
   const others = decision.attentionCount - (primary.waitsForYou ? 1 : 0);
-  if (others > 0)
-    lines.push(`${plural(others, "more thing")} waiting for you on Today.`);
+  if (others > 0) lines.push(`${plural(others, "more thing")} waiting for you on Today.`);
   if (decision.alternatives.length)
     lines.push(
       `Other moves you could make now: ${decision.alternatives.map((move) => move.title).join(" · ")}`

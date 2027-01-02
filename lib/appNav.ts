@@ -21,7 +21,7 @@ export interface AppNavItem {
   label: string;
   active: boolean;
   enabled: boolean;
-  /** Check-ins waiting; absent when there are none. */
+  /** Things waiting for the founder; absent when there are none. */
   count?: number;
 }
 
@@ -38,7 +38,11 @@ export interface AppNavInput {
   surface: Surface;
   hasResult: boolean;
   reachable: readonly NavStep[];
-  /** Today's badge: 24h/72h check-ins that are due. */
+  /**
+   * Today's badge: what waits for the founder there. Since M30.0 it is the
+   * next-move decision's count: due results (an invitation's check-ins
+   * included), confirmed follow-ups and work waiting for review.
+   */
   dueRecordCount: number;
 }
 
