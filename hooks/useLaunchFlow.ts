@@ -256,7 +256,7 @@ export function useLaunchFlow(accountId?: string | null) {
       async (check, signal) => {
         if (!profile) return;
         if (!state.workspace.successContract) {
-          throw new Error("Define how this experiment will be judged before continuing.");
+          throw new Error("Say what result would count before continuing.");
         }
         const strategy = await api.strategy(
           profile,
@@ -399,7 +399,7 @@ export function useLaunchFlow(accountId?: string | null) {
           throw e;
         }
       },
-      "Preparing one focused experiment…",
+      "Preparing one post…",
       (s) => [...planInputs(s), s.selected],
       "generate"
     );
@@ -576,7 +576,7 @@ export function useLaunchFlow(accountId?: string | null) {
           ];
         if (!sourcePost)
           throw new Error(
-            "The source draft is unavailable. Choose an exploratory experiment instead."
+            "The source draft is unavailable. Choose a different follow-up instead."
           );
         const existing = state.result.content.find(
           (item) => item.platformId === plan.platformId
@@ -652,7 +652,7 @@ export function useLaunchFlow(accountId?: string | null) {
             !proposal.body
           )
             throw new Error(
-              "No complete draft was returned. The experiment is still queued; retry when ready."
+              "No complete draft was returned. The post is still under Up next; retry when ready."
             );
           post = {
             hook: plan.variable === "cta" ? sourcePost.hook : proposal.hook,
@@ -666,7 +666,7 @@ export function useLaunchFlow(accountId?: string | null) {
         check();
         dispatch({ type: "PLANNED_DRAFT_PREPARED", id, post });
       },
-      "Preparing the queued experiment — nothing will be posted…",
+      "Preparing the next post — nothing will be posted…",
       planInputs
     );
 

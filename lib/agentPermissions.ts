@@ -60,7 +60,7 @@ export const PERMISSIONS: ReadonlyArray<PermissionRow> = [
   {
     id: "organise",
     group: "on-its-own",
-    capability: "Work out your next move, what is due and what waits for you",
+    capability: "Work out your next step, what is due and what waits for you",
     enforcedBy: "Computed in code from what you recorded. No model is asked.",
     files: ["lib/nextMove.ts", "lib/agentInbox.ts", "lib/checkpoints.ts"],
   },

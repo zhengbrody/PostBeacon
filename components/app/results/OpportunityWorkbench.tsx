@@ -560,7 +560,7 @@ export function OpportunityWorkbench({
                       Trial confirmed · {confirmedPlan.status}.{" "}
                       {confirmedPlan.status === "ready"
                         ? "Added to Home. Next: Review prepared draft in your queue, then publish manually."
-                        : "The independent experiment remains in your project history."}
+                        : "The separate post stays in your history."}
                       {confirmedPlan.status === "ready" && onOpenToday && (
                         <>
                           {" "}

@@ -31,7 +31,7 @@ export interface ExperimentLifecycle {
  * The four steps in the founder's words. The third is done with any recorded
  * check (the 24h one is a first signal); the fourth with the deciding one.
  */
-export const STEP_LABELS: Record<ExecutionStepId, string> = {
+const STEP_LABELS: Record<ExecutionStepId, string> = {
   prepare: "Draft",
   publish: "Post",
   measure: "First signal",
@@ -97,9 +97,9 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
       steps: stepsFor("learn", { measure: measured, learn: learned }),
       headline:
         verdict?.assessment === "invalidated"
-          ? "Experiment invalidated"
-          : "Experiment stopped",
-      detail: verdictDetail ?? "This channel experiment was stopped.",
+          ? "This post is not counted"
+          : "This post was stopped",
+      detail: verdictDetail ?? "You stopped this post.",
       due: false,
       complete: true,
     };
@@ -111,7 +111,7 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
       headline:
         verdict?.assessment === "insufficient"
           ? "72h recorded, but the main number was not measured"
-          : "Experiment complete",
+          : "The deciding result is in",
       detail: verdictDetail ?? "The final 72h result is recorded.",
       due: false,
       complete: true,

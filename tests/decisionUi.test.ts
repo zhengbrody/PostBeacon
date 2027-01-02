@@ -281,7 +281,7 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
     expect(text).toContain("What next");
     expect(text).toContain("Wait for the 72h check on X / Twitter");
     expect(text).toContain("24h first signal: target reached");
-    expect(text).not.toContain("Recommended next experiment");
+    expect(text).not.toContain("Recommended next post");
     for (const word of [
       "legacy",
       "Legacy",
@@ -549,7 +549,7 @@ describe("correcting a recorded check", () => {
     );
     expect(ui.buttons("Correct this result")).toEqual([]);
     await ui.click("I observed zero replies");
-    await ui.click("Save & get the read");
+    await ui.click("Save results");
     expect(onSave.mock.calls[0][1]).toBe(false);
   });
 

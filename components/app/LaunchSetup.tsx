@@ -110,7 +110,7 @@ export function LaunchSetup({
       </div>
       <p className="mt-1 text-xs text-neutral-400">
         Every channel and experiment is judged against this one outcome.
-        {successContract && " The rule is copied onto each experiment when you publish."}
+        {successContract && " The rule is copied onto each post when you record it."}
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">

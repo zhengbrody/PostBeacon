@@ -251,7 +251,7 @@ describe("what Today never folds", () => {
     // The card's heading is the decision's primary, whatever editor is open.
     expect(ui.visibleText()).toContain("Add your 24h results");
     expect(ui.visibleText()).not.toContain("Record results and get the read");
-    expect(ui.shown(ui.button("Save & get the read"))).toBe(true);
+    expect(ui.shown(ui.button("Save results"))).toBe(true);
   });
 
   it("agent work that waits for the founder is Home's task, said once", async () => {

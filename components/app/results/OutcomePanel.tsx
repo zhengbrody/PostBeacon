@@ -370,7 +370,7 @@ export function OutcomePanel({
           </label>
           <div className="mt-5 flex gap-2">
             <Button disabled={!anyFilled || loading} onClick={() => save()}>
-              {correcting ? "Save the correction" : "Save & get the read"}
+              {correcting ? "Save the correction" : "Save results"}
             </Button>
             {correcting ? (
               <Button

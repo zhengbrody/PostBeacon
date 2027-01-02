@@ -252,14 +252,12 @@ export function AuthScreen({ onDemo }: { onDemo?: () => void }) {
             : "Evidence-first growth workspace"}
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-neutral-100 sm:text-4xl">
-          {previewEnabled
-            ? "Find your next growth experiment"
-            : "Build your next growth experiment"}
+          {previewEnabled ? "Find where to post first" : "Get people to try what you built"}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-neutral-400">
           {previewEnabled
             ? "Paste a public product page. PostBeacon will return one best-fit channel, why it fits, and one truth-checked draft—not a sprawling report."
-            : "Sign in to verify your product facts, choose one focused experiment, and learn what to do from the result."}
+            : "Sign in to verify your product facts, choose one place to post, and learn what to do from the result."}
         </p>
       </section>
 

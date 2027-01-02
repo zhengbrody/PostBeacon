@@ -94,7 +94,7 @@ export function PostCard({
           <div className="mb-2 text-sm font-semibold text-accent-300">{post.hook}</div>
           {candidates.length > 1 && (
             <div className="no-print mb-3 flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-neutral-500">A/B hooks:</span>
+              <span className="text-xs text-neutral-500">Other openings:</span>
               {candidates.map((c, i) => (
                 <button
                   key={i}
@@ -153,7 +153,7 @@ export function PostCard({
           disabled={!posted && (!safety.ready || trialIssues.length > 0)}
           title={
             !posted && !safety.ready
-              ? "Fix the truth-check issues before starting an experiment"
+              ? "Fix the truth-check issues before recording this post"
               : undefined
           }
           onClick={posted ? onTogglePosted : onPublish}

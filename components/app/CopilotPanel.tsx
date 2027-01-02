@@ -69,9 +69,9 @@ const TOOL_LABELS: Record<ProposedAction["tool"], string> = {
   propose_next_actions: "Proposed next steps",
   update_positioning: "Update positioning",
   update_channel_priority: "Change channel priority",
-  create_experiment: "Prepare an experiment",
+  create_experiment: "Prepare a post",
   generate_variant: "New draft variant",
-  record_outcome: "Record results",
+  record_outcome: "Add results",
   diagnose_outcome: "Diagnosis",
   stop_or_continue_channel: "Channel call",
 };

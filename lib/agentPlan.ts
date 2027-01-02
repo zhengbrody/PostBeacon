@@ -178,7 +178,7 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
       ? "Needs the product read first."
       : contract
         ? `Goal set: ${contract.primaryGoal}. ${unverified > 0 ? `${plural(unverified, "fact")} still not verified.` : "All facts verified."}`
-        : "Check what the agent found, then say how this experiment will be judged.",
+        : "Check what the agent found, then say what result would count.",
     modelRequests: 0,
     view: "profile",
   };
@@ -255,7 +255,7 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     title: "Record what happened",
     status: due.length > 0 ? "needs-you" : !latest || nextCheck ? "waiting" : "done",
     detail: !latest
-      ? "Needs a posted experiment first."
+      ? "Needs a post you recorded first."
       : due.length > 0
         ? `Due now: ${due
             .map(

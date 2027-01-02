@@ -138,7 +138,7 @@ describe("M19 experiment lifecycle projection", () => {
       NOW
     );
     expect(lifecycle.complete).toBe(true);
-    expect(lifecycle.headline).toBe("Experiment complete");
+    expect(lifecycle.headline).toBe("The deciding result is in");
   });
 
   it("selects the latest unfinished experiment for visible follow-up", () => {

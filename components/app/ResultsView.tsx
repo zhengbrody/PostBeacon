@@ -241,6 +241,11 @@ function ResultsWorkspace({
     text: string;
     count: number;
   }>();
+  // Counted for the page's life, so a later prefill is always a new request
+  // to a card that has already used an earlier one.
+  const prefillCount = useRef(0);
+  const prefillTool = (tool: "round" | "weekly-task", text: string) =>
+    setToolPrefill({ tool, text, count: ++prefillCount.current });
   const [publishFor, setPublishFor] = useState<{
     platformId: string;
     postIdx: number;
@@ -986,6 +991,11 @@ function ResultsWorkspace({
     />
   ) : undefined;
   const openRound = activeRound(workspace.rounds);
+  // A prefill is used once. When its tool holds a record the sentence has
+  // done its work, so a card mounted again later (a task abandoned, a round
+  // archived) starts empty instead of bringing it back.
+  if (toolPrefill && (toolPrefill.tool === "round" ? openRound : weeklyTask.task))
+    setToolPrefill(undefined);
   const plannedCount = (workspace.plannedExperiments ?? []).filter(
     (plan) => plan.status === "planned" || plan.status === "ready"
   ).length;
@@ -1059,9 +1069,7 @@ function ResultsWorkspace({
           onReviewAgent={onReviewAgent}
           onSetGoal={onCompleteSetup}
           onOpenHome={() => setSurface("today")}
-          onPrefill={({ tool, text }) =>
-            setToolPrefill((current) => ({ tool, text, count: (current?.count ?? 0) + 1 }))
-          }
+          onPrefill={({ tool, text }) => prefillTool(tool, text)}
           onAskCopilot={(prompt) => onAskCopilot(prompt)}
           plan={agentSurface}
         />
@@ -1083,11 +1091,7 @@ function ResultsWorkspace({
               ? {
                   inProgress: Boolean(openRound),
                   onStart: (change) => {
-                    setToolPrefill((current) => ({
-                      tool: "round",
-                      text: change,
-                      count: (current?.count ?? 0) + 1,
-                    }));
+                    prefillTool("round", change);
                     openTool("round");
                   },
                   onContinue: () => openTool("round"),

@@ -7,6 +7,7 @@ import { ResultsView } from "@/components/app/ResultsView";
 import { initialFlowState } from "@/hooks/launchFlowReducer";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { defaultSuccessContract } from "@/lib/successContract";
+import type { WeeklyTask } from "@/lib/types";
 
 /**
  * M30.3: the Agent centre inside the real workspace. The surface shows the
@@ -174,5 +175,41 @@ describe("the Agent surface in the workspace", () => {
     expect(row.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
     // The chip alone carries no sentence: the field stays the founder's to fill.
     expect(row.querySelector("textarea")?.value).toBe("");
+  });
+
+  it("a sentence that became a task is not brought back when that task is abandoned", async () => {
+    const ui = await mount();
+    const input = ui.container.querySelector<HTMLInputElement>('input[type="text"]')!;
+    const sentence = "People visit the page but don't sign up";
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        sentence
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await ui.click("Show where this goes");
+    await ui.click("Open the product task");
+    await ui.render({ surface: "today" });
+    const pain = () =>
+      ui.container.querySelector<HTMLTextAreaElement>(
+        '[aria-label="Product task"] textarea'
+      )?.value;
+    expect(pain()).toBe(sentence);
+
+    // The founder started a task from it, then abandoned the task: the card is
+    // mounted again with no task, and it starts empty.
+    const task: WeeklyTask = {
+      id: "t1",
+      revision: 1,
+      status: "planning",
+      intake: { pain: sentence, successSignal: "3 signups", hoursAvailable: 4 },
+      progress: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await ui.render({ weeklyTask: idleWeeklyTask({ task }) });
+    await ui.render({ weeklyTask: idleWeeklyTask() });
+    expect(pain()).toBe("");
   });
 });

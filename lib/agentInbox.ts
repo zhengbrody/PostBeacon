@@ -345,7 +345,7 @@ export function agentObjective(input: AgentCenterInput, now: Date): AgentObjecti
   return {
     sentence: "No goal set yet",
     detail:
-      "Say what result would count, and every draft, check and next move is judged against it.",
+      "Say what result would count, and every draft, check and next step is judged against it.",
     source: "none",
     action: verb("Set goal", { type: "set-goal" }),
     example: demo,
@@ -1182,7 +1182,7 @@ export interface HomeAgentSummary {
   events: AgentActivityEvent[];
 }
 
-export const HOME_ACTIVITY = 3;
+const HOME_ACTIVITY = 3;
 
 /**
  * `taskId` is the move Home already shows as its one task: it is not listed a

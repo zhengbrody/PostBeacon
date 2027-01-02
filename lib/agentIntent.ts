@@ -203,7 +203,7 @@ export function routeIntent(
       if (decide)
         return route(
           "Follow-up choices",
-          `Your result is recorded. This opens the follow-up choices for that post: a new hook, another venue, or pause. ${NO_MODEL}`,
+          `Your result is recorded. This opens the follow-up choices for that post: a new opening, another place, or a pause. ${NO_MODEL}`,
           "Choose follow-up",
           { type: "open-move", move: decide }
         );
@@ -218,8 +218,8 @@ export function routeIntent(
       return route(
         HOME_NAME,
         workspace.experiments.length
-          ? `Nothing is open to record for your posts right now. This opens ${HOME_NAME} with your next move. ${NO_MODEL}`
-          : `No post is recorded as posted yet, so there is no result to read. This opens ${HOME_NAME} with your next move. ${NO_MODEL}`,
+          ? `Nothing is open to record for your posts right now. This opens ${HOME_NAME} with your next step. ${NO_MODEL}`
+          : `No post is recorded as posted yet, so there is no result to read. This opens ${HOME_NAME} with your next step. ${NO_MODEL}`,
         `Open ${HOME_NAME}`,
         { type: "open-home" }
       );
@@ -248,14 +248,14 @@ export function routeIntent(
       if (primary.target.surface === "plan")
         return route(
           HOME_NAME,
-          `Your next move is “${primary.title}”, which writes a new draft with 1 model request. This only opens ${HOME_NAME}; you start it there. ${NO_MODEL}`,
+          `Your next step is “${primary.title}”, which writes a new draft with 1 model request. This only opens ${HOME_NAME}; you start it there. ${NO_MODEL}`,
           `Open ${HOME_NAME}`,
           { type: "open-home" }
         );
       return route(
-        "Next move",
-        `This will open your next move: “${primary.title}”. ${NO_MODEL}`,
-        "Open the next move",
+        "Next step",
+        `This will open your next step: “${primary.title}”. ${NO_MODEL}`,
+        "Open the next step",
         { type: "open-move", move: primary }
       );
     }

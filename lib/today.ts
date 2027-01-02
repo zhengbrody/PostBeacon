@@ -335,7 +335,7 @@ export function verdictFor(
     return {
       call: "no-signal",
       assessment: "invalidated",
-      reason: `Experiment invalidated: ${outcome.invalidatedReason}. Recorded observations are retained, not learned as wins or losses.`,
+      reason: `Not counted: ${outcome.invalidatedReason}. Recorded observations are retained, not learned as wins or losses.`,
       advice:
         "Resolve the issue and run a new comparable test. Do not blame the channel or draft from this observation.",
       decidedAt: outcome.recordedAt,
@@ -345,7 +345,7 @@ export function verdictFor(
       call: "no-signal",
       assessment: "insufficient",
       reason:
-        "No metrics were measured. Notes are useful, but unknown is not zero or a failed experiment.",
+        "No metrics were measured. Notes are useful, but unknown is not zero or a failed post.",
       advice:
         "Record a measured primary signal or mark the measurement unavailable. Keep the channel decision open.",
       decidedAt: outcome.recordedAt,
@@ -386,7 +386,7 @@ export function verdictFor(
         reason: `Directional improvement: ${unit}${value} ${label.toLowerCase()} beat the ${unit}${contract.baseline} baseline, but has not reached the ${unit}${target} target.`,
         advice: final
           ? `Keep the channel, tighten one variable, and run a second comparable test against the same baseline.`
-          : `Keep the experiment live until ${contract.evaluationWindow}; do not reset a direction that is improving early.`,
+          : `Keep the post up until ${contract.evaluationWindow}; do not reset a direction that is improving early.`,
         decidedAt: outcome.recordedAt,
       };
     }
@@ -398,7 +398,7 @@ export function verdictFor(
           value > 0
             ? `Early progress: ${unit}${value} ${label.toLowerCase()} toward a ${unit}${target} target. The final window is ${contract.evaluationWindow}.`
             : `No ${label.toLowerCase()} yet, but the agreed final window is ${contract.evaluationWindow}.`,
-        advice: `Hold the experiment steady and record the ${contract.evaluationWindow} checkpoint before making the final channel decision.`,
+        advice: `Leave the post as it is and record the ${contract.evaluationWindow} checkpoint before making the final channel decision.`,
         decidedAt: outcome.recordedAt,
       };
     }
@@ -457,7 +457,7 @@ export function verdictFor(
           : "Barely any reach by 72h — this looks like a distribution problem, not a copy problem.";
     advice =
       outcome.checkpoint === "manual"
-        ? "Keep the experiment live and return for the scheduled 24h check-in."
+        ? "Keep the post up and return for the scheduled 24h check-in."
         : outcome.checkpoint === "24h"
           ? "Hold — record the 72h check-in before changing anything."
           : `Consider stopping this channel for now and moving the time to your next-ranked channel.`;
