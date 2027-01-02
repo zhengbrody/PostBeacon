@@ -643,3 +643,160 @@ describe("an agent task whose worker stopped", () => {
     expect(row).not.toContain("Working");
   });
 });
+
+// ---------------------------------------------------------------------------
+// The review's fix round (M30.0).
+const EXPLAINER =
+  "The 24h check is a first signal; the 72h check is the one that decides what to do next.";
+const count = (text: string, needle: string) => text.split(needle).length - 1;
+
+describe("every other move on Today can be opened", () => {
+  it("a post that is not the card's own has an 'Open the … draft' button, not only Skip", async () => {
+    const ui = await mount({
+      demo: false,
+      workspace: workspace([experiment(30, [outcome("24h", 5)])]),
+    });
+    await ui.click("Other moves");
+    const rows = ui.all("h4").filter((heading) => heading.closest(".border-t"));
+    const posts = rows.filter((heading) => heading.textContent?.startsWith("Post to"));
+    expect(posts.length).toBeGreaterThan(0);
+    for (const heading of rows) {
+      const labels = [...heading.closest(".border-t")!.querySelectorAll("button")].map(
+        (item) => item.textContent
+      );
+      expect(labels.filter((label) => label !== "Skip").length, heading.textContent!).toBe(
+        1
+      );
+    }
+    const open = ui.button("Open the X / Twitter draft");
+    await act(async () => open.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    // It opens the draft on Today; nothing is recorded as posted from the list.
+    expect(ui.visibleText()).toContain("Opened by you");
+    expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
+    const draft = ui.container.querySelector('[role="group"][aria-label^="Draft for"]');
+    expect(document.activeElement).toBe(draft);
+  });
+});
+
+describe("Today's card is the decision's primary, whatever is open on it", () => {
+  it("after the 24h result the heading is the wait, not 'Record results and get the read'", async () => {
+    const ui = await mount({ demo: false, workspace: workspace([experiment(25)]) });
+    expect(ui.container.querySelector("h4")?.textContent).toContain("Record 24h results");
+    await ui.click("Record results");
+    expect(ui.container.querySelector("h4")?.textContent).toContain("Record 24h results");
+    // The founder saves; the page hands back the workspace with the result.
+    await ui.set({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
+    const heading = ui.container.querySelector("h4")?.textContent;
+    expect(heading).toBe("Wait for the 72h check on X / Twitter");
+    expect(ui.visibleText()).not.toContain("Record results and get the read");
+  });
+});
+
+describe("what the two checks mean is said once per screen", () => {
+  const recorded = () => workspace([experiment(25, [outcome("24h", 5)])]);
+
+  it.each(["today", "review", "timeline"] as const)("%s", async (surface) => {
+    const ui = await mount({ demo: false, workspace: recorded(), surface });
+    expect(count(ui.container.textContent ?? "", EXPLAINER)).toBe(1);
+  });
+
+  it("Today with the recorded result open, and with a check due", async () => {
+    const ui = await mount({ demo: false, workspace: recorded(), surface: "timeline" });
+    await act(async () => ui.buttons("Open this result")[0].click());
+    await ui.set({ surface: "today" });
+    expect(ui.visibleText()).toContain("Correct this result");
+    expect(count(ui.container.textContent ?? "", EXPLAINER)).toBe(1);
+    const due = await mount({ demo: false, workspace: workspace([experiment(25)]) });
+    await due.click("Record results");
+    expect(count(due.container.textContent ?? "", EXPLAINER)).toBe(1);
+  });
+
+  it("the waiting copy never calls the 24h check the one that decides", async () => {
+    const ui = await mount({ demo: false, workspace: workspace([experiment(25)]) });
+    const text = ui.container.textContent ?? "";
+    expect(text).not.toContain("signal window is the read that decides");
+    expect(text).toContain("The 24h result is a first signal; the 72h check decides.");
+  });
+});
+
+describe("'completed this week' waits for the deciding check", () => {
+  it("is 0 after only the 24h read, on Today, Progress and Review", async () => {
+    const state = workspace([experiment(25, [outcome("24h", 5)])]);
+    const ui = await mount({ demo: false, workspace: state });
+    expect(ui.container.textContent).toContain("0 completed experiments");
+    await ui.set({ surface: "timeline" });
+    expect(ui.container.textContent).toContain("0 completed experiments this week");
+    await ui.set({ surface: "review" });
+    const card = ui
+      .all("div")
+      .find((node) => node.textContent?.startsWith("Completed experiments · last 7 days"))!;
+    expect(card.parentElement?.textContent).toContain("last 7 days0");
+  });
+
+  it("is 1 once the 72h result is in", async () => {
+    const state = workspace([experiment(80, [outcome("24h", 5), outcome("72h", 5)])]);
+    const ui = await mount({ demo: false, workspace: state, surface: "timeline" });
+    expect(ui.container.textContent).toContain("1 completed experiment this week");
+  });
+});
+
+describe("'Show the follow-up choices' in a tab that paints no frames", () => {
+  it("still opens, scrolls to and focuses the choices", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const ui = await mount({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
+    await ui.click("Show the follow-up choices");
+    await ui.set({ surface: "review" });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(ui.buttons("Same channel, new hook")).toHaveLength(1);
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.getAttribute("aria-label")).toBe("Follow-up choices");
+    expect(scrolled.mock.contexts).toContain(focused);
+  });
+});
+
+describe("a check that becomes due while the tab stays open", () => {
+  it("becomes the next move on the minute, with no request", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const fetched = vi.fn();
+    vi.stubGlobal("fetch", fetched);
+    try {
+      // Posted 23h 59m 30s ago: the 24h check opens in 30 seconds.
+      const state = workspace([
+        {
+          ...experiment(0),
+          publishedAt: new Date(Date.now() - 24 * H + 30_000).toISOString(),
+        },
+      ]);
+      const ui = await mount({ demo: false, workspace: state });
+      expect(ui.container.querySelector("h4")?.textContent).toContain(
+        "Wait for the 24h check"
+      );
+      await act(async () => void vi.advanceTimersByTime(61_000));
+      expect(ui.container.querySelector("h4")?.textContent).toContain("Record 24h results");
+      expect(fetched).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a read-only project: tools and the publish dialog", () => {
+  it("Agent tools are off, and tool commands are refused", async () => {
+    const ui = await mount({
+      demo: false,
+      readOnly: true,
+      surface: "agent",
+      projectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      ownerId: "owner",
+    });
+    expect(ui.visibleText()).toContain(
+      "Agent tools are off while this project is read-only"
+    );
+    // No tool row is mounted, so no card can read or start server work.
+    expect(ui.all('[aria-labelledby="agent-tools"] button')).toEqual([]);
+  });
+});

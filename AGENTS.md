@@ -219,6 +219,8 @@ lib/
                         what it did to angle memory); stored enums never reach the UI
   schemaVersion.ts      M30.0 DRAFT_SCHEMA_VERSION and the rule for data saved by a
                         newer build: passed through, read-only, never saved
+  readOnly.ts           M30.0 `refuseCommands`: a controller with every command
+                        replaced by a refusal, for a read-only project
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
@@ -263,6 +265,8 @@ hooks/
                         explicit review into the reducer; no localStorage job ledger
   useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
                         commands; aborts stale work, no connect/send on focus or refresh
+  useNow.ts             M30.0 the current time on a local minute timer, so a check
+                        that becomes due in an open tab changes the next move
   useAgentRun.ts        M27 runs the plan's agent steps in a row after one explicit
                         start; nothing is persisted, so a reload ends the run
   useAgentMission.ts    Standing delegations live on the server; never starts work on

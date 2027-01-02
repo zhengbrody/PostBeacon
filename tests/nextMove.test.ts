@@ -756,7 +756,9 @@ describe("a skipped check never frees the channel before its deciding read", () 
               // The deciding read is still possible: recorded neither, and
               // either ahead or due and not skipped.
               const decided =
-                window === "24h" ? recorded.length > 0 : recorded.some((item) => item === "72h");
+                window === "24h"
+                  ? recorded.length > 0
+                  : recorded.some((item) => item === "72h");
               const past = hours >= (window === "24h" ? 24 : 72);
               const open = !decided && !(past && skips.some((item) => item === window));
               if (!open) continue;

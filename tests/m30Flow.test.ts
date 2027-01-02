@@ -258,3 +258,39 @@ describe("which plan step a running request belongs to", () => {
     expect(hook.current.loadingStep).toBeNull();
   });
 });
+
+describe("a project saved by a newer build spends nothing", () => {
+  const newer = { ...saved, meta: { schemaVersion: 999 } };
+
+  it("no plan step, regeneration or tool command sends a request", async () => {
+    await open(strategyOnly);
+    expect(hook.current.readOnly).toBe(false);
+    await open(newer);
+    expect(hook.current.readOnly).toBe(true);
+    await act(async () => {
+      expect(await hook.current.generate()).toBe(false);
+      await hook.current.buildStrategy();
+      await hook.current.analyze();
+      await hook.current.regeneratePost(hook.current.result!.content[0].platformId);
+    });
+    for (const request of [
+      requests.generate,
+      requests.strategy,
+      requests.analyze,
+      requests.regenerate,
+    ])
+      expect(request).not.toHaveBeenCalled();
+    expect(hook.current.loading).toBe(false);
+    expect(hook.current.error).toContain("saved by a newer version of PostBeacon");
+    // Every command of the tool controllers is the refusal; their state stays readable.
+    const { weeklyTask, outreach, round, growthAgent } = hook.current;
+    for (const controller of [weeklyTask, outreach, round, growthAgent]) {
+      const commands = Object.values(controller).filter(
+        (value) => typeof value === "function"
+      );
+      expect(commands.length).toBeGreaterThan(0);
+      expect(new Set(commands).size).toBe(1);
+    }
+    expect(Array.isArray(growthAgent.runs)).toBe(true);
+  });
+});

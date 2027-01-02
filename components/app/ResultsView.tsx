@@ -373,7 +373,8 @@ function ResultsWorkspace({
     if (left) pendingJump.current = undefined;
     const id = pendingJump.current;
     if (!id || surface !== "agent") return;
-    const frame = requestAnimationFrame(() => {
+    // A timer, not an animation frame: a frame never comes in a hidden tab.
+    const timer = setTimeout(() => {
       // Without tool rows (not set up, or saved only in this browser) every
       // jump lands on the card that says what is missing.
       const target =
@@ -384,8 +385,8 @@ function ResultsWorkspace({
       pendingJump.current = undefined;
       target.scrollIntoView({ behavior: "instant", block: "start" });
       target.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [agentJump, surface, tools.agentTools]);
   // The same for a tool row on Today: its row opens in the same commit.
   useEffect(() => {
