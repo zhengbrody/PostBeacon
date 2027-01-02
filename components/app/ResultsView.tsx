@@ -1,17 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
-import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import type { GrowthAgentControls } from "@/hooks/useGrowthAgent";
+import { AgentSetupCard } from "@/components/app/agent/AgentSetupCard";
+import { AgentToolCard } from "@/components/app/agent/AgentToolCard";
 import { AgentCenter, READ_ONLY_REFUSAL } from "@/components/app/agent/AgentCenter";
-import {
-  agentCenterInput,
-  homeAgentSummary,
-  withToolAttention,
-  type StandingMissionHandle,
-} from "@/lib/agentInbox";
+import { withToolAttention, type StandingMissionHandle } from "@/lib/agentInbox";
 import { FailuresCard } from "@/components/app/results/FailuresCard";
 import { TodayTab } from "@/components/app/results/TodayTab";
 import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
@@ -28,13 +22,13 @@ import { ReviewTab } from "@/components/app/results/ReviewTab";
 import { CampaignsList } from "@/components/app/results/CampaignsList";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { PrimaryScope } from "@/components/ui/PrimaryScope";
+import { useHomeAgentActivity } from "@/hooks/useHomeAgentActivity";
+import { usePrinting } from "@/hooks/usePrinting";
+import { useToolJumps } from "@/hooks/useToolJumps";
 import { deriveCampaigns, type CampaignTarget } from "@/lib/campaigns";
 import { DemoGuide, type DemoGuideStep } from "@/components/app/DemoGuide";
 import { PublishDialog, type PublishDetails } from "@/components/app/results/PublishDialog";
 import { OutcomePanel } from "@/components/app/results/OutcomePanel";
-import { OpportunityWorkbench } from "@/components/app/results/OpportunityWorkbench";
-import { DailyResearchMission } from "@/components/app/results/DailyResearchMission";
-import { BufferPublishingCard } from "@/components/app/results/BufferPublishingCard";
 import { ToolDisclosure } from "@/components/app/results/ToolDisclosure";
 import { ProgressSummary } from "@/components/app/results/ProgressSummary";
 import {
@@ -226,13 +220,6 @@ function ResultsWorkspace({
   ) => void;
 }) {
   const surface = toSurface(surfaceId);
-  // A jump to a tool row on the Agent surface: which row to open, and a count
-  // so the same row can be asked for twice.
-  const agentRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
-  const agentSetup = useRef<HTMLDivElement>(null);
-  const [agentJump, setAgentJump] = useState<{ id: ToolId; count: number }>();
-  const pendingJump = useRef<ToolId | undefined>(undefined);
-  const shownSurface = useRef(surface);
   // The two remote tools know their own state; they report it up for their row.
   const [dailyStatus, setDailyStatus] = useState<ToolStatus>(CHECKING_STATUS);
   const [publishingStatus, setPublishingStatus] = useState<ToolStatus>(CHECKING_STATUS);
@@ -275,8 +262,6 @@ function ResultsWorkspace({
   }, []);
   const [draftFocus, setDraftFocus] = useState(0);
   const [followUpOpen, setFollowUpOpen] = useState(0);
-  const todayRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
-  const [todayJump, setTodayJump] = useState<{ id: ToolId; count: number }>();
   const [pendingPublish, setPendingPublish] = useState<{
     id: string;
     platformName: string;
@@ -344,36 +329,8 @@ function ResultsWorkspace({
     ? allMoves(decision).find((item) => item.id === focusedMoveId)
     : undefined;
   const move = focusedMove ?? decision.primary;
-  // Home's "Agent activity" reads the Agent surface's own projections.
-  const activity = useMemo(
-    () =>
-      homeAgentSummary(
-        agentCenterInput({
-          decision,
-          launchDate,
-          strategy,
-          result,
-          workspace,
-          profile,
-          facts,
-          memory,
-          productUrl,
-          analysisReceipt,
-          demo,
-          runs: agentRuns,
-          runsChecked: agentChecked,
-          planLoading: loading,
-          planMessage: loadingMessage,
-          roundDrafting: round.drafting,
-          contactsDrafting: outreach.drafting,
-          taskPlanning: weeklyTask.planning,
-          researchBusy: growthAgent.busy,
-          mission: standingMission,
-        }),
-        now,
-        move.id
-      ),
-    [
+  const activity = useHomeAgentActivity(
+    {
       decision,
       launchDate,
       strategy,
@@ -385,18 +342,18 @@ function ResultsWorkspace({
       productUrl,
       analysisReceipt,
       demo,
-      agentRuns,
-      agentChecked,
-      loading,
-      loadingMessage,
-      round.drafting,
-      outreach.drafting,
-      weeklyTask.planning,
-      growthAgent.busy,
-      standingMission,
-      now,
-      move.id,
-    ]
+      runs: agentRuns,
+      runsChecked: agentChecked,
+      planLoading: loading,
+      planMessage: loadingMessage,
+      roundDrafting: round.drafting,
+      contactsDrafting: outreach.drafting,
+      taskPlanning: weeklyTask.planning,
+      researchBusy: growthAgent.busy,
+      mission: standingMission,
+    },
+    now,
+    move.id
   );
   const moveAction =
     move.target.surface === "today" && "action" in move.target
@@ -449,52 +406,15 @@ function ResultsWorkspace({
     saved: demo || Boolean(projectId),
   });
   const week = useMemo(() => deriveWeekFigures(workspace, now), [workspace, now]);
-  /**
-   * Opens the Agent surface and lands on what was asked for: a tool row
-   * (opened), or the setup card when the agent tools are not set up yet.
-   */
-  const openAgentTool = (id: ToolId) => {
-    pendingJump.current = id;
-    setAgentJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
-    setSurface("agent");
-  };
-  // After the page has put the new surface at its top, bring the target into
-  // view. Leaving Agent drops a jump that never found its target.
-  useEffect(() => {
-    const left = shownSurface.current === "agent" && surface !== "agent";
-    shownSurface.current = surface;
-    if (left) pendingJump.current = undefined;
-    const id = pendingJump.current;
-    if (!id || surface !== "agent") return;
-    // A timer, not an animation frame: a frame never comes in a hidden tab.
-    const timer = setTimeout(() => {
-      // Without tool rows (not set up, or saved only in this browser) every
-      // jump lands on the card that says what is missing.
-      const target =
-        tools.agentTools === "ready" ? agentRows.current[id] : agentSetup.current;
-      if (!target) return;
-      pendingJump.current = undefined;
-      target.scrollIntoView({ behavior: "instant", block: "start" });
-      target.focus({ preventScroll: true });
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [agentJump, surface, tools.agentTools]);
-  /** Opens a tool where its row lives: on Home, or on the Agent surface. */
-  const openTool = (id: ToolId) => {
-    if (!tools.today.some((row) => row.id === id)) return openAgentTool(id);
-    setSurface("today");
-    setTodayJump((current) => ({ id, count: (current?.count ?? 0) + 1 }));
-  };
-  // The same for a tool row on Home: its row opens in the same commit.
-  useEffect(() => {
-    if (!todayJump || surface !== "today") return;
-    const timer = setTimeout(() => {
-      const target = todayRows.current[todayJump.id];
-      target?.scrollIntoView?.({ behavior: "instant", block: "start" });
-      target?.focus({ preventScroll: true });
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [todayJump, surface]);
+  const {
+    agentRows,
+    agentSetup,
+    todayRows,
+    agentJump,
+    todayJump,
+    openAgentTool,
+    openTool,
+  } = useToolJumps(surface, setSurface, tools);
 
   // The move belongs to one account and project. A first save (no id, then an
   // id, with the very same plan) is the same project, so an edit in progress
@@ -529,18 +449,7 @@ function ResultsWorkspace({
     });
   } else if (moveScope.result !== result) setMoveScope({ ...moveScope, result });
 
-  // Print / Cmd+P: force-mount the FULL report so the PDF is the whole plan.
-  const [printing, setPrinting] = useState(false);
-  useEffect(() => {
-    const before = () => flushSync(() => setPrinting(true));
-    const after = () => setPrinting(false);
-    window.addEventListener("beforeprint", before);
-    window.addEventListener("afterprint", after);
-    return () => {
-      window.removeEventListener("beforeprint", before);
-      window.removeEventListener("afterprint", after);
-    };
-  }, []);
+  const printing = usePrinting();
 
   const publishContent = publishFor
     ? result.content.find((c) => c.platformId === publishFor.platformId)
@@ -948,65 +857,34 @@ function ResultsWorkspace({
           status={status}
           openSignal={agentJump?.id === id ? agentJump.count : 0}
         >
-          {id === "trial-kit" ? (
-            <OpportunityWorkbench
-              key={`${projectId}:${productUrl}:${demo}`}
-              profile={profile}
-              facts={facts}
-              contract={contract}
-              bannedClaims={memory.bannedClaims}
-              productUrl={productUrl}
-              provider={provider}
-              research={workspace.opportunityResearch}
-              queue={workspace.plannedExperiments ?? []}
-              draftCounts={Object.fromEntries(
-                result.content.map((c) => [c.platformId, c.posts.length])
-              )}
-              loading={loading}
-              demo={demo}
-              agent={growthAgent}
-              onReviewAgent={onReviewAgent}
-              onOpenToday={() => setSurface("today")}
-              onResearch={onResearchOpportunities}
-              onClear={onClearOpportunityResearch}
-              onQueue={(researchId, opportunityId, rulesChecked, trialChecked) => {
-                onQueueOpportunity(researchId, opportunityId, rulesChecked, trialChecked);
-                setFocusedMoveId(plannedActionId(opportunityId));
-              }}
-            />
-          ) : id === "daily-research" ? (
-            <DailyResearchMission
-              key={`daily:${ownerId ?? ""}:${projectId}:${demo}`}
-              ownerId={ownerId}
-              projectId={projectId}
-              demo={demo}
-              profile={profile}
-              facts={facts}
-              contract={contract}
-              productUrl={productUrl}
-              bannedClaims={memory.bannedClaims}
-              initialBrief={workspace.opportunityResearch?.input}
-              onRunsChanged={growthAgent.refresh}
-              onStatus={setDailyStatus}
-              onMission={setStandingMission}
-            />
-          ) : (
-            <BufferPublishingCard
-              key={`publishing:${ownerId ?? ""}:${projectId}:${demo}`}
-              ownerId={ownerId}
-              projectId={projectId}
-              demo={demo}
-              result={result}
-              profile={profile}
-              facts={facts}
-              contract={contract}
-              plans={workspace.plannedExperiments ?? []}
-              bannedClaims={memory.bannedClaims}
-              productUrl={productUrl}
-              onStatus={setPublishingStatus}
-              active={surface === "today" || surface === "agent"}
-            />
-          )}
+          <AgentToolCard
+            id={id}
+            ownerId={ownerId}
+            projectId={projectId}
+            demo={demo}
+            profile={profile}
+            facts={facts}
+            contract={contract}
+            bannedClaims={memory.bannedClaims}
+            productUrl={productUrl}
+            provider={provider}
+            workspace={workspace}
+            result={result}
+            loading={loading}
+            agent={growthAgent}
+            active={surface === "today" || surface === "agent"}
+            onReviewAgent={onReviewAgent}
+            onOpenToday={() => setSurface("today")}
+            onResearch={onResearchOpportunities}
+            onClear={onClearOpportunityResearch}
+            onQueue={(researchId, opportunityId, rulesChecked, trialChecked) => {
+              onQueueOpportunity(researchId, opportunityId, rulesChecked, trialChecked);
+              setFocusedMoveId(plannedActionId(opportunityId));
+            }}
+            onDailyStatus={setDailyStatus}
+            onMission={setStandingMission}
+            onPublishingStatus={setPublishingStatus}
+          />
         </ToolDisclosure>
       </div>
     );
@@ -1312,31 +1190,12 @@ function ResultsWorkspace({
               ) : tools.agentTools === "ready" ? (
                 tools.agent.map(toolRow)
               ) : (
-                <Card
+                <AgentSetupCard
                   ref={agentSetup}
-                  tabIndex={-1}
-                  aria-label="Agent setup"
-                  className="p-5 sm:p-6"
-                >
-                  <p className="text-xs font-semibold text-accent-300">Agent</p>
-                  <h3 className="mt-2 text-xl font-semibold">
-                    Give your next post a clear goal
-                  </h3>
-                  <p className="my-3 text-sm text-neutral-400">
-                    {tools.agentTools === "needs-setup"
-                      ? "This saved plan needs a product profile and success definition before preparing a trial invitation. Your old plan is preserved."
-                      : "Save this project to your account before starting a persistent task. No research runs in the background yet."}
-                  </p>
-                  {tools.agentTools === "needs-setup" ? (
-                    <Button variant="outline" onClick={onCompleteSetup}>
-                      Finish setup →
-                    </Button>
-                  ) : (
-                    <Button variant="outline" onClick={() => void onSaveProject()}>
-                      Save project first →
-                    </Button>
-                  )}
-                </Card>
+                  missing={tools.agentTools}
+                  onCompleteSetup={onCompleteSetup}
+                  onSaveProject={onSaveProject}
+                />
               )}
             </PrimaryScope>
           </section>

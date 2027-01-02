@@ -34,7 +34,7 @@ describe("founder-facing wording", () => {
   });
 
   it("the replacements are the words the app uses", () => {
-    expect(read("components/app/ResultsView.tsx")).toContain(
+    expect(read("components/app/agent/AgentSetupCard.tsx")).toContain(
       "Give your next post a clear goal"
     );
     expect(read("components/app/results/OutcomePanel.tsx")).toContain(

@@ -102,7 +102,7 @@ targets, no gradient classes, sentence-case headings. The short-path assertions 
 
 - Nothing was opened in a browser: no 375 px overflow measurement, no rendered target
   sizes, no look at the share card image. The tests check classes and markup only.
-- The quoted control wording was read from the code at `1c5a456`. The parallel /app
-  work may rename a control; the quotes are not tied to the components by a test.
-- `.text-gradient` and `.bg-grid` in `app/globals.css` now have no user; the file was
-  outside this pass's ownership and is unchanged.
+- On a phone the page was not measured: the labels the page quotes are now constants
+  shared with /app (`lib/appLabels.ts`, `tests/appLabels.test.ts`), and the unused
+  `.text-gradient` and `.bg-grid` rules were removed from `app/globals.css` during
+  integration, but neither change was looked at in a browser.
