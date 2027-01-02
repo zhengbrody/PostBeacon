@@ -5,10 +5,11 @@ import type { PlatformPost } from "./types";
  * What a founder can see about a draft without reading it twice: how it opens,
  * how long it is, whether it carries a link and whether it ends on a question.
  * Read from the text by fixed rules. Never a model label, a score or a
- * prediction of how the draft will do.
+ * prediction of how the draft will do. A label is given only when the text
+ * plainly shows it: anything else "opens with a statement", and a bare name
+ * with a dot in it ("socket.io") is not called a link.
  */
-export type OpeningKind =
-  "question" | "how-to" | "number" | "story" | "problem" | "statement";
+export type OpeningKind = "question" | "how-to" | "number" | "story" | "statement";
 
 export interface DraftDescriptor {
   opening: OpeningKind;
@@ -26,8 +27,7 @@ const OPENING_NOUN: Record<OpeningKind, string> = {
   "how-to": "a how-to",
   number: "a number",
   story: "a first-person story",
-  problem: "a direct problem statement",
-  statement: "a plain statement",
+  statement: "a statement",
 };
 
 const OPENING_NAME: Record<OpeningKind, string> = {
@@ -35,17 +35,23 @@ const OPENING_NAME: Record<OpeningKind, string> = {
   "how-to": "How-to",
   number: "Number first",
   story: "First-person story",
-  problem: "Direct problem",
-  statement: "Plain statement",
+  statement: "Opens with a statement",
 };
 
 const HOW_TO = /^(how to|how i|how we|here'?s how|here is how|a guide to|step \d)\b/i;
 const STARTS_WITH_NUMBER = /^[$€£]?\d/;
-const FIRST_PERSON = /\b(i|i'm|i've|i'd|my|me|we|we're|we've|our)\b/i;
-const PROBLEM =
-  /\b(stop(s|ped)?|fail(s|ed|ing|ure)?|broke(n)?|break(s|ing)?|miss(es|ed|ing)?|los[et]s?|losing|silent(ly)?|never|can'?t|cannot|don'?t|doesn'?t|won'?t|without|problem|pain|hard|tired|stuck|struggl\w*|waste[sd]?|wasting|slow|bug(s|gy)?|error(s)?|crash(es|ed)?|forgot|forget(s)?)\b/i;
+// A story is said only of a first-person sentence told in the past tense:
+// "I built…", "we lost…", "…one of my projects stopped…".
+const PAST_VERB =
+  "(?!(?:need|feed|speed|seed|proceed|exceed|succeed|indeed|embed|bleed|breed)\\b)[a-z]{2,}ed|built|made|spent|lost|got|went|had|wrote|found|ran|saw|broke|quit|left|took|kept|gave|thought|knew|began|sold|told|met|paid|came|did|fell|felt|heard|held|led|sent|woke|chose|grew|read|put|cut|shut|hit";
+const FIRST_PERSON_PAST = new RegExp(
+  `\\b(?:i|we) (?:(?:just|finally|once|also|never|almost|recently) )?(?:was|were|${PAST_VERB})\\b|\\b(?:my|our)\\b[^.!?]*?\\b(?:${PAST_VERB})\\b`,
+  "i"
+);
+// A scheme, "www.", or a domain followed by a path. A bare dotted name is not
+// called a link: it may be a library or a file.
 const LINK =
-  /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(com|app|io|dev|co|org|net|ai|so|sh|xyz)\b/i;
+  /https?:\/\/\S+|\bwww\.[a-z0-9-]+\.[a-z]{2,}|\b[a-z0-9-]+\.(com|app|io|dev|co|org|net|ai|so|sh|xyz)\/\S/i;
 
 /** The first sentence of the draft: the opening a reader meets. */
 export function openingSentence(post: DraftText): string {
@@ -59,8 +65,7 @@ function openingKind(post: DraftText): OpeningKind {
   if (opening.endsWith("?")) return "question";
   if (HOW_TO.test(opening)) return "how-to";
   if (STARTS_WITH_NUMBER.test(opening)) return "number";
-  if (FIRST_PERSON.test(opening)) return "story";
-  if (PROBLEM.test(opening)) return "problem";
+  if (FIRST_PERSON_PAST.test(opening)) return "story";
   return "statement";
 }
 

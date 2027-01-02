@@ -20,8 +20,13 @@ describe("what a draft's text says about itself", () => {
     ["$40 a month bought me nothing", "number"],
     ["A backup job on one of my projects stopped running in March. I found out.", "story"],
     ["After a backup silently failed, I built a cron monitor", "story"],
-    ["I’m done guessing whether the job ran", "story"],
-    ["Cron jobs fail silently and nobody is told", "problem"],
+    ["I’m done guessing whether the job ran", "statement"],
+    ["Cron jobs fail silently and nobody is told", "statement"],
+    // The review's counterexamples: neither a story nor a problem.
+    ["Our API is now 2x faster.", "statement"],
+    ["Hard drives are cheap.", "statement"],
+    ["We need a better way to watch cron jobs", "statement"],
+    ["We finally shipped CSV export", "story"],
     ["Cronwise watches cron jobs", "statement"],
   ])("%s → %s", (hook, opening) => {
     expect(describeDraft(draft(hook)).opening).toBe(opening);
@@ -48,6 +53,10 @@ describe("what a draft's text says about itself", () => {
     expect(describeDraft(draft("Hi", "Try cronwise.dev/p/your-id")).hasLink).toBe(true);
     expect(describeDraft(draft("Hi", "See https://example.org")).hasLink).toBe(true);
     expect(describeDraft(draft("Hi", "No address here.")).hasLink).toBe(false);
+    // A dotted name is not a link.
+    expect(describeDraft(draft("Hi", "Built on socket.io")).hasLink).toBe(false);
+    expect(descriptorLine(describeDraft(draft("Hi", "socket.io")))).toContain("no link");
+    expect(describeDraft(draft("Hi", "Docs at www.example.org")).hasLink).toBe(true);
     expect(describeDraft(draft("Hi", "What would you add?")).endsWithQuestion).toBe(true);
     expect(describeDraft(draft("What? No.", "Done.")).endsWithQuestion).toBe(false);
   });
@@ -67,8 +76,11 @@ describe("what a draft's text says about itself", () => {
     expect(versionLabel(1, describeDraft(draft("Why now?")))).toBe(
       "Version B — Direct question"
     );
-    expect(descriptorLine(describeDraft(draft("Why now?", "See a.dev"), 280))).toBe(
-      "Direct question · 19 characters · has a link"
+    expect(descriptorLine(describeDraft(draft("Why now?", "See a.dev/x"), 280))).toBe(
+      "Direct question · 21 characters · has a link"
+    );
+    expect(versionLabel(0, describeDraft(draft("Hard drives are cheap.")))).toBe(
+      "Version A — Opens with a statement"
     );
   });
 });
@@ -89,7 +101,7 @@ describe("what changed between two drafts", () => {
     const longer = describeDraft(
       draft(
         "I lost a backup in March.",
-        `${"x".repeat(270)}\n\nSee a.dev. Would you use it?`
+        `${"x".repeat(270)}\n\nSee a.dev/x now. Would you use it?`
       ),
       280
     );

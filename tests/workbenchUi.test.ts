@@ -373,7 +373,7 @@ describe("improve", () => {
     const proposed = ui.container.querySelector('[aria-label="Proposed rewrite"]')!;
     expect(proposed.textContent).toContain("Nothing is replaced until you choose it.");
     expect(proposed.textContent).toContain(
-      "Opening changed from a first-person story to a direct problem statement."
+      "Opening changed from a first-person story to a statement."
     );
     // Both texts are on screen, and the plan still holds the founder's own.
     expect(proposed.textContent).toContain(A.body);
