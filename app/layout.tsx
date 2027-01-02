@@ -1,26 +1,26 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { SITE_DESCRIPTION, SITE_TITLE } from "@/components/landing/copy";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://postbeacon.app"),
-  title: "PostBeacon — know the next growth move, then learn from it.",
-  description:
-    "Paste your product URL. PostBeacon verifies the facts, chooses one focused growth experiment, prepares the draft, and turns the real result into your next move.",
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
   openGraph: {
-    title: "PostBeacon — one growth experiment at a time",
-    description:
-      "Start with verified product facts, publish by hand, record the signal, and get the next experiment.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     url: "https://postbeacon.app",
     siteName: "PostBeacon",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "PostBeacon — know the next growth move",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
 };
 
