@@ -213,14 +213,20 @@ lib/
   historyGuard.ts       M28.0 what a re-analysis or rebuilt strategy would replace, and
                         the archive (newest 50) that keeps published experiments
   toolStatus.ts         M28.0 one-line status for a tool row; M29.1 `placeTools`: THE
-                        list of tool rows per surface (three on Today, three on
-                        Agent) and the Today pointers for Agent rows that wait
+                        list of tool rows per surface (three on Home, three on
+                        Agent), with the M30.1 row titles
+  home.ts               M30.1 what Home says, derived: the one task's headline and
+                        status line, the goal in one line, the week's figures from
+                        founder-entered records only (absent is "Not recorded",
+                        never 0) and `deriveAgentActivity`, the one seam for real
+                        agent events, what waits and whether a request is in flight
   setupSummary.ts       M29.2 the short Diagnose page in words: fact counts, the closed
                         "More settings" line, why the one button cannot proceed, and
                         the status of the two closed review rows
   appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
-                        the items (Today, Agent, Library, Progress, Review, Setup),
-                        the current one, the Today count and where a click leads
+                        the items (M30.1: Home, Agent, Campaigns, Results, then
+                        Product), the current one, the Home count and where a click
+                        leads; `toSurface` maps the old Progress and Review ids
   nextMove.ts           M30.0 THE next move, derived: `decideNextMove` gives one
                         primary, labelled alternatives and later moves, what is
                         being waited on and the Today count; Today, Review, the
@@ -303,31 +309,35 @@ components/
                         baseline, date, weekly time and voice in "More settings"),
                         StrategyView (one next experiment + secondary comparisons/full
                         score library), ResultsView (workspace orchestrator:
-                        action-first Today + Agent/Library/Progress/Review surfaces,
-                        chosen by the page's one navigation),
+                        Home + Agent/Campaigns/Results surfaces, chosen by the
+                        page's one navigation; M30.1 Results is the week, the
+                        status, the history, then what next),
                         PlanSummary, CopilotPanel, ProjectBar, SignIn, AuthScreen (guest
-                        preview + explicit login handoff), DemoGuide,
+                        preview + explicit login handoff), DemoGuide (M30.1 one
+                        line; under the task on a phone),
                         AgentPlanCard (M27: the whole agent plan, its next step and
                         its stopping points; opened, it is the workspace's Agent
                         surface; on setup steps a closed bar), AppNav (M29.0 sidebar from lg, bottom bar below
-                        it, Setup link in the header; renders lib/appNav.ts),
+                        it, Product link in the header; renders lib/appNav.ts),
                         WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Today, and a closed row on Diagnose),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
-                        UsageBadge, FeedbackCTA (on Review since M29.1)
-  app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench
+                        UsageBadge, FeedbackCTA (on Results)
+  app/results/          Interactive workbench (M19/M25.3): TodayTab (M30.1 Home: name,
+                        goal and New update, the one task, This week, Agent
+                        activity, the rest closed) + InlinePostWorkbench
                         (M29.1: draft, one status line, one action row, "More" and
                         "Why this move" closed), DraftDecisionSupport,
                         ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
-                        ProgressSummary (M29.1 week, first-value path and reminders
-                        on Progress),
+                        ProgressSummary (M30.1 `WeekTiles`, the week's four figures
+                        on Home and Results; deciding-result count and reminders on
+                        Results),
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
                         DailyResearchMission, NextExperimentChoices, DraftSafetyNotice,
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
                         ToolDisclosure (M28.0 status row that opens a tool card;
-                        `autoOpen` off on Diagnose, where rows stay closed;
-                        ToolLinkRow leads from Today to a row on Agent),
+                        `autoOpen` off on Diagnose, where rows stay closed),
                         RoundCard (M28.1 five answers, wording, checks, manual handoff,
                         24h/72h check-ins)
                         — plus the full report (PlanReport wrapping
@@ -399,6 +409,8 @@ docs/M29.2-shorter-setup.md  Diagnose as one short page with one button, the age
 docs/M30.0-correctness.md  One next-move decision, the example walkthrough, result
                         corrections, data and save rules, the gate's cost and
                         disclaimers: what was wrong, what changed, what is not verified
+docs/M30.1-home.md      Four destinations and Home's layers: the contract, what
+                        moved where, the words applied, what is not verified
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what
