@@ -409,7 +409,38 @@ const TAG_QUESTION = /^(.*),\s*(?:[\w']+\s+){0,5}[\w']+\?$/s;
 const ASKED =
   /^(?:do|does|did|is|are|was|were|will|would|can|could|should|have|has|what|why|how|who|when|where|which)\b/i;
 const REGULATED_PROMISE =
-  /\b(?:guarantee(?:d|s)?|ensure(?:s|d)?|avoid(?:ing)? losses|prevent(?:s|ing)? losses|sidestep(?:s|ping)? (?:a )?(?:fall|drop|loss)|beat(?:s|ing)? the market|get rich|predict(?:s|ing)? (?:the )?market|protect(?:s|ing)?[^.\n]{0,35}(?:loss|drop|fall))\b/i;
+  /\b(?:guarantee(?:d|s)?|ensure(?:s|d)?|avoid(?:ing)? losses|prevent(?:s|ing)? losses|sidestep(?:s|ping)? (?:a )?(?:fall|drop|loss)|beat(?:s|ing)? the market|get rich|predict(?:s|ing)? (?:the )?market|protect(?:s|ing)?[^.\n]{0,35}(?:loss|drop|fall))\b/gi;
+// An honest disclaimer names the promise in order to refuse it: "No
+// guarantees.", "This is not a guarantee.", "It does not predict the market."
+// Only these two promises can be refused, and only by a denial that stands
+// right before the word: "Don't miss guaranteed returns" and "No setup and
+// guaranteed results" are still promises, and so is anything after "but".
+const DISCLAIMABLE_PROMISE = /^(?:guarantee|predict)/i;
+const PROMISE_REFUSED = new RegExp(
+  String.raw`(?:^|[^\w'-])(?:no|not|never|without|cannot|can't|don't|doesn't|won't|isn't|aren't|(?:do|does|will|is|are|can)\s+not|nothing\s+(?:here\s+)?is|nobody\s+can|no\s+one\s+can)\s+(?:(?:a|an|any|ever|even|be|being)\s+)*$`,
+  "i"
+);
+// The denial is taken back: "No guarantees needed", "not guaranteed to lose".
+const REFUSAL_UNDONE = /^s?\s+(?:needed|required|necessary|to\s+(?:lose|fail|miss)\b)/i;
+/** The first promise of an outcome the text makes for a high-risk product. */
+function regulatedPromise(text: string): string | undefined {
+  for (const match of text.matchAll(REGULATED_PROMISE)) {
+    const refused =
+      DISCLAIMABLE_PROMISE.test(match[0]) &&
+      PROMISE_REFUSED.test(tail(text.slice(0, match.index))) &&
+      !REFUSAL_UNDONE.test(
+        text.slice(match.index + match[0].length, match.index + match[0].length + 24)
+      );
+    if (!refused) return match[0];
+  }
+  return undefined;
+}
+// "Cronwise is not investment advice.", "It does not predict the market.",
+// "It does not guarantee returns.":
+// what a regulated product has to say about itself. It denies a promise; it
+// is not a limitation of the product that a fact would have to carry.
+const REQUIRED_DISCLAIMER =
+  /^\s+(?:(?:a|an|any|meant\s+as|intended\s+as)\s+)?(?:(?:(?:investment|financial|legal|tax|medical|trading)(?:,?\s+(?:or|and|nor)\s+)?)+\s*advice|predict\s+(?:the\s+)?markets?|guarantee\s+(?:anything|(?:any\s+)?(?:returns?|results?|outcomes?|profits?|gains?)))(?=\s*(?:[.!,;:—–)]|$))/i;
 
 const STOP_WORDS = new Set([
   "about",
@@ -1333,7 +1364,10 @@ function limitationClaims(
 ): { start: number; end: number }[] {
   return [...sentence.matchAll(limitation)]
     .map((match) => ({ start: match.index, end: match.index + match[0].length }))
-    .filter(({ end }) => !FIGURE_OF_SPEECH.test(sentence.slice(end)));
+    .filter(({ end }) => {
+      const after = sentence.slice(end);
+      return !FIGURE_OF_SPEECH.test(after) && !REQUIRED_DISCLAIMER.test(after);
+    });
 }
 
 /** The first sentence that states a limitation no verified fact carries. */
@@ -1843,12 +1877,14 @@ function judgeDraft(
     );
   }
 
-  if (isRegulatedProduct(profile) && REGULATED_PROMISE.test(text)) {
+  const promised = isRegulatedProduct(profile) ? regulatedPromise(text) : undefined;
+  if (promised !== undefined) {
+    const made = (piece: string) => regulatedPromise(piece) !== undefined;
     add(
       issue(
         "regulated-outcome",
         "High-risk outcome promise",
-        sentenceFor(text, REGULATED_PROMISE),
+        clipExcerpt(sentences(text).find(made) ?? promised),
         "Describe what the product measures or helps users understand, not an assured outcome."
       )
     );
