@@ -8,7 +8,12 @@ import {
   SAVE_TIMEOUT_MESSAGE,
 } from "@/lib/projectSaveError";
 import { TimeoutError, withTimeout } from "@/lib/async";
-import { saveDraft, clearDraft, DRAFT_SCHEMA_VERSION } from "@/lib/storage";
+import {
+  saveDraft,
+  clearDraft,
+  DRAFT_SCHEMA_VERSION,
+  NEWER_SCHEMA_MESSAGE,
+} from "@/lib/storage";
 import { syncWorkspaceTables } from "@/lib/workspace";
 import { createAsyncScope, createSerialQueue } from "@/lib/asyncScope";
 import type {
@@ -40,7 +45,13 @@ interface AutosaveFlow {
   /** Bumps in the render where a saved project or draft was loaded. */
   loadRevision?: number;
   demo?: boolean; // when viewing the example plan, never persist it
+  /** Saved by a newer build: never written back by this one. */
+  readOnly?: boolean;
 }
+
+/** `projects.id` is a uuid column; nothing else may ever be sent as an id. */
+const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isProjectId = (id: string) => PROJECT_ID.test(id);
 
 /** What a save would write, as text: equal text means nothing to save. */
 function contentOf(f: AutosaveFlow) {
@@ -119,14 +130,21 @@ export function useAutosave(
       userId,
       supabase,
       demo,
+      readOnly,
       authLoading,
     } = ref.current;
     if (demo) return true; // the example plan is read-only — don't save it
+    if (readOnly) {
+      setSaveError(NEWER_SCHEMA_MESSAGE);
+      return false;
+    }
     if (authLoading) return false;
     if (!(snap.profile || snap.url)) return true;
 
     let id = projectIdRef.current || projectId;
-    if (!id) {
+    // No id yet, or one no saved project can have (the example's, a corrupted
+    // draft's): this is a new project and gets a real id before any write.
+    if (!isProjectId(id)) {
       id = crypto.randomUUID();
       // Manual Save/Export and the debounce can overlap. Claim the id
       // synchronously so both upserts target one project rather than creating
@@ -314,6 +332,20 @@ export function useAutosave(
     }
   }, [flushPending]);
 
+  /**
+   * For deleting the open project: drops the edit waiting in the debounce and
+   * waits out a save already under way, so nothing can write the row again
+   * after the delete. The caller then closes the project.
+   */
+  const discard = useCallback(async (): Promise<void> => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    dirty.current = false;
+    const pending = inFlight.current;
+    scope.current.invalidate();
+    await pending?.catch(() => false);
+  }, []);
+
   useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === "hidden") void flushPending();
@@ -340,7 +372,7 @@ export function useAutosave(
   const hasContent = !!(f.snapshot.profile || f.snapshot.url);
 
   useEffect(() => {
-    if (!hasContent || authLoading || f.demo) return;
+    if (!hasContent || authLoading || f.demo || f.readOnly) return;
     if (asLoaded.current !== null) {
       if (asLoaded.current === contentOf(f)) return;
       asLoaded.current = null;
@@ -356,7 +388,7 @@ export function useAutosave(
       timer.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.snapshot, f.launchDate, userId, authLoading, f.demo]);
+  }, [f.snapshot, f.launchDate, userId, authLoading, f.demo, f.readOnly]);
 
-  return { lastSaved, saveError, saving, leaving, saveNow: persist, flush };
+  return { lastSaved, saveError, saving, leaving, saveNow: persist, flush, discard };
 }

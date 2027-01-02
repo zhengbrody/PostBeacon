@@ -30,7 +30,13 @@ import { ResultsView } from "@/components/app/ResultsView";
 import { ProjectBar } from "@/components/app/ProjectBar";
 import { Paywall } from "@/components/app/Paywall";
 import { HistoryGuardDialog } from "@/components/app/HistoryGuardDialog";
-import { historyAtRisk, type HistoryGuardAction } from "@/lib/historyGuard";
+import {
+  historyAtRisk,
+  productChange,
+  type HistoryGuardAction,
+  type ProductChange,
+} from "@/lib/historyGuard";
+import { NEWER_SCHEMA_MESSAGE } from "@/lib/schemaVersion";
 import { UsageBadge } from "@/components/app/UsageBadge";
 import { FeedbackCTA } from "@/components/app/FeedbackCTA";
 import { CopilotPanel, type CopilotOpenRequest } from "@/components/app/CopilotPanel";
@@ -59,11 +65,14 @@ export default function AppPage() {
     !authLoading && shouldResetForAccountBoundary(settledUserId, userId);
   const f = useLaunchFlow(authLoading ? undefined : userId);
   const { resetAccountBoundary } = f;
-  const { lastSaved, saveError, saving, leaving, saveNow, flush } = useAutosave(f, {
-    userId,
-    supabase,
-    loading: authLoading || boundaryPending,
-  });
+  const { lastSaved, saveError, saving, leaving, saveNow, flush, discard } = useAutosave(
+    f,
+    {
+      userId,
+      supabase,
+      loading: authLoading || boundaryPending,
+    }
+  );
   // An edit still waiting in the autosave debounce is written before the
   // founder leaves this project. If that save fails they stay where they are,
   // next to the save error, instead of losing the edit.
@@ -282,6 +291,9 @@ export default function AppPage() {
               snapshot={f.snapshot}
               onLoad={(project) => afterSaving(() => f.loadProject(project))()}
               onBeforeSignOut={flush}
+              openProjectId={f.demo ? "" : f.projectId}
+              onBeforeDeleteOpen={discard}
+              onDeletedOpen={f.reset}
               retentionDays={f.retentionDays}
               reopenSettled={reopenSettled}
               reopenGuard={{
@@ -411,12 +423,23 @@ function AppFlow({
   const [historyGuard, setHistoryGuard] = useState<{
     action: HistoryGuardAction;
     proceed: () => void;
+    change: ProductChange | null;
   } | null>(null);
   const historyRisk = f.demo ? null : historyAtRisk(f.workspace);
-  const guardHistory = (action: HistoryGuardAction, proceed: () => void) => {
-    if (historyRisk) setHistoryGuard({ action, proceed });
+  const guardHistory = (
+    action: HistoryGuardAction,
+    proceed: () => void,
+    change: ProductChange | null = null
+  ) => {
+    if (historyRisk || change) setHistoryGuard({ action, proceed, change });
     else proceed();
   };
+  // Analysing another site inside an analysed project replaces that project:
+  // asked first, whatever it holds. The example is nobody's project.
+  const otherProduct = () =>
+    f.demo || !f.profile
+      ? null
+      : productChange({ receipt: f.analysisReceipt, facts: f.facts }, f.url);
   const runAgentStep = (action: AgentAction) => {
     if (action === "strategy") guardHistory("strategy", () => void f.buildStrategy());
     else if (f.demo) f.openPreparedDemo();
@@ -427,6 +450,7 @@ function AppFlow({
     loading: f.loading,
     failed: Boolean(f.error) || Boolean(f.paywall),
     run: runAgentStep,
+    scope: `${ownerId ?? ""}:${f.workspaceEpoch}:${f.demo}`,
   });
 
   const [diagnoseJump, setDiagnoseJump] = useState<{ id: ToolId; count: number } | null>(
@@ -546,6 +570,18 @@ function AppFlow({
         </div>
       )}
 
+      {f.readOnly && (
+        <div
+          role="alert"
+          className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-xs text-amber-300"
+        >
+          <span>{NEWER_SCHEMA_MESSAGE}</span>
+          <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+            Reload
+          </Button>
+        </div>
+      )}
+
       {f.error && (
         <div className="mb-6 rounded-md bg-red-950/60 px-4 py-3 text-sm text-red-300">
           {f.error}
@@ -568,11 +604,15 @@ function AppFlow({
           availProviders={f.availProviders}
           loading={f.loading}
           onAnalyze={() =>
-            guardHistory("analysis", () => {
-              void f.analyze().then((succeeded) => {
-                if (succeeded && handoffAccepted) onHandoffAnalyzed();
-              });
-            })
+            guardHistory(
+              "analysis",
+              () => {
+                void f.analyze().then((succeeded) => {
+                  if (succeeded && handoffAccepted) onHandoffAnalyzed();
+                });
+              },
+              otherProduct()
+            )
           }
           onDemo={f.loadDemo}
         />
@@ -593,7 +633,11 @@ function AppFlow({
               : guardHistory("strategy", () => void f.buildStrategy())
           }
           onReanalyze={(sources) =>
-            guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
+            guardHistory(
+              "analysis",
+              () => void f.reanalyzeWithSources(sources),
+              otherProduct()
+            )
           }
           jump={diagnoseJump}
           onJumpDone={clearDiagnoseJump}
@@ -716,11 +760,16 @@ function AppFlow({
       )}
 
       {f.paywall && <Paywall reason={f.paywall} onClose={() => f.setPaywall(null)} />}
-      {historyGuard && historyRisk && (
+      {historyGuard && (historyRisk || historyGuard.change) && (
         <HistoryGuardDialog
           action={historyGuard.action}
           risk={historyRisk}
-          onKeep={() => setHistoryGuard(null)}
+          change={historyGuard.change}
+          onKeep={() => {
+            // Keeping the project also puts its own address back in the field.
+            if (historyGuard.change?.fromUrl) f.setUrl(historyGuard.change.fromUrl);
+            setHistoryGuard(null);
+          }}
           onProceed={() => {
             setHistoryGuard(null);
             historyGuard.proceed();

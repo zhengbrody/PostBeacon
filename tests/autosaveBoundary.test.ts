@@ -23,7 +23,7 @@ beforeEach(() => {
   storage.mirror.mockResolvedValue(undefined);
 });
 afterEach(() => vi.unstubAllGlobals());
-const flow = (name = "Original", id = "project-A"): Flow => ({
+const flow = (name = "Original", id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"): Flow => ({
   projectId: id,
   setProjectId: vi.fn(),
   launchDate: "",
@@ -114,7 +114,7 @@ describe("real autosave Hook under delayed requests", () => {
         pending = hook.current.saveNow();
       });
       await hook.render({
-        flow: flow("B", "project-B"),
+        flow: flow("B", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
         auth: { userId: "B", supabase: sb },
       });
       await act(async () => {
@@ -144,7 +144,7 @@ describe("real autosave Hook under delayed requests", () => {
       });
       expect(upsert).toHaveBeenCalledTimes(1);
       await hook.render({
-        flow: flow("B", "project-B"),
+        flow: flow("B", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
         auth: { userId: "B", supabase: sb },
       });
       await act(async () => {
@@ -382,7 +382,10 @@ describe("real autosave Hook under delayed requests", () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
       expect(upsert).toHaveBeenCalledTimes(1);
       await hook.render({
-        flow: { ...flow("Opened", "project-B"), loadRevision: 1 },
+        flow: {
+          ...flow("Opened", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+          loadRevision: 1,
+        },
         auth,
       });
       await act(async () => void (await hook.current.saveNow()));

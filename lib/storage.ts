@@ -12,30 +12,11 @@ import type {
 } from "./types";
 import { migrateWorkspaceHistory } from "./experimentHistory";
 import { normalizeAnalysisReceipt } from "./sourceCoverage";
+import { DRAFT_SCHEMA_VERSION, isNewerSchema, NEWER_SCHEMA_MESSAGE } from "./schemaVersion";
 
 const KEY = "postbeacon:draft";
 
-/**
- * Serialization version for persisted plans (the localStorage draft AND the
- * Supabase `projects.meta` jsonb both carry it).
- *   v1 — pre-M11: url/profile/strategy/result/posted only
- *   v2 — M11: + selected, launchDate
- *   v3 — M13: + facts
- *   v4 — M15: + workspace (experiments, task log, weekly budget)
- *   v5 — M16: + memory (product memory: tone, banned claims, angle verdicts)
- *   v6 — M18: + explicit event-email reminder preference
- *   v7 — M24.1: + checkpoint-owned Outcome verdicts; legacy final verdicts
- *                remain experiment-level and are labelled honestly
- *   v8 — M25.0: + server-authored analysis receipt and submitted-source list
- *   v9 — M25.1: + workspace/experiment Success Contract snapshots
- *   v10 — calibrated observations, immutable publish snapshots, planned queue
- *   v11 — bounded source-research output and confirmed product-trial provenance
- *   v12 — explicit product-led trial mode, fact references and reviewed-context snapshots
- *   v13 — M27.1 weekly task (one reviewed task + small history) in workspace
- *   v14 — M28.1 rounds (one update, one invitation) in workspace
- * Bump this and extend migrateDraft() when the persisted shape changes.
- */
-export const DRAFT_SCHEMA_VERSION = 14;
+export { DRAFT_SCHEMA_VERSION, isNewerSchema, NEWER_SCHEMA_MESSAGE };
 
 export interface Draft {
   schemaVersion?: number; // absent on pre-versioning saves; stamped on write
@@ -68,6 +49,10 @@ export function migrateDraft(raw: unknown): Draft | null {
       : d.selected !== undefined || d.launchDate !== undefined
         ? 2
         : 1;
+  // Written by a newer build: this one does not know what the extra fields
+  // mean, so it neither reshapes them nor claims the draft as its own version.
+  // The page opens it read-only (see `isNewerSchema`) and never writes it back.
+  if (isNewerSchema(version)) return { ...d };
   const out: Draft = { ...d, schemaVersion: version };
   if (version < 3) out.facts = out.facts ?? [];
   if (version < 4) out.workspace = out.workspace ?? { experiments: [], taskLog: [] };

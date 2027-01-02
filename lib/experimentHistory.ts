@@ -15,6 +15,8 @@ import {
   normalizeTrialSnapshot,
 } from "./opportunityResearch";
 
+const VERDICT_CALLS = ["supported", "promising", "weak", "no-signal"];
+
 /** Missing/null/non-numeric observations remain unknown after hydration. */
 export function normalizeOutcome(value: unknown): Outcome | undefined {
   const item = asRecord(value);
@@ -47,10 +49,9 @@ export function normalizeOutcome(value: unknown): Outcome | undefined {
         : []
     )
   );
+  const correction = asRecord(item.correction);
   const verdict = asRecord(item.verdict);
-  const hasVerdict = ["supported", "promising", "weak", "no-signal"].includes(
-    asString(verdict.call)
-  );
+  const hasVerdict = VERDICT_CALLS.includes(asString(verdict.call));
   return {
     id: asString(item.id).slice(0, 80),
     checkpoint: checkpoint as OutcomeCheckpoint,
@@ -59,6 +60,21 @@ export function normalizeOutcome(value: unknown): Outcome | undefined {
     ...(unavailableMetrics.length ? { unavailableMetrics } : {}),
     ...(invalidatedReason ? { invalidatedReason } : {}),
     qualitativeFeedback: asString(item.qualitativeFeedback).slice(0, 6000) || undefined,
+    ...(asString(correction.previousRecordedAt)
+      ? {
+          correction: {
+            replacedAt: asString(correction.replacedAt).slice(0, 40),
+            previousRecordedAt: asString(correction.previousRecordedAt).slice(0, 40),
+            ...(VERDICT_CALLS.includes(asString(correction.previousCall))
+              ? { previousCall: correction.previousCall as ExperimentVerdict["call"] }
+              : {}),
+            count:
+              typeof correction.count === "number" && correction.count >= 1
+                ? Math.min(Math.floor(correction.count), 99)
+                : 1,
+          },
+        }
+      : {}),
     ...(hasVerdict
       ? {
           verdict: {

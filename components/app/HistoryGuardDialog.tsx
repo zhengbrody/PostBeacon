@@ -7,24 +7,28 @@ import {
   historyGuardCopy,
   type HistoryAtRisk,
   type HistoryGuardAction,
+  type ProductChange,
 } from "@/lib/historyGuard";
 
 /**
  * Asked before a rebuilt strategy or a re-analysis replaces a plan that has
- * published experiments. Keeping the history is the default and the Esc key.
+ * published experiments, and before a project is analysed from another site.
+ * Keeping what is there is the default and the Esc key.
  */
 export function HistoryGuardDialog({
   action,
   risk,
+  change,
   onKeep,
   onProceed,
 }: {
   action: HistoryGuardAction;
-  risk: HistoryAtRisk;
+  risk: HistoryAtRisk | null;
+  change?: ProductChange | null;
   onKeep: () => void;
   onProceed: () => void;
 }) {
-  const copy = historyGuardCopy(action, risk);
+  const copy = historyGuardCopy(action, risk, change);
   const keepRef = useRef<HTMLButtonElement>(null);
   const proceedRef = useRef<HTMLButtonElement>(null);
 
