@@ -27,6 +27,7 @@ import { postTaskId } from "@/lib/experimentIdentity";
 import { ReviewTab } from "@/components/app/results/ReviewTab";
 import { CampaignsList } from "@/components/app/results/CampaignsList";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { PrimaryScope } from "@/components/ui/PrimaryScope";
 import { deriveCampaigns, type CampaignTarget } from "@/lib/campaigns";
 import { DemoGuide, type DemoGuideStep } from "@/components/app/DemoGuide";
 import { PublishDialog, type PublishDetails } from "@/components/app/results/PublishDialog";
@@ -895,7 +896,17 @@ function ResultsWorkspace({
           status={status}
           openSignal={todayJump?.id === id ? todayJump.count : 0}
         >
-          {card}
+          {/* Filled only when this card is Home's task, open in place. */}
+          <PrimaryScope
+            allowed={
+              status.attention &&
+              move.target.surface === "today" &&
+              "tool" in move.target &&
+              move.target.tool === id
+            }
+          >
+            {card}
+          </PrimaryScope>
         </ToolDisclosure>
       </div>
     );
@@ -1098,376 +1109,385 @@ function ResultsWorkspace({
   );
 
   return (
-    <div className="space-y-6">
-      {/* On Home the strip is placed by the page: under the task on a phone. */}
-      {(surface !== "today" || printing) && exampleStrip}
+    // While the record dialog is open it is the screen: nothing behind it is filled.
+    <PrimaryScope allowed={!publishFor}>
+      <div className="space-y-6">
+        {/* On Home the strip is placed by the page: under the task on a phone. */}
+        {(surface !== "today" || printing) && exampleStrip}
 
-      {result.failures && result.failures.length > 0 && (
-        <FailuresCard
-          failures={result.failures}
-          loading={loading}
-          onRetry={demo ? () => demoOnlyNotice("Live generation") : onRetryFailed}
-        />
-      )}
-
-      {surface === "agent" && !printing && (
-        <AgentCenter
-          decision={decision}
-          launchDate={launchDate}
-          strategy={strategy}
-          result={result}
-          workspace={workspace}
-          profile={profile}
-          facts={facts}
-          memory={memory}
-          productUrl={productUrl}
-          analysisReceipt={analysisReceipt}
-          growthAgent={growthAgent}
-          weeklyTask={weeklyTask}
-          outreach={outreach}
-          round={round}
-          loading={loading}
-          loadingMessage={loadingMessage}
-          demo={demo}
-          now={now}
-          mission={standingMission}
-          switchStatus={
-            tools.agentTools === "ready" && !onRefused
-              ? { publishing: publishingStatus.text, dailyResearch: dailyStatus.text }
-              : undefined
-          }
-          copilotAvailable={!demo && !onRefused && Boolean(profile && strategy)}
-          onOpenMove={openMove}
-          onSkipMove={skipMove}
-          onCancelPlanned={onCancelPlanned}
-          onClearResearch={onClearOpportunityResearch}
-          onReviewAgent={onReviewAgent}
-          onSetGoal={onCompleteSetup}
-          onRefused={onRefused}
-          onOpenHome={() => setSurface("today")}
-          onPrefill={({ tool, text }) => prefillTool(tool, text)}
-          onAskCopilot={(prompt) => onAskCopilot(prompt)}
-          plan={agentSurface}
-        />
-      )}
-
-      {surface === "today" && !printing && (
-        <TodayTab
-          exampleStrip={exampleStrip}
-          taskCardOpen={
-            move.target.surface === "today" &&
-            "tool" in move.target &&
-            toolStatuses[move.target.tool].attention
-          }
-          week={week}
-          activity={withToolAttention(
-            activity,
-            agentToolAttention(tools, toolStatuses).filter(
-              // Home's own task is not listed a second time as waiting.
-              (tool) => !(move.target.surface === "agent" && move.target.tool === tool.id)
-            )
-          )}
-          update={
-            // Read-only: there is nothing to start, so the entry is not offered.
-            !onRefused && tools.today.some((row) => row.id === "round")
-              ? {
-                  inProgress: Boolean(openRound),
-                  onStart: (change) => {
-                    prefillTool("round", change);
-                    openTool("round");
-                  },
-                  onContinue: () => openTool("round"),
-                }
-              : undefined
-          }
-          move={move}
-          recommended={
-            focusedMove && focusedMove.id !== decision.primary.id
-              ? decision.primary
-              : undefined
-          }
-          alternatives={decision.alternatives}
-          later={decision.later}
-          onBackToRecommended={() => setFocusedMoveId(undefined)}
-          onOpenMove={openMove}
-          draftFocusSignal={draftFocus}
-          onSelectDraft={onSelectDraft}
-          productName={profile?.name}
-          primaryGoal={profile?.conversionGoal}
-          successContract={workspace.successContract}
-          productUrl={productUrl}
-          primaryPlan={primaryPlan}
-          currentTrialContextKey={currentTrialContextKey}
-          trialPlans={workspace.plannedExperiments}
-          bannedClaims={memory.bannedClaims}
-          onPreparePlanned={onPreparePlanned}
-          facts={facts}
-          profile={profile}
-          loading={loading}
-          onPublish={requestPublish}
-          onRecord={(a) => {
-            if (a.experimentId && a.checkpoint) {
-              setOutcomeFor({ experimentId: a.experimentId, checkpoint: a.checkpoint });
-            }
-          }}
-          onSkip={skipMove}
-          onDoneCustom={doneCustom}
-          onOpenContent={() => setSurface("plan")}
-          onOpenResults={() => setSurface("results")}
-          onOpenAgent={() => setSurface("agent")}
-          onAskCopilot={(action, direction, postIdx) => {
-            if (demo) return demoOnlyNotice("Copilot");
-            onAskCopilot(
-              direction
-                ? `My current next step is “${action.title}”. ${direction} Use evidence from my plan and propose only changes I can review before applying.`
-                : `Help me with my current next step: “${action.title}”. Explain the sharpest way to do it for this product, use evidence from my plan, and propose only changes I can review before applying.`,
-              action.platformId,
-              postIdx
-            );
-          }}
-          onProposeRewrite={
-            demo
-              ? () => {
-                  demoOnlyNotice("A rewrite");
-                  return Promise.resolve(null);
-                }
-              : onProposeRewrite
-          }
-          onUpdatePost={onUpdatePost}
-          primaryContent={primaryContent}
-          primaryRecommendation={
-            primaryPlan && primaryRecommendation
-              ? {
-                  ...primaryRecommendation,
-                  angle: primaryPlan.angle,
-                  venue: primaryPlan.venue,
-                }
-              : primaryRecommendation
-          }
-          posted={posted}
-          activeExperiment={activeExperiment}
-          moveExperiment={moveExperiment}
-          explainer={explainer}
-          notice={notice}
-          onDismissNotice={() => setNotice(null)}
-          recordEditor={recordEditor}
-          onRecordEarly={(experiment) =>
-            setOutcomeFor({ experimentId: experiment.id, checkpoint: "manual" })
-          }
-          moveScope={moveScope.count}
-        />
-      )}
-
-      {surface === "today" && !printing && plannedCount > 0 && (
-        <Disclosure label={`Up next (${plannedCount})`} className="no-print bg-surface/40">
-          <div className="p-3 sm:p-4">{plannedQueue}</div>
-        </Disclosure>
-      )}
-
-      {surface === "today" && !printing && tools.today.length > 0 && (
-        <section aria-labelledby="today-tools" className="no-print space-y-2">
-          <h2 id="today-tools" className="text-base font-semibold text-neutral-100">
-            More tools
-          </h2>
-          {tools.today.map(toolRow)}
-        </section>
-      )}
-
-      {/* Mounted on every surface and shown on Agent: a tool's work and its
-          status are not lost when the founder looks at Today. */}
-      {!printing && (
-        <section
-          aria-labelledby="agent-tools"
-          hidden={surface !== "agent"}
-          className="no-print space-y-2"
-        >
-          <h2 id="agent-tools" className="text-xs font-semibold text-neutral-400">
-            Agent tools
-          </h2>
-          {onRefused ? (
-            // These tools hold server state and can spend requests of their own.
-            <p className="rounded-xl border border-line px-4 py-3 text-sm text-neutral-400">
-              Agent tools are off while this project is read-only. Reload the page to use
-              them.
-            </p>
-          ) : tools.agentTools === "ready" ? (
-            tools.agent.map(toolRow)
-          ) : (
-            <Card
-              ref={agentSetup}
-              tabIndex={-1}
-              aria-label="Agent setup"
-              className="p-5 sm:p-6"
-            >
-              <p className="text-xs font-semibold text-accent-300">Agent</p>
-              <h3 className="mt-2 text-xl font-semibold">
-                Give your next post a clear goal
-              </h3>
-              <p className="my-3 text-sm text-neutral-400">
-                {tools.agentTools === "needs-setup"
-                  ? "This saved plan needs a product profile and success definition before preparing a trial invitation. Your old plan is preserved."
-                  : "Save this project to your account before starting a persistent task. No research runs in the background yet."}
-              </p>
-              {tools.agentTools === "needs-setup" ? (
-                <Button variant="outline" onClick={onCompleteSetup}>
-                  Finish setup →
-                </Button>
-              ) : (
-                <Button variant="outline" onClick={() => void onSaveProject()}>
-                  Save project first →
-                </Button>
-              )}
-            </Card>
-          )}
-        </section>
-      )}
-
-      {surface === "plan" && !printing && (
-        <>
-          <h1 className="text-xl font-semibold text-neutral-50">Campaigns</h1>
-          <CampaignsList
-            campaigns={campaigns}
-            upNext={plannedCount > 0 ? plannedQueue : undefined}
-            onOpen={openCampaign}
+        {result.failures && result.failures.length > 0 && (
+          <FailuresCard
+            failures={result.failures}
+            loading={loading}
+            onRetry={demo ? () => demoOnlyNotice("Live generation") : onRetryFailed}
           />
-          {/* The strategy report and every channel's drafts: kept whole, below. */}
-          <Disclosure
-            label="Strategy and all drafts"
-            open={libraryOpen}
-            onOpenChange={setLibraryOpen}
-          >
-            <div className="p-4 sm:p-5">{planReport}</div>
-          </Disclosure>
-        </>
-      )}
-      {printing && planReport}
+        )}
 
-      {/* Results: what happened first (the week, the live post, the history),
-          then what to do about it. The recommendation is the one decision. */}
-      {surface === "results" && !printing && (
-        <>
-          <ProgressSummary
-            view={derivedToday}
-            figures={week}
-            emailRemindersAvailable={emailRemindersAvailable}
-            emailRemindersEnabled={workspace.reminderPreferences?.email === true}
-            onToggleEmailReminders={(enabled) =>
-              onToggleEmailReminders(
-                enabled,
-                typeof Intl !== "undefined"
-                  ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                  : undefined
-              )
-            }
-          />
-          <TimelineTab
+        {surface === "agent" && !printing && (
+          <AgentCenter
+            decision={decision}
+            launchDate={launchDate}
+            strategy={strategy}
+            result={result}
             workspace={workspace}
+            profile={profile}
+            facts={facts}
+            memory={memory}
+            productUrl={productUrl}
+            analysisReceipt={analysisReceipt}
+            growthAgent={growthAgent}
+            weeklyTask={weeklyTask}
+            outreach={outreach}
+            round={round}
+            loading={loading}
+            loadingMessage={loadingMessage}
+            demo={demo}
+            now={now}
+            mission={standingMission}
+            switchStatus={
+              tools.agentTools === "ready" && !onRefused
+                ? { publishing: publishingStatus.text, dailyResearch: dailyStatus.text }
+                : undefined
+            }
+            copilotAvailable={!demo && !onRefused && Boolean(profile && strategy)}
+            onOpenMove={openMove}
+            onSkipMove={skipMove}
+            onCancelPlanned={onCancelPlanned}
+            onClearResearch={onClearOpportunityResearch}
+            onReviewAgent={onReviewAgent}
+            onSetGoal={onCompleteSetup}
+            onRefused={onRefused}
+            onOpenHome={() => setSurface("today")}
+            onPrefill={({ tool, text }) => prefillTool(tool, text)}
+            onAskCopilot={(prompt) => onAskCopilot(prompt)}
+            plan={agentSurface}
+          />
+        )}
+
+        {surface === "today" && !printing && (
+          <TodayTab
+            exampleStrip={exampleStrip}
+            taskCardOpen={
+              move.target.surface === "today" &&
+              "tool" in move.target &&
+              toolStatuses[move.target.tool].attention
+            }
+            week={week}
+            activity={withToolAttention(
+              activity,
+              agentToolAttention(tools, toolStatuses).filter(
+                // Home's own task is not listed a second time as waiting.
+                (tool) => !(move.target.surface === "agent" && move.target.tool === tool.id)
+              )
+            )}
+            update={
+              // Read-only: there is nothing to start, so the entry is not offered.
+              !onRefused && tools.today.some((row) => row.id === "round")
+                ? {
+                    inProgress: Boolean(openRound),
+                    onStart: (change) => {
+                      prefillTool("round", change);
+                      openTool("round");
+                    },
+                    onContinue: () => openTool("round"),
+                  }
+                : undefined
+            }
+            move={move}
+            recommended={
+              focusedMove && focusedMove.id !== decision.primary.id
+                ? decision.primary
+                : undefined
+            }
+            alternatives={decision.alternatives}
+            later={decision.later}
+            onBackToRecommended={() => setFocusedMoveId(undefined)}
+            onOpenMove={openMove}
+            draftFocusSignal={draftFocus}
+            onSelectDraft={onSelectDraft}
+            productName={profile?.name}
+            primaryGoal={profile?.conversionGoal}
+            successContract={workspace.successContract}
+            productUrl={productUrl}
+            primaryPlan={primaryPlan}
+            currentTrialContextKey={currentTrialContextKey}
+            trialPlans={workspace.plannedExperiments}
+            bannedClaims={memory.bannedClaims}
+            onPreparePlanned={onPreparePlanned}
+            facts={facts}
+            profile={profile}
+            loading={loading}
+            onPublish={requestPublish}
+            onRecord={(a) => {
+              if (a.experimentId && a.checkpoint) {
+                setOutcomeFor({ experimentId: a.experimentId, checkpoint: a.checkpoint });
+              }
+            }}
+            onSkip={skipMove}
+            onDoneCustom={doneCustom}
+            onOpenContent={() => setSurface("plan")}
+            onOpenResults={() => setSurface("results")}
+            onOpenAgent={() => setSurface("agent")}
+            onAskCopilot={(action, direction, postIdx) => {
+              if (demo) return demoOnlyNotice("Copilot");
+              onAskCopilot(
+                direction
+                  ? `My current next step is “${action.title}”. ${direction} Use evidence from my plan and propose only changes I can review before applying.`
+                  : `Help me with my current next step: “${action.title}”. Explain the sharpest way to do it for this product, use evidence from my plan, and propose only changes I can review before applying.`,
+                action.platformId,
+                postIdx
+              );
+            }}
+            onProposeRewrite={
+              demo
+                ? () => {
+                    demoOnlyNotice("A rewrite");
+                    return Promise.resolve(null);
+                  }
+                : onProposeRewrite
+            }
+            onUpdatePost={onUpdatePost}
+            primaryContent={primaryContent}
+            primaryRecommendation={
+              primaryPlan && primaryRecommendation
+                ? {
+                    ...primaryRecommendation,
+                    angle: primaryPlan.angle,
+                    venue: primaryPlan.venue,
+                  }
+                : primaryRecommendation
+            }
+            posted={posted}
             activeExperiment={activeExperiment}
-            explainer={followUpExperiment ? undefined : explainer}
-            onOpenResult={(experimentId, checkpoint) => {
-              setOutcomeFor({ experimentId, checkpoint });
-              setSurface("today");
+            moveExperiment={moveExperiment}
+            explainer={explainer}
+            notice={notice}
+            onDismissNotice={() => setNotice(null)}
+            recordEditor={recordEditor}
+            onRecordEarly={(experiment) =>
+              setOutcomeFor({ experimentId: experiment.id, checkpoint: "manual" })
+            }
+            moveScope={moveScope.count}
+          />
+        )}
+
+        {surface === "today" && !printing && plannedCount > 0 && (
+          <Disclosure
+            label={`Up next (${plannedCount})`}
+            className="no-print bg-surface/40"
+          >
+            <div className="p-3 sm:p-4">{plannedQueue}</div>
+          </Disclosure>
+        )}
+
+        {surface === "today" && !printing && tools.today.length > 0 && (
+          <section aria-labelledby="today-tools" className="no-print space-y-2">
+            <h2 id="today-tools" className="text-base font-semibold text-neutral-100">
+              More tools
+            </h2>
+            {tools.today.map(toolRow)}
+          </section>
+        )}
+
+        {/* Mounted on every surface and shown on Agent: a tool's work and its
+          status are not lost when the founder looks at Today. */}
+        {!printing && (
+          <section
+            aria-labelledby="agent-tools"
+            hidden={surface !== "agent"}
+            className="no-print space-y-2"
+          >
+            <h2 id="agent-tools" className="text-[13px] font-semibold text-neutral-400">
+              Agent tools
+            </h2>
+            {/* The Agent page's filled button is its first waiting item's. */}
+            <PrimaryScope allowed={false}>
+              {onRefused ? (
+                // These tools hold server state and can spend requests of their own.
+                <p className="rounded-xl border border-line px-4 py-3 text-sm text-neutral-400">
+                  Agent tools are off while this project is read-only. Reload the page to
+                  use them.
+                </p>
+              ) : tools.agentTools === "ready" ? (
+                tools.agent.map(toolRow)
+              ) : (
+                <Card
+                  ref={agentSetup}
+                  tabIndex={-1}
+                  aria-label="Agent setup"
+                  className="p-5 sm:p-6"
+                >
+                  <p className="text-xs font-semibold text-accent-300">Agent</p>
+                  <h3 className="mt-2 text-xl font-semibold">
+                    Give your next post a clear goal
+                  </h3>
+                  <p className="my-3 text-sm text-neutral-400">
+                    {tools.agentTools === "needs-setup"
+                      ? "This saved plan needs a product profile and success definition before preparing a trial invitation. Your old plan is preserved."
+                      : "Save this project to your account before starting a persistent task. No research runs in the background yet."}
+                  </p>
+                  {tools.agentTools === "needs-setup" ? (
+                    <Button variant="outline" onClick={onCompleteSetup}>
+                      Finish setup →
+                    </Button>
+                  ) : (
+                    <Button variant="outline" onClick={() => void onSaveProject()}>
+                      Save project first →
+                    </Button>
+                  )}
+                </Card>
+              )}
+            </PrimaryScope>
+          </section>
+        )}
+
+        {surface === "plan" && !printing && (
+          <>
+            <h1 className="text-xl font-semibold text-neutral-50">Campaigns</h1>
+            <CampaignsList
+              campaigns={campaigns}
+              upNext={plannedCount > 0 ? plannedQueue : undefined}
+              onOpen={openCampaign}
+            />
+            {/* The strategy report and every channel's drafts: kept whole, below. */}
+            <Disclosure
+              label="Strategy and all drafts"
+              open={libraryOpen}
+              onOpenChange={setLibraryOpen}
+            >
+              <div className="p-4 sm:p-5">{planReport}</div>
+            </Disclosure>
+          </>
+        )}
+        {printing && planReport}
+
+        {/* Results: what happened first (the week, the live post, the history),
+          then what to do about it. The recommendation is the one decision. */}
+        {surface === "results" && !printing && (
+          <>
+            <ProgressSummary
+              view={derivedToday}
+              figures={week}
+              emailRemindersAvailable={emailRemindersAvailable}
+              emailRemindersEnabled={workspace.reminderPreferences?.email === true}
+              onToggleEmailReminders={(enabled) =>
+                onToggleEmailReminders(
+                  enabled,
+                  typeof Intl !== "undefined"
+                    ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                    : undefined
+                )
+              }
+            />
+            <TimelineTab
+              workspace={workspace}
+              activeExperiment={activeExperiment}
+              explainer={followUpExperiment ? undefined : explainer}
+              onOpenResult={(experimentId, checkpoint) => {
+                setOutcomeFor({ experimentId, checkpoint });
+                setSurface("today");
+              }}
+            />
+            {followUpExperiment && (
+              <NextExperimentChoices
+                experiment={followUpExperiment}
+                evidenceState={
+                  memory.angles.find((item) => item.experimentId === followUpExperiment.id)
+                    ?.evidenceState
+                }
+                step={afterResult(followUpExperiment, workspace, new Date())}
+                openSignal={followUpOpen}
+                explain
+                strategy={strategy}
+                queue={workspace.plannedExperiments ?? []}
+                loading={loading}
+                onPlan={(plan) => {
+                  onPlanExperiment(plan);
+                  setOutcomeFor(null);
+                  setSurface("today");
+                  setNotice({
+                    title: "Next post chosen",
+                    detail:
+                      "Your choice is saved. Prepare the draft when you are ready; you still post it yourself.",
+                  });
+                }}
+                onStop={() => onStopExperiment(followUpExperiment.id)}
+              />
+            )}
+            <ReviewTab
+              workspace={workspace}
+              strategy={strategy}
+              decision={decision}
+              onOpenMove={openMove}
+            />
+          </>
+        )}
+
+        {publishFor && publishContent && profile && (
+          <PublishDialog
+            key={`${publishFor.platformId}:${publishFor.postIdx}`}
+            recording={Boolean(pendingPublish)}
+            content={publishContent}
+            facts={facts}
+            profile={profile}
+            bannedClaims={memory.bannedClaims}
+            currentTrialContextKey={currentTrialContextKey}
+            trialPlans={workspace.plannedExperiments}
+            successContract={
+              workspace.plannedExperiments?.find(
+                (item) => item.id === publishFor.plannedExperimentId
+              )?.successContract ?? workspace.successContract
+            }
+            rec={strategy?.recommendations.find(
+              (r) => r.platformId === publishFor.platformId
+            )}
+            defaultPostIdx={publishFor.postIdx}
+            lockedDraft={Boolean(publishFor.plannedExperimentId)}
+            trial={
+              workspace.plannedExperiments?.find(
+                (item) => item.id === publishFor.plannedExperimentId
+              )?.opportunity
+            }
+            publishedPostIndices={workspace.experiments
+              .filter((item) => item.platformId === publishFor.platformId)
+              .map((item) => item.postIdx)}
+            initialVariable={
+              workspace.plannedExperiments?.find(
+                (item) => item.id === publishFor.plannedExperimentId
+              )?.variable
+            }
+            initialCommunity={
+              workspace.plannedExperiments?.find(
+                (item) => item.id === publishFor.plannedExperimentId
+              )?.venue
+            }
+            initialAngle={
+              workspace.plannedExperiments?.find(
+                (item) => item.id === publishFor.plannedExperimentId
+              )?.angle
+            }
+            heldConstant={
+              workspace.plannedExperiments?.find(
+                (item) => item.id === publishFor.plannedExperimentId
+              )?.heldConstant
+            }
+            sourceExperiment={workspace.experiments.find(
+              (item) =>
+                item.id ===
+                workspace.plannedExperiments?.find(
+                  (plan) => plan.id === publishFor.plannedExperimentId
+                )?.sourceExperimentId
+            )}
+            demo={demo}
+            onConfirm={confirmPublish}
+            onClose={() => {
+              setPublishFor(null);
+              setPendingPublish(undefined);
             }}
           />
-          {followUpExperiment && (
-            <NextExperimentChoices
-              experiment={followUpExperiment}
-              evidenceState={
-                memory.angles.find((item) => item.experimentId === followUpExperiment.id)
-                  ?.evidenceState
-              }
-              step={afterResult(followUpExperiment, workspace, new Date())}
-              openSignal={followUpOpen}
-              explain
-              strategy={strategy}
-              queue={workspace.plannedExperiments ?? []}
-              loading={loading}
-              onPlan={(plan) => {
-                onPlanExperiment(plan);
-                setOutcomeFor(null);
-                setSurface("today");
-                setNotice({
-                  title: "Next post chosen",
-                  detail:
-                    "Your choice is saved. Prepare the draft when you are ready; you still post it yourself.",
-                });
-              }}
-              onStop={() => onStopExperiment(followUpExperiment.id)}
-            />
-          )}
-          <ReviewTab
-            workspace={workspace}
-            strategy={strategy}
-            decision={decision}
-            onOpenMove={openMove}
-          />
-        </>
-      )}
-
-      {publishFor && publishContent && profile && (
-        <PublishDialog
-          key={`${publishFor.platformId}:${publishFor.postIdx}`}
-          recording={Boolean(pendingPublish)}
-          content={publishContent}
-          facts={facts}
-          profile={profile}
-          bannedClaims={memory.bannedClaims}
-          currentTrialContextKey={currentTrialContextKey}
-          trialPlans={workspace.plannedExperiments}
-          successContract={
-            workspace.plannedExperiments?.find(
-              (item) => item.id === publishFor.plannedExperimentId
-            )?.successContract ?? workspace.successContract
-          }
-          rec={strategy?.recommendations.find(
-            (r) => r.platformId === publishFor.platformId
-          )}
-          defaultPostIdx={publishFor.postIdx}
-          lockedDraft={Boolean(publishFor.plannedExperimentId)}
-          trial={
-            workspace.plannedExperiments?.find(
-              (item) => item.id === publishFor.plannedExperimentId
-            )?.opportunity
-          }
-          publishedPostIndices={workspace.experiments
-            .filter((item) => item.platformId === publishFor.platformId)
-            .map((item) => item.postIdx)}
-          initialVariable={
-            workspace.plannedExperiments?.find(
-              (item) => item.id === publishFor.plannedExperimentId
-            )?.variable
-          }
-          initialCommunity={
-            workspace.plannedExperiments?.find(
-              (item) => item.id === publishFor.plannedExperimentId
-            )?.venue
-          }
-          initialAngle={
-            workspace.plannedExperiments?.find(
-              (item) => item.id === publishFor.plannedExperimentId
-            )?.angle
-          }
-          heldConstant={
-            workspace.plannedExperiments?.find(
-              (item) => item.id === publishFor.plannedExperimentId
-            )?.heldConstant
-          }
-          sourceExperiment={workspace.experiments.find(
-            (item) =>
-              item.id ===
-              workspace.plannedExperiments?.find(
-                (plan) => plan.id === publishFor.plannedExperimentId
-              )?.sourceExperimentId
-          )}
-          demo={demo}
-          onConfirm={confirmPublish}
-          onClose={() => {
-            setPublishFor(null);
-            setPendingPublish(undefined);
-          }}
-        />
-      )}
-    </div>
+        )}
+      </div>
+    </PrimaryScope>
   );
 }
 

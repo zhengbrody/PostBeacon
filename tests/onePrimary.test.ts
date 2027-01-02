@@ -227,3 +227,89 @@ describe("the move card's floating button", () => {
     );
   });
 });
+
+describe("one filled button, in the states the review found (M30 review)", () => {
+  const filledIn = (root: ParentNode) =>
+    [...root.querySelectorAll("button,a")]
+      .filter(
+        (node) =>
+          !node.closest("[hidden]") &&
+          !node.closest("details:not([open])") &&
+          !node.closest("[inert]") &&
+          node.className.includes("bg-accent-600 text-white")
+      )
+      .map((node) => node.textContent);
+  /** Opens every closed row on screen, as a founder exploring would. */
+  const openRows = async (container: HTMLElement) => {
+    for (let pass = 0; pass < 3; pass += 1) {
+      const closed = [
+        ...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]'),
+      ].filter((node) => !node.closest("[hidden]") && !node.disabled);
+      if (!closed.length) return;
+      for (const row of closed) await act(async () => row.click());
+    }
+  };
+  const handedOver = {
+    ...round,
+    status: "confirmed" as const,
+    invitation: {
+      publicPost: "CSV export is live. Try one report and tell me if the columns match.",
+      directMessage: "I added CSV export. Could you try one report?",
+      source: "manual" as const,
+    },
+    handoff: { postedAt: ago(30) },
+  };
+
+  it("an open update and a due check together", async () => {
+    const { filled } = await show(
+      {
+        workspace: ws([exp(25)], { rounds: [round] }),
+        round: { ...idleRound(), round },
+      },
+      "today"
+    );
+    expect(filled).toEqual(["Add 24h results"]);
+  });
+
+  it("a due update check-in as Home's task has the filled button", async () => {
+    const { filled } = await show(
+      {
+        workspace: ws([], { rounds: [handedOver] }),
+        round: { ...idleRound(), round: handedOver },
+      },
+      "today"
+    );
+    expect(filled).toHaveLength(1);
+  });
+
+  it.each([
+    ["Home", {}, "today"],
+    ["Home, a check due", { workspace: ws([exp(25)]) }, "today"],
+    ["the example's Agent page", { demo: true }, "agent"],
+    ["Agent, a check due", { workspace: ws([exp(25)]) }, "agent"],
+  ])("%s with every row opened", async (_, patch, surface) => {
+    const { container } = await show(patch, surface);
+    await openRows(container);
+    expect(filledIn(container).length).toBeLessThanOrEqual(1);
+  });
+
+  it("the record dialog over the question row", async () => {
+    const { container } = await show({}, "today");
+    const press = async (label: string) => {
+      const node = [...container.querySelectorAll("button")].find(
+        (item) => !item.closest("[hidden]") && item.textContent?.startsWith(label)
+      );
+      if (!node) throw new Error(`Missing ${label}`);
+      await act(async () => node.click());
+    };
+    vi.spyOn(window, "open").mockReturnValue(null);
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => {}) } });
+    await press("Review & open X");
+    await press("Yes, record this post");
+    vi.restoreAllMocks();
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    // The question row is still on the page behind, and is not filled.
+    expect(container.textContent).toContain("Did you publish it?");
+    expect(filledIn(container)).toEqual(["Record this post"]);
+  });
+});

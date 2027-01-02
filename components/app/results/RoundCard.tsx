@@ -575,7 +575,13 @@ function CheckInForm({
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button touch size="sm" type="submit">
+        {/* An early note is optional; a due check-in is the card's one task. */}
+        <Button
+          touch
+          size="sm"
+          type="submit"
+          variant={checkpoint === "early" ? "outline" : "primary"}
+        >
           {checkpoint === "early" ? "Save early note" : "Save check-in"}
         </Button>
         <Button
@@ -693,6 +699,12 @@ function ConfirmedRound({
   const recorded = round.handoff?.postedAt;
   // Once posted or sent it is kept as it went out, so it cannot be reopened.
   const handedOver = Boolean(recorded || round.handoff?.sentAt);
+  // One filled button in the card: a due check-in, else recording the public
+  // post, else recording the message.
+  const checkInDue = roundCheckInStates(round, controller.now).some(
+    (item) => item.state === "due"
+  );
+  const postOpen = Boolean(invitation.publicPost) && !recorded;
 
   return (
     <>
@@ -778,6 +790,7 @@ function ConfirmedRound({
                     <Button
                       touch
                       size="sm"
+                      variant={checkInDue ? "outline" : "primary"}
                       disabled={!posted}
                       onClick={() =>
                         controller.send({
@@ -815,6 +828,7 @@ function ConfirmedRound({
               <Button
                 touch
                 size="sm"
+                variant={checkInDue || postOpen ? "outline" : "primary"}
                 disabled={!sent}
                 onClick={() =>
                   controller.send({ type: "mark-sent", confirmed: sent, ...bound() })
