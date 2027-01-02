@@ -396,6 +396,7 @@ function AppFlow({
     loading: f.loading,
     failed: Boolean(f.error) || Boolean(f.paywall),
     run: runAgentStep,
+    scope: `${ownerId ?? ""}:${f.workspaceEpoch}:${f.demo}`,
   });
 
   const [diagnoseJump, setDiagnoseJump] = useState<{ id: ToolId; count: number } | null>(
