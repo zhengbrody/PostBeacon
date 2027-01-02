@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabase/client";
+import { OUTCOME_METRICS } from "./successContract";
 import type { AgentRun, AgentRunList } from "./agentRuns";
 import type {
   BufferConnectionCommand,
@@ -122,31 +123,67 @@ async function postGuest<T>(path: string, body: unknown, signal?: AbortSignal): 
 
 // Single typed surface for the browser → server calls. Keeps fetch boilerplate
 // out of components and the hook.
-/** Bound model context without changing durable/exported project history. */
+/**
+ * What a Copilot request may carry out of the browser: an allowlist, field by
+ * field, matching what the server's schema reads (lib/validate.ts). Anything
+ * else in the workspace stays here by default — the weekly task, contacts,
+ * invitations, earlier plans, the audit log, research, reminder settings, and
+ * every field a later version adds — until someone lists it below on purpose.
+ * Durable and exported project history is not changed by this.
+ */
 export function boundedCopilotRequest(body: CopilotRequest): CopilotRequest {
+  const workspace = body.workspace;
   return {
-    ...body,
-    workspace: body.workspace
+    provider: body.provider,
+    profile: body.profile,
+    strategy: body.strategy,
+    result: body.result,
+    facts: body.facts,
+    workspace: workspace
       ? {
-          ...body.workspace,
-          experiments: body.workspace.experiments.slice(-30).map((experiment) => ({
-            ...experiment,
-            outcomes: experiment.outcomes.slice(-6),
+          successContract: workspace.successContract,
+          plannedExperiments: workspace.plannedExperiments,
+          experiments: workspace.experiments.slice(-30).map((experiment) => ({
+            id: experiment.id,
+            platformId: experiment.platformId,
+            platformName: experiment.platformName,
+            community: experiment.community,
+            angle: experiment.angle,
+            variant: experiment.variant,
+            hypothesis: experiment.hypothesis,
+            trackedUrl: experiment.trackedUrl,
+            publishedAt: experiment.publishedAt,
+            status: experiment.status,
+            postIdx: experiment.postIdx,
+            plannedExperimentId: experiment.plannedExperimentId,
+            snapshot: experiment.snapshot,
+            successContract: experiment.successContract,
+            verdict: experiment.verdict,
+            outcomes: experiment.outcomes.slice(-6).map((outcome) => ({
+              id: outcome.id,
+              checkpoint: outcome.checkpoint,
+              recordedAt: outcome.recordedAt,
+              ...Object.fromEntries(
+                OUTCOME_METRICS.flatMap((metric) =>
+                  outcome[metric] === undefined ? [] : [[metric, outcome[metric]]]
+                )
+              ),
+              unavailableMetrics: outcome.unavailableMetrics,
+              invalidatedReason: outcome.invalidatedReason,
+              qualitativeFeedback: outcome.qualitativeFeedback,
+              verdict: outcome.verdict,
+            })),
           })),
           taskLog: [],
-          // Earlier plans are the founder's record, not context for this one.
-          archivedExperiments: undefined,
-          auditLog: [],
-          opportunityResearch: undefined,
-          // The weekly task is sent only by its own explicit planning request.
-          weeklyTask: undefined,
-          weeklyTaskHistory: undefined,
-          // People the founder contacts are never model context for Copilot.
-          outreach: undefined,
-          // An invitation is sent only by its own explicit drafting request.
-          rounds: undefined,
         }
       : undefined,
+    memory: body.memory,
+    launchDate: body.launchDate,
+    action: body.action,
+    question: body.question,
+    targetPlatformId: body.targetPlatformId,
+    targetPostIdx: body.targetPostIdx,
+    history: body.history,
   };
 }
 
