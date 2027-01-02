@@ -152,7 +152,13 @@ export interface WeekFigure {
 export interface WeekFigures {
   /** What the founder recorded as posted or sent. A real count, so 0 is 0. */
   published: number;
+  /** Replies entered on a post's result or an update's check-in. */
   replies: WeekFigure;
+  /**
+   * Contacts the founder marked as replied. Shown beside Replies and never
+   * added to it: the same reply may also be in an update's check-in.
+   */
+  contactReplies: number;
   /** People who tried it: entered on an update's check-in only. */
   trials: WeekFigure;
   /** No record holds this, so it is always "Not recorded". */
@@ -165,31 +171,44 @@ export interface WeekFigures {
 
 const WEEK = 7 * 24 * HOUR;
 
+type InWindow = (iso: string | undefined) => boolean;
+const checkpointOrder = (checkpoint: string) =>
+  checkpoint === "72h" ? 2 : checkpoint === "24h" ? 1 : 0;
+const newestFirst = <T extends { checkpoint: string; recordedAt: string }>(entries: T[]) =>
+  [...entries].sort(
+    (a, b) =>
+      checkpointOrder(b.checkpoint) - checkpointOrder(a.checkpoint) ||
+      (a.recordedAt < b.recordedAt ? 1 : -1)
+  );
+
 /**
- * The newest entry that carries `field`. The numbers of one post are running
- * totals (the 72h read includes the 24h one), so only one read per post is
- * used and the two checks are never added up.
+ * The newest entry of this week that carries `field`. The numbers of one post
+ * are running totals (the 72h read includes the 24h one), so only one read per
+ * post is used and the two checks are never added up. An entry made before
+ * the window is not this week's number, and one the founder set aside as not
+ * counted is not a number at all.
  */
 function latestOutcomeValue(
   experiment: Experiment,
-  field: "replies" | "signups" | "revenue"
+  field: "replies" | "signups" | "revenue",
+  inWindow: InWindow
 ): number | null {
-  const order = (outcome: Outcome) =>
-    outcome.checkpoint === "72h" ? 2 : outcome.checkpoint === "24h" ? 1 : 0;
-  const read = [...experiment.outcomes]
-    .sort(
-      (a, b) => order(b) - order(a) || (a.recordedAt < b.recordedAt ? 1 : -1) // newest first
+  const read = newestFirst(
+    experiment.outcomes.filter(
+      (outcome: Outcome) => inWindow(outcome.recordedAt) && !outcome.invalidatedReason
     )
-    .find((outcome) => typeof outcome[field] === "number");
+  ).find((outcome) => typeof outcome[field] === "number");
   return read ? (read[field] as number) : null;
 }
 
-function latestCheckInValue(round: Round, field: "replies" | "tried"): number | null {
-  const order = (entry: RoundCheckIn) =>
-    entry.checkpoint === "72h" ? 2 : entry.checkpoint === "24h" ? 1 : 0;
-  const read = [...(round.checkIns ?? [])]
-    .sort((a, b) => order(b) - order(a) || (a.recordedAt < b.recordedAt ? 1 : -1))
-    .find((entry) => typeof entry[field] === "number");
+function latestCheckInValue(
+  round: Round,
+  field: "replies" | "tried",
+  inWindow: InWindow
+): number | null {
+  const read = newestFirst(
+    (round.checkIns ?? []).filter((entry: RoundCheckIn) => inWindow(entry.recordedAt))
+  ).find((entry) => typeof entry[field] === "number");
   return read ? (read[field] as number) : null;
 }
 
@@ -203,15 +222,16 @@ function figure(values: (number | null)[]): WeekFigure {
 
 /**
  * The last seven days in the founder's own records. In scope: a post or an
- * update handed over in the window, or one with a result entered in it.
- * Copied and opened never count as published.
+ * update handed over in the window, or one with a result entered in it; a
+ * number counts only when its entry was made in the window. Copied and opened
+ * never count as published.
  */
 export function deriveWeekFigures(
   workspace: Pick<WorkspaceState, "experiments" | "rounds" | "outreach">,
   now: Date
 ): WeekFigures {
   const since = now.getTime() - WEEK;
-  const inWindow = (iso: string | undefined) => {
+  const inWindow: InWindow = (iso) => {
     const at = iso ? Date.parse(iso) : NaN;
     return Number.isFinite(at) && at >= since && at <= now.getTime();
   };
@@ -222,37 +242,33 @@ export function deriveWeekFigures(
       inWindow(item.publishedAt) ||
       item.outcomes.some((outcome) => inWindow(outcome.recordedAt))
   );
-  const handedOver = (workspace.rounds ?? []).filter((round) =>
-    inWindow(roundHandedOverAt(round))
+  // An update posted long ago and sent this week was still sent this week.
+  const handedOver = (workspace.rounds ?? []).filter(
+    (round) => inWindow(round.handoff?.postedAt) || inWindow(round.handoff?.sentAt)
   );
   const updates = (workspace.rounds ?? []).filter(
     (round) =>
       roundHandedOverAt(round) &&
-      (inWindow(roundHandedOverAt(round)) ||
+      (handedOver.includes(round) ||
         (round.checkIns ?? []).some((entry) => inWindow(entry.recordedAt)))
   );
-  // A contact marked "replied" is one reply the founder recorded.
-  const contactReplies = (workspace.outreach ?? []).filter(
-    (contact) => contact.status === "replied" && inWindow(contact.updatedAt)
-  ).length;
-
-  const replies = figure([
-    ...posts.map((item) => latestOutcomeValue(item, "replies")),
-    ...updates.map((round) => latestCheckInValue(round, "replies")),
-  ]);
-  const signups = figure(posts.map((item) => latestOutcomeValue(item, "signups"))).value;
-  const revenue = figure(posts.map((item) => latestOutcomeValue(item, "revenue"))).value;
 
   return {
     published: posted.length + handedOver.length,
-    replies:
-      contactReplies > 0
-        ? { value: (replies.value ?? 0) + contactReplies, missing: replies.missing }
-        : replies,
-    trials: figure(updates.map((round) => latestCheckInValue(round, "tried"))),
+    replies: figure([
+      ...posts.map((item) => latestOutcomeValue(item, "replies", inWindow)),
+      ...updates.map((round) => latestCheckInValue(round, "replies", inWindow)),
+    ]),
+    // Dated by when the founder recorded the reply, not by a later edit.
+    contactReplies: (workspace.outreach ?? []).filter(
+      (contact) => contact.status === "replied" && inWindow(contact.closedAt)
+    ).length,
+    trials: figure(updates.map((round) => latestCheckInValue(round, "tried", inWindow))),
     payingCustomers: { value: null, missing: 0 },
-    signups,
-    revenue,
+    signups: figure(posts.map((item) => latestOutcomeValue(item, "signups", inWindow)))
+      .value,
+    revenue: figure(posts.map((item) => latestOutcomeValue(item, "revenue", inWindow)))
+      .value,
   };
 }
 

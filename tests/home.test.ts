@@ -170,15 +170,60 @@ describe("this week: only what the founder recorded", () => {
     expect(late.replies.value).toBe(3);
   });
 
-  it("a contact the founder marked as replied this week is one reply", () => {
-    const contact = (status: OutreachContact["status"], hours: number) =>
-      ({ id: `${status}-${hours}`, status, updatedAt: ago(hours) }) as OutreachContact;
+  it("a number entered before this week is not this week's number", () => {
+    // Posted 20 days ago, its 24h result 19 days ago; only a note this week.
+    const figures = week([
+      post("a", 480, [
+        outcome("24h", 456, { replies: 50, signups: 7, revenue: 900 }),
+        outcome("72h", 5, { qualitativeFeedback: "quiet" }),
+      ]),
+    ]);
+    expect(figures.replies.value).toBeNull();
+    expect(figures.signups).toBeNull();
+    expect(figures.revenue).toBeNull();
+  });
+
+  it("a result set aside as not counted adds nothing", () => {
+    const figures = week([
+      post("a", 30, [
+        { ...outcome("24h", 5, { replies: 9 }), invalidatedReason: "tracking-broken" },
+      ]),
+    ]);
+    expect(figures.replies.value).toBeNull();
+  });
+
+  it("contacts marked as replied are their own line, never added to Replies", () => {
+    const contact = (status: OutreachContact["status"], hours: number, edited = hours) =>
+      ({
+        id: `${status}-${hours}`,
+        status,
+        closedAt: ago(hours),
+        updatedAt: ago(edited),
+      }) as OutreachContact;
+    const round = {
+      id: "r1",
+      status: "confirmed",
+      handoff: { sentAt: ago(30) },
+      checkIns: [{ checkpoint: "24h", recordedAt: ago(2), replies: 1 }],
+    } as unknown as Round;
     const figures = week(
       [],
-      [],
-      [contact("replied", 5), contact("replied", 300), contact("sent", 2)]
+      [round],
+      // The same reply, also marked on the contact; an old reply edited today;
+      // a contact still waiting.
+      [contact("replied", 5), contact("replied", 300, 1), contact("sent", 2)]
     );
     expect(figures.replies.value).toBe(1);
+    expect(figures.contactReplies).toBe(1);
+  });
+
+  it("an update posted earlier and sent this week counts as published this week", () => {
+    const round = {
+      id: "r1",
+      status: "confirmed",
+      handoff: { postedAt: ago(240), sentAt: ago(20) },
+    } as unknown as Round;
+    expect(week([], [round]).published).toBe(1);
   });
 });
 

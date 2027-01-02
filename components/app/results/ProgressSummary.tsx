@@ -13,30 +13,40 @@ export const WEEK_SOURCE_NOTE =
 export function WeekTiles({ figures }: { figures: WeekFigures }) {
   const missing = (count: number) =>
     count > 0 ? `${count} more without an entry` : undefined;
-  const tiles: { label: string; value: string; note?: string }[] = [
+  const tiles: { label: string; value: string; notes: (string | undefined)[] }[] = [
     {
       label: "Published",
       value: String(figures.published),
-      note: "Recorded by you as posted or sent",
+      notes: ["Recorded by you as posted or sent"],
     },
     {
       label: "Replies",
       value: figureText(figures.replies),
-      note: missing(figures.replies.missing),
+      notes: [
+        "From your posts and updates",
+        missing(figures.replies.missing),
+        // Not added in: the same reply may be in an update's check-in too.
+        figures.contactReplies > 0
+          ? `Contacts you marked as replied: ${figures.contactReplies} (not added in)`
+          : undefined,
+      ],
     },
     {
       label: "Product trials",
       value: figureText(figures.trials),
-      note:
+      notes: [
+        missing(figures.trials.missing),
         figures.signups !== null
           ? `Signups you recorded on posts: ${figures.signups}`
-          : missing(figures.trials.missing),
+          : undefined,
+      ],
     },
     {
       label: "Paying customers",
       value: figureText(figures.payingCustomers),
-      note:
+      notes: [
         figures.revenue !== null ? `Revenue you reported: $${figures.revenue}` : undefined,
+      ],
     },
   ];
   return (
@@ -53,8 +63,13 @@ export function WeekTiles({ figures }: { figures: WeekFigures }) {
           >
             {tile.value}
           </dd>
-          {tile.note && (
-            <dd className="mt-0.5 break-words text-[13px] text-neutral-400">{tile.note}</dd>
+          {tile.notes.map(
+            (note) =>
+              note && (
+                <dd key={note} className="mt-0.5 break-words text-[13px] text-neutral-400">
+                  {note}
+                </dd>
+              )
           )}
         </div>
       ))}
