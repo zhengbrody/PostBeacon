@@ -2,7 +2,11 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentCenter, type AgentCenterProps } from "@/components/app/agent/AgentCenter";
+import {
+  AgentCenter,
+  READ_ONLY_REFUSAL,
+  type AgentCenterProps,
+} from "@/components/app/agent/AgentCenter";
 import { NOTHING_RUNNING } from "@/lib/agentInbox";
 import { emptyMemory } from "@/lib/copilotActions";
 import { decideNextMove } from "@/lib/nextMove";
@@ -250,21 +254,41 @@ describe("AgentCenter", () => {
     );
   });
 
-  it("approves a proposal through the task's own command and shows a refusal as it is", () => {
-    const called = render(
-      { weeklyTask: task },
-      {},
-      "Your product facts changed after this proposal was written. Plan again before confirming."
-    );
-    click("Approve plan");
-    expect(called.weeklyTask.send.mock.calls[0][0]).toMatchObject({
-      type: "confirmed",
-      taskId: "t1",
-      revision: 2,
+  it("a proposed plan is opened to be read, never approved from the list", () => {
+    const called = render({ weeklyTask: task });
+    expect(button("Approve plan")).toBeUndefined();
+    click("Review plan");
+    expect(called.weeklyTask.send).not.toHaveBeenCalled();
+    expect(called.onOpenMove.mock.calls[0][0]).toMatchObject({
+      target: { surface: "today", tool: "weekly-task" },
     });
-    expect(container.querySelector('[role="status"]')?.textContent).toContain(
-      "Plan again before confirming"
+  });
+
+  it("shows a refusal from the tool as it is", () => {
+    const called = render({ rounds: [round] }, {}, "This invitation changed. Reload it.");
+    click("Dismiss");
+    click("Yes, dismiss");
+    expect(called.round.send).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      "This invitation changed. Reload it."
     );
+  });
+
+  it("a read-only project: a command that writes is refused and never reads as done", () => {
+    const onRefused = vi.fn();
+    const called = render({ rounds: [round], weeklyTask: task }, { onRefused });
+    click("Dismiss");
+    click("Yes, dismiss");
+    expect(called.round.send).not.toHaveBeenCalled();
+    expect(called.weeklyTask.send).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    const said = container.querySelector('[role="status"]')?.textContent;
+    expect(said).toBe(READ_ONLY_REFUSAL);
+    expect(container.textContent).not.toContain("Invitation dismissed.");
+    expect(container.textContent).not.toContain("Task abandoned.");
+    // Looking is still allowed.
+    click("Review plan");
+    expect(called.onOpenMove).toHaveBeenCalledTimes(1);
   });
 
   it("shows where a chip leads before anything happens, and goes only on the second press", () => {

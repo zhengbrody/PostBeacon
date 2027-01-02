@@ -158,6 +158,8 @@ export interface AgentCenterProps {
   /** Puts the founder's own sentence into a tool's empty form. */
   onPrefill: (prefill: { tool: "round" | "weekly-task"; text: string }) => void;
   onAskCopilot: (prompt: string) => void;
+  /** Set while the project is read-only: called instead of any command that writes. */
+  onRefused?: () => void;
   /** The nine-step plan, kept for transparency under "How the agent works". */
   plan: ReactNode;
 }
@@ -169,6 +171,16 @@ export interface AgentCenterProps {
  * what is typed into the box, and every button runs an existing command. It
  * has one filled button: the main verb of the first thing that waits.
  */
+/** Commands that only open a place; they change nothing and spend nothing. */
+const LOOKS_ONLY = new Set<AgentCommand["type"]>([
+  "open-move",
+  "open-source",
+  "open-home",
+  "set-goal",
+]);
+export const READ_ONLY_REFUSAL =
+  "Nothing was changed. This project is read-only here: reload the page, then do that again.";
+
 export function AgentCenter(props: AgentCenterProps) {
   const {
     decision,
@@ -249,6 +261,13 @@ export function AgentCenter(props: AgentCenterProps) {
 
   /** The only place a command becomes a call: each one is an existing handler. */
   const run = (command: AgentCommand) => {
+    // A read-only project can be looked at and navigated. Anything else is
+    // refused here, so no line ever says a command worked when it did not.
+    if (props.onRefused && !LOOKS_ONLY.has(command.type)) {
+      props.onRefused();
+      setStatus(READ_ONLY_REFUSAL);
+      return;
+    }
     const at = new Date().toISOString();
     const said = ((): string | null => {
       switch (command.type) {
@@ -269,15 +288,6 @@ export function AgentCenter(props: AgentCenterProps) {
               revision: command.revision,
               at,
             }) ?? "Invitation dismissed."
-          );
-        case "confirm-weekly-task":
-          return (
-            weeklyTask.send({
-              type: "confirmed",
-              taskId: command.taskId,
-              revision: command.revision,
-              at,
-            }) ?? "Plan approved. It is the product task now, and building it is yours."
           );
         case "abandon-weekly-task":
           return (

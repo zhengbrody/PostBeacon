@@ -473,11 +473,12 @@ describe("agentInbox", () => {
       revision: 3,
     });
     expect(verbs("contact-drafts")).toEqual(["Review messages"]);
-    expect(verbs("task-proposal")).toEqual(["Review proposal", "Approve plan", "Dismiss"]);
-    expect(command("task-proposal", "Approve plan")).toEqual({
-      type: "confirm-weekly-task",
-      taskId: "t1",
-      revision: 2,
+    // A plan is approved on its own card, where all of it can be read: the
+    // inbox offers no one-click approval beside a title.
+    expect(verbs("task-proposal")).toEqual(["Review plan", "Dismiss"]);
+    expect(command("task-proposal", "Review plan")).toMatchObject({
+      type: "open-move",
+      move: { target: { surface: "today", tool: "weekly-task" } },
     });
     expect(verbs("research-ready")).toEqual([
       "Review trial invitation",

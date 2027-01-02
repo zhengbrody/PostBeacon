@@ -122,7 +122,6 @@ export type AgentCommand =
   | { type: "skip-move"; move: NextMove }
   | { type: "cancel-planned"; planId: string }
   | { type: "archive-round"; roundId: string; revision: number }
-  | { type: "confirm-weekly-task"; taskId: string; revision: number }
   | { type: "abandon-weekly-task"; taskId: string }
   | { type: "cancel-weekly-plan" }
   | { type: "clear-research" }
@@ -552,13 +551,10 @@ function fromMove(
             detail: `“${clipString(task.proposal.title, 100)}” ${move.why}`,
             source,
             preparedBy: task.proposalSource === "founder" ? "you" : "agent",
+            // Approval happens on the task's own card, where the whole
+            // proposal is in view: scope, acceptance, assumptions, unknowns.
             verbs: [
-              open("Review proposal", move),
-              verb("Approve plan", {
-                type: "confirm-weekly-task",
-                taskId: task.id,
-                revision: task.revision,
-              }),
+              open("Review plan", move),
               verb(
                 "Dismiss",
                 { type: "abandon-weekly-task", taskId: task.id },

@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { GrowthAgentControls } from "@/hooks/useGrowthAgent";
-import { AgentCenter } from "@/components/app/agent/AgentCenter";
+import { AgentCenter, READ_ONLY_REFUSAL } from "@/components/app/agent/AgentCenter";
 import {
   agentCenterInput,
   homeAgentSummary,
@@ -1068,6 +1068,7 @@ function ResultsWorkspace({
           onClearResearch={onClearOpportunityResearch}
           onReviewAgent={onReviewAgent}
           onSetGoal={onCompleteSetup}
+          onRefused={onRefused}
           onOpenHome={() => setSurface("today")}
           onPrefill={({ tool, text }) => prefillTool(tool, text)}
           onAskCopilot={(prompt) => onAskCopilot(prompt)}
@@ -1441,8 +1442,7 @@ export function ResultsView({ readOnly = false, ...props }: ResultsViewProps) {
           role="status"
           className="no-print sticky top-2 z-10 mb-4 rounded-md border border-amber-700/60 bg-amber-950 px-4 py-3 text-[13px] text-amber-200"
         >
-          Nothing was changed. This project is read-only here: reload the page, then do that
-          again.
+          {READ_ONLY_REFUSAL}
         </p>
       )}
       <ResultsWorkspace {...guarded} onRefused={refuse} />
