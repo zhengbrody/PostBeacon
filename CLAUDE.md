@@ -179,6 +179,14 @@ lib/
   agentPlan.ts          M27 THE derived Marketing-agent plan: per step owner (agent or
                         you), status, next action and model-request count; research
                         counts only sources whose quote was really found
+  agentInbox.ts         M30.3 the Agent surface's four pure projections: objective,
+                        what needs approval (the next-move order, filtered), what is
+                        really in progress, and dated activity; nothing stored
+  agentIntent.ts        M30.3 fixed keyword router from the command box to ONE
+                        existing place; shows the route first, never a model request
+  agentPermissions.ts   M30.3 the printed permission list (on its own / needs you /
+                        never), each row citing its enforcing files; tested against
+                        the Copilot tool list and the API routes
   weeklyTask.ts / weeklyTaskServer.ts M27.1 one reviewed weekly product task: pure
                         plan→confirm→build→verify→verified machine, bounded proposal
                         budget, small history; PostBeacon never inspects code or repos
@@ -325,6 +333,9 @@ components/
                         its stopping points; opened, it is the workspace's Agent
                         surface; on setup steps a closed bar), AppNav (M29.0 sidebar from lg, bottom bar below
                         it, Product link in the header; renders lib/appNav.ts),
+                        agent/ (M30.3 AgentCenter: command box, objective,
+                        approvals, in progress, activity, and the plan plus
+                        PermissionMatrix closed under "How the agent works"),
                         WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Today, and a closed row on Diagnose),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
@@ -422,6 +433,9 @@ docs/M30.1-home.md      Four destinations and Home's layers: the contract, what
                         moved where, the words applied, what is not verified
 docs/M30.2-workbench.md  The move card as a workbench: order, edit and Undo, versions,
                         Improve, handoff stages, the short record dialog, what is open
+docs/M30.3-agent-centre.md  The Agent command centre: what each section reads, what
+                        the agent can do alone / with confirmation / never, and what
+                        cannot be shown honestly today
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what

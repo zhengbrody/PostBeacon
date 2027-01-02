@@ -1,0 +1,258 @@
+import { describe, expect, it } from "vitest";
+import {
+  QUICK_INTENTS,
+  matchIntent,
+  routeIntent,
+  type IntentState,
+} from "@/lib/agentIntent";
+import { decideNextMove } from "@/lib/nextMove";
+import type {
+  Experiment,
+  GenerateResult,
+  MarketingStrategy,
+  Round,
+  SuccessContract,
+  WeeklyTask,
+  WorkspaceState,
+} from "@/lib/types";
+
+/**
+ * M30.3: what the founder types is read by a fixed table and leads to one
+ * existing place. No route may start a model request.
+ */
+const H = 3_600_000;
+const now = new Date("2027-01-01T12:00:00Z");
+const ago = (hours: number) => new Date(now.getTime() - hours * H).toISOString();
+const contract: SuccessContract = {
+  primaryGoal: "Free signups",
+  primarySignal: "signups",
+  minimumResult: 3,
+  evaluationWindow: "72h",
+};
+const rec = (platformId: string, platformName: string) => ({
+  platformId,
+  platformName,
+  priority: "high",
+  score: 90,
+  angle: "a",
+  bestMove: "Post",
+  venue: "",
+});
+const strategy = {
+  recommendations: [rec("twitter", "X / Twitter"), rec("hackernews", "Hacker News")],
+} as unknown as MarketingStrategy;
+const result = {
+  content: [
+    {
+      platformId: "twitter",
+      platformName: "X / Twitter",
+      posts: [{ hook: "A", body: "Body" }],
+    },
+  ],
+  schedule: [
+    { day: 1, platformId: "twitter", platformName: "X / Twitter", action: "Post" },
+  ],
+} as unknown as GenerateResult;
+const experiment = (hours: number, outcomes: Experiment["outcomes"] = []): Experiment => ({
+  id: "e1",
+  platformId: "twitter",
+  platformName: "X / Twitter",
+  community: "",
+  angle: "a",
+  variant: "hook",
+  hypothesis: "",
+  publishedAt: ago(hours),
+  status: "live",
+  postIdx: 0,
+  outcomes,
+  successContract: contract,
+});
+const state = (
+  over: Partial<WorkspaceState> = {},
+  flags: Partial<IntentState> = {}
+): IntentState => {
+  const workspace: WorkspaceState = {
+    experiments: [],
+    taskLog: [],
+    successContract: contract,
+    ...over,
+  };
+  return {
+    workspace,
+    decision: decideNextMove({ strategy, result, workspace }, now),
+    hasGoal: Boolean(workspace.successContract),
+    demo: false,
+    copilotAvailable: true,
+    ...flags,
+  };
+};
+
+describe("matchIntent", () => {
+  it.each([
+    ["I just shipped a new feature.", "shipped"],
+    ["We released dark mode yesterday", "shipped"],
+    ["Help me get my first 10 users.", "first-users"],
+    ["I need more customers", "first-users"],
+    ["Nobody replied to my last post.", "no-replies"],
+    ["I didn’t get any replies", "no-replies"],
+    ["zero comments on the launch", "no-replies"],
+    ["People visit but don't sign up.", "no-signups"],
+    ["Lots of traffic, they do not convert", "no-signups"],
+    ["no signups this week", "no-signups"],
+    ["Help me promote my product this week.", "promote"],
+    ["what should I post", "promote"],
+    ["Find a better audience for this feature.", "audience"],
+    ["which channel should I use", "audience"],
+    ["Explain my positioning", "other"],
+    ["asdf", "other"],
+  ])("%s → %s", (text, intent) => {
+    expect(matchIntent(text)).toBe(intent);
+  });
+
+  it("names no intent for empty text, and every chip label matches its own intent", () => {
+    expect(matchIntent("   ")).toBeUndefined();
+    for (const chip of QUICK_INTENTS) expect(matchIntent(chip.label)).toBe(chip.id);
+  });
+});
+
+describe("routeIntent", () => {
+  it("returns nothing without text or a chip", () => {
+    expect(routeIntent("  ", state())).toBeUndefined();
+  });
+
+  it("never spends a request and always says where it leads before acting", () => {
+    const states = [
+      state(),
+      state({ successContract: undefined }),
+      state({ experiments: [experiment(30)] }),
+      state({}, { demo: true, copilotAvailable: false }),
+    ];
+    const texts = [
+      "",
+      "I shipped search",
+      "my cat is asleep",
+      ...QUICK_INTENTS.map((c) => c.label),
+    ];
+    for (const current of states)
+      for (const text of texts)
+        for (const chip of [undefined, ...QUICK_INTENTS.map((item) => item.id)]) {
+          const route = routeIntent(text, current, chip);
+          if (!route) continue;
+          expect(route.modelRequests).toBe(0);
+          expect(route.notice.length).toBeGreaterThan(20);
+          // Opening a channel that has no draft would itself start a generation.
+          if (route.command?.type === "open-move")
+            expect(route.command.move.target.surface).not.toBe("plan");
+        }
+  });
+
+  it("puts the founder's sentence into Update to invitation, unless one is already open", () => {
+    const fresh = routeIntent("I just shipped CSV export", state())!;
+    expect(fresh.destination).toBe("Update to invitation");
+    expect(fresh.notice).toBe(
+      "This will open Update to invitation with your text as “What changed”. Nothing is sent to a model."
+    );
+    expect(fresh.command).toEqual({
+      type: "prefill-round",
+      text: "I just shipped CSV export",
+    });
+
+    const open = routeIntent(
+      "I just shipped CSV export",
+      state({
+        rounds: [{ id: "r", status: "draft", change: "Dark mode" } as unknown as Round],
+      })
+    )!;
+    expect(open.notice).toContain("You already have an open invitation (“Dark mode”)");
+    expect(open.notice).toContain("your text is not added");
+    expect(open.command?.type).toBe("open-move");
+  });
+
+  it("sends first users to People to contact and a better audience to the trial kit, after a goal exists", () => {
+    const users = routeIntent("", state(), "first-users")!;
+    expect(users.destination).toBe("People to contact");
+    expect(users.command).toMatchObject({
+      type: "open-move",
+      move: { target: { surface: "today", tool: "outreach" } },
+    });
+    const audience = routeIntent("", state(), "audience")!;
+    expect(audience.command).toMatchObject({
+      type: "open-move",
+      move: { target: { surface: "agent", tool: "trial-kit" } },
+    });
+    const noGoal = routeIntent("", state({ successContract: undefined }), "first-users")!;
+    expect(noGoal.command).toEqual({ type: "set-goal" });
+    expect(noGoal.notice).toContain("needs a goal first");
+  });
+
+  it("answers 'nobody replied' from the state: record the open check, else note, else say there is no post", () => {
+    const due = routeIntent("", state({ experiments: [experiment(30)] }), "no-replies")!;
+    expect(due.actionLabel).toBe("Add results");
+    expect(due.notice).toContain("recorded as a zero you saw, not guessed");
+    expect(due.command).toMatchObject({
+      type: "open-move",
+      move: { kind: "record-result" },
+    });
+
+    const waiting = routeIntent("", state({ experiments: [experiment(2)] }), "no-replies")!;
+    expect(waiting.actionLabel).toBe("Add a note");
+    expect(waiting.notice).toContain("No check is open yet");
+
+    const none = routeIntent("", state(), "no-replies")!;
+    expect(none.notice).toContain("No post is recorded as posted yet");
+    expect(none.command).toEqual({ type: "open-home" });
+  });
+
+  it("puts 'people visit but don't sign up' into this week's task as the pain", () => {
+    const text = "People visit but don't sign up";
+    const fresh = routeIntent(text, state())!;
+    expect(fresh.command).toEqual({ type: "prefill-weekly-task", pain: text });
+    expect(fresh.notice).toContain("A proposal is written only if you ask for one there");
+    const busy = routeIntent(
+      text,
+      state({
+        weeklyTask: { id: "t", status: "building", intake: { pain: "Slow" } } as WeeklyTask,
+      })
+    )!;
+    expect(busy.notice).toContain("You already have a task this week (“Slow”)");
+    expect(busy.command?.type).toBe("open-move");
+  });
+
+  it("opens the one next move for 'promote', never a second recommendation", () => {
+    const current = state();
+    const route = routeIntent("", current, "promote")!;
+    expect(route.command).toEqual({ type: "open-move", move: current.decision.primary });
+    expect(route.notice).toContain(current.decision.primary.title);
+  });
+
+  it("does not start a paid draft when the next move is a channel with no draft", () => {
+    const workspace: WorkspaceState = {
+      experiments: [],
+      taskLog: [],
+      successContract: contract,
+    };
+    const empty = { content: [], schedule: [] } as unknown as GenerateResult;
+    const decision = decideNextMove({ strategy, result: empty, workspace }, now);
+    expect(decision.primary.target.surface).toBe("plan");
+    const route = routeIntent("", { ...state(), workspace, decision }, "promote")!;
+    expect(route.command).toEqual({ type: "open-home" });
+    expect(route.notice).toContain("1 model request");
+    expect(route.notice).toContain("you start it there");
+  });
+
+  it("hands unmatched text to Copilot unsent, and says so; in the example it goes nowhere", () => {
+    const route = routeIntent("Explain my positioning", state())!;
+    expect(route.command).toEqual({
+      type: "ask-copilot",
+      prompt: "Explain my positioning",
+    });
+    expect(route.notice).toContain("It is not sent");
+    expect(route.notice).toContain("1 model request");
+    const demo = routeIntent(
+      "Explain my positioning",
+      state({}, { demo: true, copilotAvailable: false })
+    )!;
+    expect(demo.command).toBeUndefined();
+    expect(demo.notice).toContain("Copilot is off in the example project");
+  });
+});

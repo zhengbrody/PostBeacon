@@ -399,6 +399,7 @@ export function WeeklyTaskCard({
   productName,
   productUrl,
   demo,
+  prefill,
 }: {
   controller: WeeklyTaskController;
   workspace: WorkspaceState;
@@ -406,10 +407,20 @@ export function WeeklyTaskCard({
   productName: string;
   productUrl: string;
   demo: boolean;
+  /**
+   * The founder's own sentence from the Agent surface's box, put into the
+   * user-pain field while no task exists. A new `count` is a new request.
+   */
+  prefill?: { text: string; count: number };
 }) {
   const { task, history, planning, message, send } = controller;
   const defaults = weeklyTaskIntakeDefaults(workspace);
   const [pain, setPain] = useState(task?.intake.pain ?? "");
+  const [seenPrefill, setSeenPrefill] = useState(0);
+  if (prefill && prefill.count !== seenPrefill) {
+    setSeenPrefill(prefill.count);
+    if (!task && prefill.text) setPain(prefill.text);
+  }
   const [successSignal, setSuccessSignal] = useState(
     task?.intake.successSignal ?? defaults.successSignal
   );

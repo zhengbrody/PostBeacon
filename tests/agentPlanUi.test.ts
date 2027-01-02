@@ -77,10 +77,12 @@ describe("AgentPlanCard", () => {
     const here = steps.filter((step) => step.view === "profile").length;
     expect(here).toBeGreaterThan(0);
     expect(
-      [...container.querySelectorAll("button")].filter(
-        (item) => item.textContent === "Open this step"
+      [...container.querySelectorAll("button")].filter((item) =>
+        steps.some((step) => step.openLabel === item.textContent)
       )
     ).toHaveLength(steps.length - here);
+    // Each link names the place it leads to.
+    expect(container.textContent).not.toContain("Open this step");
   });
 
   it("opens as the Agent surface, keeps its run buttons and links every step that has a view", () => {
@@ -89,9 +91,11 @@ describe("AgentPlanCard", () => {
     expect(planPanel().hidden).toBe(false);
     expect(button("Rank my channels")).toBeDefined();
     expect(button("Run through to drafts")).toBeDefined();
-    const links = [...container.querySelectorAll("button")].filter(
-      (item) => item.textContent === "Open this step"
-    );
+    const links = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        'ol[aria-label="Agent plan"] button'
+      ),
+    ];
     expect(links).toHaveLength(
       plan.steps.filter((step) => step.view && step.status !== "waiting").length
     );

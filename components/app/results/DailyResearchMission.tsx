@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { useAgentMission } from "@/hooks/useAgentMission";
+import type { StandingMissionHandle } from "@/lib/agentInbox";
 import type { ToolStatus } from "@/lib/toolStatus";
 import {
   agentMissionSettingsSchema,
@@ -48,6 +49,7 @@ export function DailyResearchMission({
   initialBrief,
   onRunsChanged,
   onStatus,
+  onMission,
 }: {
   ownerId: string | null | undefined;
   projectId: string;
@@ -61,6 +63,11 @@ export function DailyResearchMission({
   onRunsChanged?: () => void;
   /** Reports one line for the collapsed row; a standing authorization opens it. */
   onStatus?: (status: ToolStatus) => void;
+  /**
+   * Reports the saved authorization (or none) with its own pause command, so
+   * the Agent surface can list it and pause it without a second copy of it.
+   */
+  onMission?: (mission: StandingMissionHandle | null) => void;
 }) {
   const remote = useAgentMission(ownerId, projectId, demo);
   const scope = `${ownerId ?? ""}:${projectId}:${demo}`;
@@ -223,6 +230,27 @@ export function DailyResearchMission({
           "Daily authorization paused. No future check may start from this authorization; an already-sent provider request cannot be recalled.",
       });
   };
+  const pauseNow = useRef(pause);
+  pauseNow.current = pause;
+  const missionEnabled = mission?.enabled;
+  const missionExpiresAt = mission?.expiresAt;
+  const missionLastRunAt = mission?.lastRunAt;
+  useEffect(() => {
+    onMission?.(
+      missionEnabled === undefined || !missionExpiresAt
+        ? null
+        : {
+            enabled: missionEnabled,
+            needsReview: stale || expired,
+            expiresAt: missionExpiresAt,
+            ...(missionLastRunAt ? { lastRunAt: missionLastRunAt } : {}),
+            example: demo,
+            pause: () => void pauseNow.current(),
+          }
+    );
+    // A card that goes away takes its authorization off the Agent surface.
+    return () => onMission?.(null);
+  }, [onMission, missionEnabled, missionExpiresAt, missionLastRunAt, stale, expired, demo]);
   const runNow = async () => {
     if (!mission?.enabled || stale || expired || !canWrite || remote.busy) return;
     if (demo) {

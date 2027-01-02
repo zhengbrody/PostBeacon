@@ -5,6 +5,8 @@ import { flushSync } from "react-dom";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { GrowthAgentControls } from "@/hooks/useGrowthAgent";
+import { AgentCenter } from "@/components/app/agent/AgentCenter";
+import type { StandingMissionHandle } from "@/lib/agentInbox";
 import { FailuresCard } from "@/components/app/results/FailuresCard";
 import { TodayTab } from "@/components/app/results/TodayTab";
 import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
@@ -116,6 +118,7 @@ function ResultsWorkspace({
   launchDate,
   setLaunchDate,
   loading,
+  loadingMessage,
   demo,
   onReset,
   onAskCopilot,
@@ -143,7 +146,7 @@ function ResultsWorkspace({
   /** An id from before M30.1 (`timeline`, `review`) opens Results. */
   surface: Surface | LegacySurface;
   onSurface: (surface: Surface) => void;
-  /** The Marketing agent plan, shown on the Agent surface. */
+  /** The Marketing agent plan, kept under "How the agent works" on the Agent surface. */
   agentSurface: ReactNode;
   result: GenerateResult;
   strategy: MarketingStrategy | null;
@@ -175,6 +178,8 @@ function ResultsWorkspace({
   launchDate: string;
   setLaunchDate: (v: string) => void;
   loading: boolean;
+  /** What the plan request in flight says it is doing, for the Agent surface. */
+  loadingMessage?: string;
   demo: boolean;
   onReset: () => void;
   onAskCopilot: (prompt: string, targetPlatformId?: string, postIdx?: number) => void;
@@ -216,6 +221,16 @@ function ResultsWorkspace({
   // The two remote tools know their own state; they report it up for their row.
   const [dailyStatus, setDailyStatus] = useState<ToolStatus>(CHECKING_STATUS);
   const [publishingStatus, setPublishingStatus] = useState<ToolStatus>(CHECKING_STATUS);
+  // M30.3 the Agent surface lists the standing authorization its card reports,
+  // and can put the founder's own sentence into a tool's empty form.
+  const [standingMission, setStandingMission] = useState<StandingMissionHandle | null>(
+    null
+  );
+  const [toolPrefill, setToolPrefill] = useState<{
+    tool: "round" | "weekly-task";
+    text: string;
+    count: number;
+  }>();
   const [publishFor, setPublishFor] = useState<{
     platformId: string;
     postIdx: number;
@@ -241,8 +256,6 @@ function ResultsWorkspace({
   const [followUpOpen, setFollowUpOpen] = useState(0);
   const todayRows = useRef<Partial<Record<ToolId, HTMLDivElement | null>>>({});
   const [todayJump, setTodayJump] = useState<{ id: ToolId; count: number }>();
-  // "What changed" typed on Home, handed to the update form. Page state only.
-  const [updateSeed, setUpdateSeed] = useState({ change: "", count: 0 });
   const [pendingPublish, setPendingPublish] = useState<{
     id: string;
     platformName: string;
@@ -837,14 +850,14 @@ function ResultsWorkspace({
           productName={profile.name}
           productUrl={productUrl ?? ""}
           demo={demo}
+          prefill={toolPrefill?.tool === "weekly-task" ? toolPrefill : undefined}
         />
       );
     if (id === "round")
       return todayRow(
         <RoundCard
           controller={round}
-          initialChange={updateSeed.change}
-          seed={updateSeed.count}
+          prefill={toolPrefill?.tool === "round" ? toolPrefill : undefined}
         />
       );
     if (id === "outreach") return todayRow(<OutreachCard controller={outreach} />);
@@ -904,6 +917,7 @@ function ResultsWorkspace({
               initialBrief={workspace.opportunityResearch?.input}
               onRunsChanged={growthAgent.refresh}
               onStatus={setDailyStatus}
+              onMission={setStandingMission}
             />
           ) : (
             <BufferPublishingCard
@@ -977,7 +991,47 @@ function ResultsWorkspace({
         />
       )}
 
-      {surface === "agent" && !printing && agentSurface}
+      {surface === "agent" && !printing && (
+        <AgentCenter
+          decision={decision}
+          launchDate={launchDate}
+          strategy={strategy}
+          result={result}
+          workspace={workspace}
+          profile={profile}
+          facts={facts}
+          memory={memory}
+          productUrl={productUrl}
+          analysisReceipt={analysisReceipt}
+          growthAgent={growthAgent}
+          weeklyTask={weeklyTask}
+          outreach={outreach}
+          round={round}
+          loading={loading}
+          loadingMessage={loadingMessage}
+          demo={demo}
+          now={now}
+          mission={standingMission}
+          switchStatus={
+            tools.agentTools === "ready" && !onRefused
+              ? { publishing: publishingStatus.text, dailyResearch: dailyStatus.text }
+              : undefined
+          }
+          copilotAvailable={!demo && !onRefused && Boolean(profile && strategy)}
+          onOpenMove={openMove}
+          onSkipMove={skipMove}
+          onCancelPlanned={onCancelPlanned}
+          onClearResearch={onClearOpportunityResearch}
+          onReviewAgent={onReviewAgent}
+          onSetGoal={onCompleteSetup}
+          onOpenHome={() => setSurface("today")}
+          onPrefill={({ tool, text }) =>
+            setToolPrefill((current) => ({ tool, text, count: (current?.count ?? 0) + 1 }))
+          }
+          onAskCopilot={(prompt) => onAskCopilot(prompt)}
+          plan={agentSurface}
+        />
+      )}
 
       {surface === "today" && !printing && (
         <TodayTab
@@ -991,7 +1045,11 @@ function ResultsWorkspace({
               ? {
                   inProgress: Boolean(openRound),
                   onStart: (change) => {
-                    setUpdateSeed((current) => ({ change, count: current.count + 1 }));
+                    setToolPrefill((current) => ({
+                      tool: "round",
+                      text: change,
+                      count: (current?.count ?? 0) + 1,
+                    }));
                     openTool("round");
                   },
                   onContinue: () => openTool("round"),

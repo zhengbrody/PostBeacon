@@ -621,6 +621,10 @@ export function CopilotPanel({
                   Send
                 </Button>
               </div>
+              <p className="text-xs leading-relaxed text-neutral-500">
+                Nothing is sent until you press Send. Sending counts as 1 model request from
+                your daily allowance.
+              </p>
               {feedbackMode && (
                 <p
                   className={`text-[11px] leading-relaxed ${

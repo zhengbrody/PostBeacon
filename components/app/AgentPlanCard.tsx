@@ -71,7 +71,7 @@ function StepRow({
           className="mt-1.5 text-xs font-medium text-accent-300 hover:text-accent-200"
           onClick={() => onOpen(step.view!, step.id)}
         >
-          Open this step
+          {step.openLabel}
         </button>
       )}
     </li>
@@ -82,8 +82,9 @@ function StepRow({
  * One place to see what the agent has done, what it will do next and where it
  * stops for the founder. It adds no state and no model route: every status is
  * derived by `deriveAgentPlan`, and the single button runs an existing step.
- * `expanded` is the workspace's Agent surface: the same card, opened. On a
- * setup step it is a closed bar whose summary line says what is next. Above
+ * `expanded` is the workspace's Agent surface, where the plan is kept, opened
+ * and unframed, under "How the agent works" (M30.3). On a setup step it is a
+ * closed bar whose summary line says what is next. Above
  * Diagnose its step button is quiet: that page has one primary action, and
  * it is the same step.
  */
@@ -117,8 +118,10 @@ export function AgentPlanCard({
   const requests = plan.remainingModelRequests;
   const [open, setOpen] = useState(expanded);
   const panelId = useId();
+  // Under "How the agent works" the plan sits inside that panel: no second frame.
+  const Frame = expanded ? "div" : Card;
   return (
-    <Card className="no-print mb-6 p-4 sm:p-5">
+    <Frame className={expanded ? "no-print" : "no-print mb-6 p-4 sm:p-5"}>
       {/* A heading, so the plan is reachable by heading navigation. */}
       <h2>
         <button
@@ -218,6 +221,6 @@ export function AgentPlanCard({
           }
         </p>
       )}
-    </Card>
+    </Frame>
   );
 }
