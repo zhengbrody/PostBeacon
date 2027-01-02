@@ -77,7 +77,38 @@ describe("M19 experiment lifecycle projection", () => {
     // What to do next is the next move's sentence, never the stored advice.
     expect(lifecycle.detail).not.toContain("keep the angle");
     expect(lifecycle.detail).toContain("the 72h check is the one that decides");
-    expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(true);
+    // A first signal measures; Learn completes at the deciding check.
+    expect(lifecycle.steps.find((step) => step.id === "measure")?.done).toBe(true);
+    expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(false);
+    expect(lifecycle.complete).toBe(false);
+  });
+
+  it("completes Learn at 24h only for a goal that is judged at 24h", () => {
+    const verdict = {
+      call: "promising" as const,
+      reason: "people replied",
+      advice: "",
+      decidedAt: NOW.toISOString(),
+    };
+    const read = (evaluationWindow: "24h" | "72h", checkpoints: ("24h" | "72h")[]) =>
+      experimentLifecycle(
+        experiment({
+          publishedAt: hoursBefore(80),
+          outcomes: checkpoints.map((checkpoint) => ({ ...outcome(checkpoint), verdict })),
+          status: "analyzed",
+          verdict,
+          successContract: {
+            primaryGoal: "Signups",
+            primarySignal: "signups",
+            minimumResult: 1,
+            evaluationWindow,
+          },
+        }),
+        NOW
+      ).steps.find((step) => step.id === "learn")?.done;
+    expect(read("24h", ["24h"])).toBe(true);
+    expect(read("72h", ["24h"])).toBe(false);
+    expect(read("72h", ["24h", "72h"])).toBe(true);
   });
 
   it("shows a manual signal without falsely completing the Learn step", () => {

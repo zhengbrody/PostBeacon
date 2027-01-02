@@ -275,18 +275,20 @@ function recordTitle(action: TodayAction, experiments: Experiment[]): string {
   return `${action.title} · ${experiment.community || `“${clipString(experiment.variant, 40)}”`}`;
 }
 
-function candidates(input: NextMoveInput, now: Date): Candidate[] {
-  const { workspace, strategy, result } = input;
+const BLOCKED_DRAFT = {
+  kind: "fix-blocker",
+  title: "Fix this draft before you post it",
+  why: "The truth check found something in this draft that your verified facts do not support. Nothing can be copied or recorded as posted until it passes.",
+  waitsForYou: true,
+  skippable: false,
+} as const;
+
+/** Whether the draft a post action would publish fails a check that blocks posting. */
+function draftCheck(input: NextMoveInput): (action: TodayAction) => boolean {
+  const { workspace, result } = input;
   const facts = input.facts ?? [];
   const profile = input.profile ?? null;
   const banned = input.memory?.bannedClaims ?? [];
-  const acted = new Set(workspace.taskLog.map((task) => task.id));
-  const today = deriveToday(input, now);
-  const list: Candidate[] = [];
-  const add = (candidate: Candidate) => {
-    if (!acted.has(candidate.id) || !candidate.skippable) list.push(candidate);
-  };
-
   const contextKey =
     profile && workspace.successContract && input.productUrl
       ? researchContextKey(
@@ -297,8 +299,7 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
           banned
         )
       : undefined;
-  /** The draft a post action would publish fails a check that blocks posting. */
-  const draftBlocked = (action: TodayAction): boolean => {
+  return (action) => {
     if (!profile || !action.platformId || action.postIdx === undefined) return false;
     const post = result?.content.find((item) => item.platformId === action.platformId)
       ?.posts[action.postIdx];
@@ -315,15 +316,22 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
       ).length > 0
     );
   };
+}
+
+function candidates(input: NextMoveInput, now: Date): Candidate[] {
+  const { workspace, strategy, result } = input;
+  const facts = input.facts ?? [];
+  const profile = input.profile ?? null;
+  const acted = new Set(workspace.taskLog.map((task) => task.id));
+  const today = deriveToday(input, now);
+  const list: Candidate[] = [];
+  const add = (candidate: Candidate) => {
+    if (!acted.has(candidate.id) || !candidate.skippable) list.push(candidate);
+  };
+
+  const draftBlocked = draftCheck(input);
   const blockedDraft = (action: TodayAction, rank: number): Candidate =>
-    fromAction(action, {
-      kind: "fix-blocker",
-      rank,
-      title: "Fix this draft before you post it",
-      why: "The truth check found something in this draft that your verified facts do not support. Nothing can be copied or recorded as posted until it passes.",
-      waitsForYou: true,
-      skippable: false,
-    });
+    fromAction(action, { ...BLOCKED_DRAFT, rank });
 
   // ---- 1. What the founder confirmed can no longer go out as it is.
   const round = activeRound(workspace.rounds);
@@ -572,26 +580,21 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
 
   // ---- 6. The next scheduled post, then a channel not tested yet.
   const holdNew = Boolean(next) || decide?.recommended === "hook";
-  const settled = list.length > 0;
   for (const action of today.actions) {
     if (action.kind !== "post" && action.kind !== "custom") continue;
     if (action.plannedExperimentId) continue;
     // One experiment at a time on a channel: its next draft waits for the read.
     const held = Boolean(action.platformId && unjudged.has(action.platformId));
-    // The truth check is run only for the draft that would be the move.
-    const blocked = !settled && !held && action.due && draftBlocked(action);
     add(
-      blocked
-        ? blockedDraft(action, 6)
-        : fromAction(action, {
-            later: held || !action.due,
-            waitsForYou: false,
-            ...(held
-              ? {
-                  why: `A post on ${action.title.replace(/^Post to /, "")} is still waiting for its deciding check. Post the next draft there after you have read that result.`,
-                }
-              : {}),
-          })
+      fromAction(action, {
+        later: held || !action.due,
+        waitsForYou: false,
+        ...(held
+          ? {
+              why: `A post on ${action.title.replace(/^Post to /, "")} is still waiting for its deciding check. Post the next draft there after you have read that result.`,
+            }
+          : {}),
+      })
     );
   }
   const unproven = weeklyReview({ strategy, workspace }, now).unprovenChannel;
@@ -669,8 +672,21 @@ export function decideNextMove(input: NextMoveInput, now: Date): NextMoveDecisio
     .sort((a, b) => a.candidate.rank - b.candidate.rank || a.index - b.index)
     .map(({ candidate }) => candidate);
   // A move marked "later" is primary only when nothing else is left.
-  const first = ordered.find((candidate) => !candidate.later) ?? ordered[0];
-  const rest = ordered.filter((candidate) => candidate !== first);
+  const chosen = ordered.find((candidate) => !candidate.later) ?? ordered[0];
+  // The primary never asks the founder to post a draft the truth check
+  // blocks: whatever led to that draft, the move is to fix it first. The
+  // check runs for this one draft only, not for every draft in the plan.
+  const post =
+    chosen.target.surface === "today" &&
+    "action" in chosen.target &&
+    chosen.target.action.kind === "post"
+      ? chosen.target.action
+      : undefined;
+  const first: Candidate =
+    post && chosen.kind !== "fix-blocker" && draftCheck(input)(post)
+      ? { ...chosen, ...BLOCKED_DRAFT }
+      : chosen;
+  const rest = ordered.filter((candidate) => candidate !== chosen);
   const strip = ({ later: _later, ...move }: Candidate, label: NextMove["label"]) => ({
     ...move,
     label,
@@ -696,7 +712,7 @@ export function decideNextMove(input: NextMoveInput, now: Date): NextMoveDecisio
           },
         }
       : {}),
-    attentionCount: ordered.filter((candidate) => candidate.waitsForYou).length,
+    attentionCount: [first, ...rest].filter((candidate) => candidate.waitsForYou).length,
   };
 }
 

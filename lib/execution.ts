@@ -75,8 +75,12 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
       ? `${verdict.reason} This result was saved before PostBeacon recorded which check it came from.`
       : verdict.reason
     : undefined;
-  const explainer = checkpointExplainer(exp.successContract?.evaluationWindow);
-  const learned = Boolean(completedScheduledVerdict(exp));
+  const window = exp.successContract?.evaluationWindow ?? "72h";
+  const explainer = checkpointExplainer(window);
+  // Learn is the deciding read: the goal's own check, or the 72h one. A 24h
+  // first signal measures; it does not finish the loop.
+  const learned =
+    Boolean(completedScheduledVerdict(exp)) && (has72 || (window === "24h" && has24));
 
   if (exp.status === "stopped") {
     return {

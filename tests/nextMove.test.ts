@@ -462,6 +462,102 @@ describe("precedence details", () => {
   });
 });
 
+describe("a draft the truth check blocks is never the thing to post", () => {
+  const profile: ProductProfile = { ...DEMO_PROJECT.profile, publisherVoice: "brand" };
+  const bad = { ...post("Bad"), body: "Already trusted by 10k users. Guaranteed results." };
+  const content = (platformId: string, platformName: string, posts: PlatformPost[]) => ({
+    platformId,
+    platformName,
+    posts,
+  });
+  const done = exp("e1", 80, [out("o2", "72h", { signups: 0, impressions: 500 })]);
+  const states: [string, WorkspaceState, GenerateResult][] = [
+    [
+      "the scheduled post",
+      ws(),
+      { ...result, content: [content("twitter", X, [bad])] } as GenerateResult,
+    ],
+    [
+      "a post scheduled for later, when nothing else is left",
+      ws(),
+      {
+        content: [content("twitter", X, [bad])],
+        schedule: [{ day: 9, platformId: "twitter", platformName: X, action: "Post" }],
+      } as unknown as GenerateResult,
+    ],
+    [
+      "the untested channel's draft",
+      ws({
+        experiments: [{ ...done, status: "stopped" }],
+        taskLog: [
+          {
+            id: "post:twitter:1",
+            kind: "post",
+            title: "x",
+            status: "skipped",
+            estMinutes: 0,
+            at: ago(1),
+          },
+        ],
+      }),
+      {
+        content: [
+          content("twitter", X, [post("A")]),
+          content("hackernews", "Hacker News", [bad]),
+        ],
+        schedule: [],
+      } as unknown as GenerateResult,
+    ],
+    [
+      "the second draft after a finished experiment",
+      ws({ experiments: [{ ...done, status: "stopped" }] }),
+      { ...result, content: [content("twitter", X, [post("A"), bad])] } as GenerateResult,
+    ],
+    [
+      "a ready follow-up the founder confirmed",
+      ws({
+        experiments: [{ ...done, status: "stopped" }],
+        plannedExperiments: [{ ...planned("ready"), postIdx: 1 }],
+      }),
+      { ...result, content: [content("twitter", X, [post("A"), bad])] } as GenerateResult,
+    ],
+  ];
+
+  it.each(states)("%s", (_name, workspace, plan) => {
+    const decision = decide(workspace, { profile, facts: [], result: plan });
+    const target = decision.primary.target;
+    const action =
+      target.surface === "today" && "action" in target ? target.action : undefined;
+    // The fixture must really lead to the blocked draft, or the test proves nothing.
+    expect(action?.kind).toBe("post");
+    expect(
+      plan.content.find((item) => item.platformId === action?.platformId)?.posts[
+        action?.postIdx ?? -1
+      ]?.hook
+    ).toBe("Bad");
+    expect(decision.primary.kind).toBe("fix-blocker");
+    expect(decision.primary.title).toBe("Fix this draft before you post it");
+    expect(decision.primary.skippable).toBe(false);
+    expect(decision.primary.waitsForYou).toBe(true);
+    expect(decision.attentionCount).toBeGreaterThan(0);
+  });
+
+  it("the same states with an honest draft are ordinary moves", () => {
+    for (const [, workspace, plan] of states) {
+      const honest = {
+        ...plan,
+        content: plan.content.map((item) => ({
+          ...item,
+          posts: item.posts.map((draft) => (draft.hook === "Bad" ? post("Good") : draft)),
+        })),
+      } as GenerateResult;
+      expect(decide(workspace, { profile, facts: [], result: honest }).primary.kind).not.toBe(
+        "fix-blocker"
+      );
+    }
+  });
+});
+
 describe("false progress", () => {
   it("C1: an unrelated request in flight does not make a plan step 'Working'", () => {
     const busy = agentPlan(ws(), {
@@ -527,12 +623,8 @@ describe("a posted draft's frozen text", () => {
     let state: FlowState = {
       ...initialFlowState,
       url: "https://x.test",
-      profile: {
-        name: "P",
-        audience: "devs",
-        publisherVoice: "brand",
-        conversionGoal: "Free signups / installs",
-      } as unknown as ProductProfile,
+      profile: DEMO_PROJECT.profile,
+      facts: DEMO_PROJECT.facts,
       strategy,
       selected: ["twitter"],
       result,
