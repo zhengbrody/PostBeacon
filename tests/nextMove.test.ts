@@ -12,7 +12,13 @@ import {
   type NextMoveInput,
 } from "@/lib/nextMove";
 import { memorySentence, verdictLabel } from "@/lib/resultLabels";
-import { timelineEvents, verdictFor } from "@/lib/today";
+import {
+  activationProgress,
+  deriveToday,
+  timelineEvents,
+  verdictFor,
+  weeklyReview,
+} from "@/lib/today";
 import { trialKitStatus } from "@/lib/toolStatus";
 import type {
   Experiment,
@@ -152,7 +158,8 @@ describe("state A: X posted 30h ago, 24h target reached, Hacker News untested, s
     expect(decision.primary.title).toBe("Wait for the 72h check on X / Twitter");
     expect(decision.primary.why).toContain("Your target is already met at 24h");
     expect(decision.primary.why).toContain("opens in 1d 18h");
-    expect(decision.primary.why).toContain("the 72h check is the one that decides");
+    // What the two checks mean is the surface's one sentence, not the move's.
+    expect(decision.primary.why).not.toContain("the one that decides");
     expect(decision.waitingOn).toEqual({
       what: "The 72h check on X / Twitter",
       dueAt: ago(-42),
@@ -191,7 +198,7 @@ describe("state A: X posted 30h ago, 24h target reached, Hacker News untested, s
     expect(plan.headline).toBe("Next: Wait for the 72h check on X / Twitter");
     expect(plan.current?.id).toBe("measure");
     expect(plan.steps.find((step) => step.id === "measure")!.status).toBe("waiting");
-    const briefing = buildBriefing(input(stateA), now);
+    const briefing = buildBriefing(decision, { strategy, workspace: stateA }, now);
     expect(briefing.lines[0]).toContain("Next move: Wait for the 72h check on X / Twitter");
     expect(briefing.lines.join("\n")).toContain("For later:");
     expect(briefing.lines.join("\n")).not.toContain("schedule it");
@@ -361,7 +368,7 @@ describe("state R: the invitation's check-in and a product-task proposal", () =>
       surface: "today",
       hasResult: true,
       reachable: ["input", "profile", "strategy", "results"],
-      dueRecordCount: decision.attentionCount,
+      waitingCount: decision.attentionCount,
     });
     expect(nav.items.find((item) => item.id === "today")?.count).toBe(2);
   });
@@ -662,7 +669,7 @@ describe("a posted draft's frozen text", () => {
 });
 
 describe("a corrected result in the timeline", () => {
-  it("is marked, keeps when it was first entered, and points at its read", () => {
+  it("is marked, says when it was corrected, and points at its read", () => {
     const first = out("o1", "24h", { signups: 5 });
     const corrected: Outcome = {
       ...out("o1b", "24h", { signups: 2 }),
@@ -677,9 +684,290 @@ describe("a corrected result in the timeline", () => {
     const events = timelineEvents(ws({ experiments: [exp("e1", 30, [note, corrected])] }));
     const result = events.find((event) => event.text.startsWith("Recorded 24h"))!;
     expect(result.result).toEqual({ experimentId: "e1", checkpoint: "24h" });
-    expect(result.correctedFrom).toBe(ago(5));
+    expect(result.correctedAt).toBe(ago(1));
     const early = events.find((event) => event.text.startsWith("Saved a note"))!;
     expect(early.result).toBeUndefined();
-    expect(early.correctedFrom).toBeUndefined();
+    expect(early.correctedAt).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The review's fix round (M30.0).
+const skipped = (id: string) =>
+  ({
+    id,
+    kind: "record",
+    title: "t",
+    status: "skipped",
+    estMinutes: 5,
+    at: ago(1),
+  }) as never;
+const oneChannel = { recommendations: [rec("twitter", X)] } as unknown as MarketingStrategy;
+const POSTS = ["publish-scheduled", "test-channel", "continue-planned"];
+
+describe("a skipped check never frees the channel before its deciding read", () => {
+  const skipped24 = ws({
+    experiments: [exp("e1", 30)],
+    taskLog: [skipped("record:e1:24h")],
+  });
+
+  it.each([
+    ["two channels", strategy],
+    ["one channel", oneChannel],
+  ])("X posted 30h ago, 24h check skipped, %s: wait for the 72h check", (_, plan) => {
+    const decision = decide(skipped24, { strategy: plan });
+    expect(decision.primary.kind).toBe("wait");
+    expect(decision.primary.title).toBe("Wait for the 72h check on X / Twitter");
+    expect(decision.primary.why).toContain("No 24h result was recorded");
+    expect(decision.primary.why).toContain("the 72h check opens in 1d 18h");
+    expect(decision.waitingOn?.dueAt).toBe(ago(-42));
+    for (const move of decision.alternatives) expect(POSTS).not.toContain(move.kind);
+    for (const move of decision.later.filter((item) => item.platformId === "twitter"))
+      expect(move.why).toContain("still waiting for its deciding check");
+  });
+
+  it("a due check that is not skipped is the move, and no second 'wait' sits beside it", () => {
+    const decision = decide(ws({ experiments: [exp("e1", 30)] }));
+    expect(decision.primary.kind).toBe("record-result");
+    expect(allMoves(decision).map((move) => move.kind)).not.toContain("wait");
+    for (const move of decision.alternatives) expect(POSTS).not.toContain(move.kind);
+  });
+
+  // The reviewer's grid: every state after a skipped record.
+  it("grid: after any skipped record, nothing is posted on a channel still waiting for its read", () => {
+    let states = 0;
+    for (const hours of [25, 30, 47, 60, 71, 73, 80, 200])
+      for (const plan of [strategy, oneChannel])
+        for (const recorded of [[], ["24h"], ["72h"], ["24h", "72h"]] as const)
+          for (const skips of [["24h"], ["72h"], ["24h", "72h"]] as const)
+            for (const window of ["24h", "72h"] as const) {
+              const own = { ...contract, evaluationWindow: window };
+              const outcomes = recorded.map((checkpoint) =>
+                out(`o${checkpoint}`, checkpoint, { signups: 1 })
+              );
+              const state = ws({
+                experiments: [exp("e1", hours, outcomes, { successContract: own })],
+                taskLog: skips.map((checkpoint) => skipped(`record:e1:${checkpoint}`)),
+                successContract: own,
+              });
+              const decision = decide(state, { strategy: plan });
+              states++;
+              const where = JSON.stringify({ hours, recorded, skips, window });
+              // The deciding read is still possible: recorded neither, and
+              // either ahead or due and not skipped.
+              const decided =
+                window === "24h" ? recorded.length > 0 : recorded.some((item) => item === "72h");
+              const past = hours >= (window === "24h" ? 24 : 72);
+              const open = !decided && !(past && skips.some((item) => item === window));
+              if (!open) continue;
+              const now_ = [decision.primary, ...decision.alternatives];
+              for (const move of now_.filter((item) => item.platformId === "twitter"))
+                expect(POSTS, where).not.toContain(move.kind);
+              expect(["wait", "record-result"], where).toContain(decision.primary.kind);
+            }
+    expect(states).toBe(384);
+  });
+
+  it("skipping the deciding check itself ends the wait: nothing more is coming from that post", () => {
+    const decision = decide(
+      ws({
+        experiments: [exp("e1", 80)],
+        taskLog: [skipped("record:e1:24h"), skipped("record:e1:72h")],
+      })
+    );
+    expect(decision.primary.kind).not.toBe("wait");
+    expect(allMoves(decision).map((move) => move.kind)).not.toContain("wait");
+  });
+});
+
+describe("a post that is not the card's own can be opened", () => {
+  it("names the channel's draft on its button", () => {
+    const moves = allMoves(decide(stateA));
+    const again = moves.find((move) => move.kind === "publish-scheduled")!;
+    expect(again.actionLabel).toBe("Open the X / Twitter draft");
+    for (const move of moves.filter((item) => item.kind === "publish-scheduled"))
+      expect(move.actionLabel).not.toBe("");
+  });
+});
+
+describe("the decision never throws and never counts what it does not list", () => {
+  it("falls back to a quiet primary when every candidate was skipped", () => {
+    const everything = ws({
+      experiments: [exp("e1", 100, [], { status: "stopped" })],
+      taskLog: [skipped("planned:p1"), skipped("record:e1:24h"), skipped("record:e1:72h")],
+      plannedExperiments: [planned("planned")],
+      weeklyTask: { id: "t", status: "confirmed" } as unknown as WeeklyTask,
+    });
+    const onlyPosted = {
+      content: [{ platformId: "twitter", platformName: X, posts: [post("A")] }],
+      schedule: [],
+    } as unknown as GenerateResult;
+    const decision = decide(everything, { strategy: oneChannel, result: onlyPosted });
+    expect(decision.primary.title).toBeTruthy();
+    expect(decision.primary.label).toBe("primary");
+    // Nothing at all: the fallback itself.
+    const none = decideNextMove(
+      {
+        strategy: null,
+        result: null,
+        workspace: { ...everything, weeklyTask: undefined, plannedExperiments: [] },
+      },
+      now
+    );
+    expect(none.primary.title).toBeTruthy();
+    expect(none.attentionCount).toBe(0);
+  });
+
+  it("four due checks and a confirmed follow-up are all listed, and the count is what is listed", () => {
+    const state = ws({
+      experiments: [exp("a", 80), exp("b", 81, [], { postIdx: 1 })],
+      plannedExperiments: [{ ...planned("planned"), sourceExperimentId: "a" }],
+    });
+    const decision = decide(state);
+    const listed = allMoves(decision);
+    const records = listed.filter((move) => move.kind === "record-result");
+    expect(records.map((move) => move.id).sort()).toEqual([
+      "record:a:24h",
+      "record:a:72h",
+      "record:b:24h",
+      "record:b:72h",
+    ]);
+    expect(listed.map((move) => move.kind)).toContain("continue-planned");
+    expect(decision.attentionCount).toBe(listed.filter((move) => move.waitsForYou).length);
+    expect(decision.attentionCount).toBeGreaterThanOrEqual(4);
+  });
+
+  it("'test this channel' never repeats a draft another move already holds", () => {
+    const withHn = {
+      content: [
+        { platformId: "twitter", platformName: X, posts: [post("A")] },
+        { platformId: "hackernews", platformName: "Hacker News", posts: [post("H")] },
+      ],
+      schedule: [
+        { day: 1, platformId: "hackernews", platformName: "Hacker News", action: "Post" },
+      ],
+    } as unknown as GenerateResult;
+    const followUp = ws({
+      experiments: [
+        exp("e1", 100, [
+          out("o1", "24h", { signups: 5 }),
+          out("o2", "72h", { signups: 5 }),
+        ]),
+      ],
+      plannedExperiments: [
+        {
+          ...planned("ready"),
+          platformId: "hackernews",
+          platformName: "Hacker News",
+          postIdx: 0,
+        },
+      ],
+    });
+    for (const state of [followUp, ws()]) {
+      const drafts = allMoves(decide(state, { result: withHn })).flatMap((move) =>
+        move.target.surface === "today" && "action" in move.target
+          ? [`${move.target.action.platformId}#${move.target.action.postIdx}`]
+          : []
+      );
+      expect(new Set(drafts).size).toBe(drafts.length);
+    }
+  });
+});
+
+describe("a completed experiment is one whose deciding check was read", () => {
+  it("a 24h first signal is a result, not a completed experiment", () => {
+    const review = weeklyReview({ strategy, workspace: stateA }, now);
+    expect(review.loopsThisWeek).toBe(0);
+    expect(deriveToday({ strategy, result, workspace: stateA }, now).loopsThisWeek).toBe(0);
+    const progress = activationProgress(stateA);
+    expect(progress.loopsClosed).toBe(0);
+    expect(progress.milestones.find((item) => item.id === "learn")?.done).toBe(true);
+    expect(progress.nextStep).toBe(
+      "First result recorded. The check that decides completes this experiment."
+    );
+    expect(
+      buildBriefing(decide(stateA), { strategy, workspace: stateA }, now).lines
+    ).toContain("Completed experiments this week: 0");
+  });
+
+  it("the 72h read completes it; a goal judged at 24h is complete at 24h", () => {
+    const both = ws({
+      experiments: [
+        exp("e1", 80, [out("o1", "24h", { signups: 5 }), out("o2", "72h", { signups: 5 })]),
+      ],
+    });
+    expect(weeklyReview({ strategy, workspace: both }, now).loopsThisWeek).toBe(1);
+    const fast = { ...contract, evaluationWindow: "24h" as const };
+    const early = ws({
+      experiments: [
+        exp("e1", 30, [out("o1", "24h", { signups: 5 })], { successContract: fast }),
+      ],
+      successContract: fast,
+    });
+    expect(weeklyReview({ strategy, workspace: early }, now).loopsThisWeek).toBe(1);
+  });
+
+  it("an old project with one experiment-level verdict still counts as before", () => {
+    const legacy = exp(
+      "e1",
+      80,
+      [{ id: "o", checkpoint: "72h", recordedAt: ago(1) } as Outcome],
+      {
+        verdict: { call: "promising", reason: "r", advice: "a", decidedAt: ago(1) },
+      }
+    );
+    expect(
+      weeklyReview({ strategy, workspace: ws({ experiments: [legacy] }) }, now)
+        .loopsThisWeek
+    ).toBe(1);
+  });
+});
+
+describe("a correction is not a new result", () => {
+  const old = (id: string, checkpoint: Outcome["checkpoint"], daysAgo: number) => {
+    const outcome = {
+      id,
+      checkpoint,
+      recordedAt: ago(24 * daysAgo),
+      signups: 5,
+    } as Outcome;
+    outcome.verdict = verdictFor(outcome, {
+      platformName: X,
+      angle: "one-line setup",
+      successContract: contract,
+    });
+    return outcome;
+  };
+  it("keeps the entry's id and the time it was first recorded and decided", () => {
+    let state: FlowState = {
+      ...initialFlowState,
+      profile: DEMO_PROJECT.profile,
+      facts: DEMO_PROJECT.facts,
+      strategy: DEMO_PROJECT.strategy,
+      result: DEMO_PROJECT.result,
+      workspace: ws({
+        experiments: [exp("e1", 24 * 20, [old("o1", "24h", 19), old("o2", "72h", 17)])],
+      }),
+    };
+    const original = state.workspace.experiments[0].outcomes[1];
+    const decidedAt = original.verdict!.decidedAt;
+    expect(weeklyReview({ strategy, workspace: state.workspace }, now).loopsThisWeek).toBe(
+      0
+    );
+    state = flowReducer(state, {
+      type: "OUTCOME_RECORDED",
+      experimentId: "e1",
+      outcome: { id: "new", checkpoint: "72h", recordedAt: ago(0), signups: 4 },
+    });
+    const corrected = state.workspace.experiments[0].outcomes[1];
+    expect(corrected.signups).toBe(4);
+    expect(corrected.id).toBe("o2");
+    expect(corrected.recordedAt).toBe(original.recordedAt);
+    expect(corrected.verdict!.decidedAt).toBe(decidedAt);
+    expect(corrected.correction).toMatchObject({ replacedAt: ago(0), count: 1 });
+    // Correcting a three-week-old experiment does not complete one this week.
+    expect(weeklyReview({ strategy, workspace: state.workspace }, now).loopsThisWeek).toBe(
+      0
+    );
   });
 });

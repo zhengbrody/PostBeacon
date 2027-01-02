@@ -409,28 +409,57 @@ const TAG_QUESTION = /^(.*),\s*(?:[\w']+\s+){0,5}[\w']+\?$/s;
 const ASKED =
   /^(?:do|does|did|is|are|was|were|will|would|can|could|should|have|has|what|why|how|who|when|where|which)\b/i;
 const REGULATED_PROMISE =
-  /\b(?:guarantee(?:d|s)?|ensure(?:s|d)?|avoid(?:ing)? losses|prevent(?:s|ing)? losses|sidestep(?:s|ping)? (?:a )?(?:fall|drop|loss)|beat(?:s|ing)? the market|get rich|predict(?:s|ing)? (?:the )?market|protect(?:s|ing)?[^.\n]{0,35}(?:loss|drop|fall))\b/gi;
+  /\b(?:guarantee(?:d|s)?|ensure(?:s|d)?|avoid(?:ing)? losses|prevent(?:s|ing)? losses|sidestep(?:s|ping)? (?:a )?(?:fall|drop|loss)|beat(?:s|ing)? the market|get rich|can(?:'t|not) lose|profits? (?:are|is) (?:certain|assured)|predict(?:s|ing)? (?:the )?market|protect(?:s|ing)?[^.\n]{0,35}(?:loss|drop|fall))\b/gi;
 // An honest disclaimer names the promise in order to refuse it: "No
 // guarantees.", "This is not a guarantee.", "It does not predict the market."
 // Only these two promises can be refused, and only by a denial that stands
 // right before the word: "Don't miss guaranteed returns" and "No setup and
-// guaranteed results" are still promises, and so is anything after "but".
+// guaranteed results" are still promises.
 const DISCLAIMABLE_PROMISE = /^(?:guarantee|predict)/i;
 const PROMISE_REFUSED = new RegExp(
   String.raw`(?:^|[^\w'-])(?:no|not|never|without|cannot|can't|don't|doesn't|won't|isn't|aren't|(?:do|does|will|is|are|can)\s+not|nothing\s+(?:here\s+)?is|nobody\s+can|no\s+one\s+can)\s+(?:(?:a|an|any|ever|even|be|being)\s+)*$`,
   "i"
 );
-// The denial is taken back: "No guarantees needed", "not guaranteed to lose".
-const REFUSAL_UNDONE = /^s?\s+(?:needed|required|necessary|to\s+(?:lose|fail|miss)\b)/i;
+// The denial is itself denied: "You can't not predict the market."
+const DENIAL_DENIED = /(?:n't|\bnot|\bnever|\bcannot)\s*$/i;
+// A refusal holds only when the sentence stops there. After the refused word
+// (and what is refused: "returns", "anything") the sentence ends, or says
+// what the refusal is about ("about what markets will do"), or, after a
+// comma, says what the product does instead ("it shows a scenario"). Anything
+// else takes the refusal back or turns it into the claim: an exception
+// ("— except MindMarket"), a contrast ("— we deliver them", "; it beats
+// it"), a clause of its own ("you'll stay poor", "needed", "to lose") or
+// another noun ("guaranteed losses").
+const REFUSED_THING =
+  /^(?:\s+(?:anything|(?:any\s+)?(?:returns?|results?|outcomes?|profits?|gains?)))?/i;
+const REFUSAL_STANDS =
+  /^(?:\s+(?:about|on|regarding|as\s+to)\s+[^,;:—–-]+)?(?:,\s+(?:it|this|the\s+(?:tool|app|product))\s+(?:only\s+)?(?:shows?|models?|simulates?|illustrates?|describes?|measures?|estimates?)\s+[^,;:—–-]+)?$/i;
+// Words that reopen a refusal wherever they stand in what follows it.
+const REFUSAL_REOPENED =
+  /\b(?:not|no|never|cannot|except|but|unless|until|yet|however|though|although|still|anyway|otherwise|instead|them|those|one)\b|n't|\d/i;
+
+/** Whether the promise word at `start`..`end` is refused, and nothing after it takes that back. */
+function promiseRefused(text: string, start: number, end: number): boolean {
+  const denial = PROMISE_REFUSED.exec(tail(text.slice(0, start)));
+  if (!denial) return false;
+  const before = tail(text.slice(0, start)).slice(0, denial.index);
+  if (DENIAL_DENIED.test(before)) return false;
+  const rest = text.slice(end);
+  // The sentence has to stop at a full stop, an exclamation mark, a line
+  // break or the end of the text; a question is not a refusal.
+  const stop = rest.search(/[.!?\n]/);
+  if (stop >= 0 && rest[stop] === "?") return false;
+  const after = (stop < 0 ? rest : rest.slice(0, stop)).trimEnd();
+  const said = after.slice(REFUSED_THING.exec(after)?.[0].length ?? 0);
+  return REFUSAL_STANDS.test(said) && !REFUSAL_REOPENED.test(said);
+}
+
 /** The first promise of an outcome the text makes for a high-risk product. */
 function regulatedPromise(text: string): string | undefined {
   for (const match of text.matchAll(REGULATED_PROMISE)) {
     const refused =
       DISCLAIMABLE_PROMISE.test(match[0]) &&
-      PROMISE_REFUSED.test(tail(text.slice(0, match.index))) &&
-      !REFUSAL_UNDONE.test(
-        text.slice(match.index + match[0].length, match.index + match[0].length + 24)
-      );
+      promiseRefused(text, match.index, match.index + match[0].length);
     if (!refused) return match[0];
   }
   return undefined;

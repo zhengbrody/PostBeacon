@@ -17,6 +17,7 @@ import {
   type Surface,
 } from "@/lib/appNav";
 import { decideNextMove, type NextMoveDecision } from "@/lib/nextMove";
+import { useNow } from "@/hooks/useNow";
 import { AgentPlanCard } from "@/components/app/AgentPlanCard";
 import { deriveAgentPlan, type AgentAction } from "@/lib/agentPlan";
 import { useAgentRun } from "@/hooks/useAgentRun";
@@ -202,6 +203,7 @@ export default function AppPage() {
     if (result) steps.push("results");
     return steps;
   }, [f.profile, strategy, result]);
+  const now = useNow();
   const agentRuns = f.growthAgent.runs;
   const agentChecked = !f.growthAgent.checking && !f.growthAgent.error;
   // M30.0 the one next move: the Today count and the agent plan's heading
@@ -221,7 +223,7 @@ export default function AppPage() {
               productUrl: f.url,
               remote: { runs: agentRuns, checked: agentChecked },
             },
-            new Date()
+            now
           )
         : undefined,
     [
@@ -235,6 +237,7 @@ export default function AppPage() {
       f.url,
       agentRuns,
       agentChecked,
+      now,
     ]
   );
   const nav = deriveAppNav({
@@ -242,7 +245,7 @@ export default function AppPage() {
     surface,
     hasResult: Boolean(result) && !checkingAuth && !needsAuth,
     reachable,
-    dueRecordCount: nextMove?.attentionCount ?? 0,
+    waitingCount: nextMove?.attentionCount ?? 0,
   });
   const navigate = (id: AppNavId) => {
     const target = appNavTarget(id, reachable);
@@ -733,33 +736,40 @@ function AppFlow({
         </div>
       )}
 
-      {f.step === "results" && f.result && f.profile && f.strategy && !f.demo && (
-        <CopilotPanel
-          key={f.projectId || f.url}
-          profile={f.profile}
-          strategy={f.strategy}
-          result={f.result}
-          facts={f.facts}
-          workspace={f.workspace}
-          memory={f.memory}
-          launchDate={f.launchDate}
-          provider={f.provider}
-          loading={f.loading}
-          onAuthRequired={() => f.setPaywall("auth")}
-          applyAction={f.applyAction}
-          rejectAction={f.rejectAction}
-          auditBlocked={f.auditBlocked}
-          setTone={f.setTone}
-          addBannedClaim={f.addBannedClaim}
-          removeBannedClaim={f.removeBannedClaim}
-          publishExperiment={f.publishExperiment}
-          recordOutcome={f.recordOutcome}
-          stopExperiment={f.stopExperiment}
-          generateVariant={f.generateVariant}
-          onProviderFallback={f.setProvider}
-          openRequest={copilotOpenRequest}
-        />
-      )}
+      {f.step === "results" &&
+        f.result &&
+        f.profile &&
+        f.strategy &&
+        nextMove &&
+        !f.readOnly &&
+        !f.demo && (
+          <CopilotPanel
+            key={f.projectId || f.url}
+            decision={nextMove}
+            profile={f.profile}
+            strategy={f.strategy}
+            result={f.result}
+            facts={f.facts}
+            workspace={f.workspace}
+            memory={f.memory}
+            launchDate={f.launchDate}
+            provider={f.provider}
+            loading={f.loading}
+            onAuthRequired={() => f.setPaywall("auth")}
+            applyAction={f.applyAction}
+            rejectAction={f.rejectAction}
+            auditBlocked={f.auditBlocked}
+            setTone={f.setTone}
+            addBannedClaim={f.addBannedClaim}
+            removeBannedClaim={f.removeBannedClaim}
+            publishExperiment={f.publishExperiment}
+            recordOutcome={f.recordOutcome}
+            stopExperiment={f.stopExperiment}
+            generateVariant={f.generateVariant}
+            onProviderFallback={f.setProvider}
+            openRequest={copilotOpenRequest}
+          />
+        )}
 
       {f.paywall && <Paywall reason={f.paywall} onClose={() => f.setPaywall(null)} />}
       {historyGuard && (historyRisk || historyGuard.change) && (

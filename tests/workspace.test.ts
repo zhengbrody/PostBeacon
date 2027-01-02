@@ -117,7 +117,6 @@ describe("deriveToday", () => {
     const view = deriveToday(plan(ws({ experiments: [experiment()] })), NOW);
     expect(view.actions[0].kind).toBe("record");
     expect(view.actions[0].checkpoint).toBe("24h");
-    expect(view.dueRecordCount).toBe(1);
     expect(view.mode).toBe("growth");
   });
 
@@ -275,7 +274,7 @@ describe("activationProgress — first value without cross-user tracking", () =>
     );
     expect(learned.completed).toBe(3);
     expect(learned.activated).toBe(true);
-    expect(learned.nextStep).toMatch(/second experiment/i);
+    expect(learned.nextStep).toMatch(/Complete a second this week/);
   });
 
   it("keeps an early manual read useful without calling the experiment complete", () => {

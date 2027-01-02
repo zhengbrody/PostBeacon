@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { parseMetric } from "@/lib/coerce";
-import { checkpointExplainer, experimentLifecycle } from "@/lib/execution";
+import { experimentLifecycle } from "@/lib/execution";
 import type { AfterResult } from "@/lib/nextMove";
 import { callLabel, checkpointLabel, verdictLabel } from "@/lib/resultLabels";
 import { effectiveExperimentVerdict, outcomeVerdict } from "@/lib/experimentHistory";
@@ -239,7 +239,6 @@ export function OutcomePanel({
               result as corrected; the earlier numbers are not kept.
             </p>
           )}
-          <p className="mt-1 text-xs text-neutral-400">{checkpointExplainer(window)}</p>
           <p className="mb-4 mt-1 text-xs text-neutral-500">
             {checkpoint === "manual"
               ? "Write down only what you can already see. A note is not a result: the 24h and 72h checks stay open. "
@@ -436,12 +435,6 @@ export function OutcomePanel({
                     </p>
                   ))}
                 </div>
-              )}
-              {/* A waiting step already says which check decides. */}
-              {step?.stage !== "wait" && (
-                <p className="mt-2 text-xs text-neutral-400">
-                  {checkpointExplainer(window)}
-                </p>
               )}
               <p className="mt-3 text-sm text-neutral-300">
                 <span className="text-neutral-500">Next: </span>

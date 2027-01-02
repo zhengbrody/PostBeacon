@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/Card";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { timelineEvents } from "@/lib/today";
-import { experimentLifecycle } from "@/lib/execution";
+import { checkpointExplainer, experimentLifecycle } from "@/lib/execution";
 import type { Experiment, OutcomeCheckpoint, WorkspaceState } from "@/lib/types";
 
 /** Everything that happened, newest first — a projection, not new storage. */
@@ -65,7 +65,12 @@ export function TimelineTab({
                 Current experiment · {activeExperiment.platformName}
               </div>
               <h2 className="mt-1 text-lg font-semibold">{lifecycle.headline}</h2>
-              <p className="mt-1 text-xs text-neutral-400">{lifecycle.detail}</p>
+              <p className="mt-1 text-xs text-neutral-400">
+                {lifecycle.detail}
+                {lifecycle.complete
+                  ? ""
+                  : ` ${checkpointExplainer(activeExperiment.successContract?.evaluationWindow)}`}
+              </p>
             </div>
             <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] text-neutral-400">
               {activeExperiment.status}
@@ -94,11 +99,13 @@ export function TimelineTab({
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
-                {e.correctedFrom &&
-                  ` · corrected; first entered ${new Date(e.correctedFrom).toLocaleString(
-                    [],
-                    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
-                  )}`}
+                {e.correctedAt &&
+                  ` · corrected ${new Date(e.correctedAt).toLocaleString([], {
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}`}
                 {e.result && onOpenResult && (
                   <>
                     {" · "}

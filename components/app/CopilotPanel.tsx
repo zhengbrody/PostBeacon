@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { api, type ApiError } from "@/lib/api";
 import { PROVIDER_PRIVACY, providerFallbackNotice } from "@/lib/privacy";
 import { platformSupportsThreadReplies } from "@/lib/platforms";
-import { buildBriefing, type Briefing } from "@/lib/nextMove";
+import { buildBriefing, type Briefing, type NextMoveDecision } from "@/lib/nextMove";
 import { successContractSummary } from "@/lib/successContract";
 import {
   applyKindOf,
@@ -82,6 +82,7 @@ export function CopilotPanel({
   result,
   facts,
   workspace,
+  decision,
   memory,
   launchDate,
   provider,
@@ -105,6 +106,8 @@ export function CopilotPanel({
   result: GenerateResult;
   facts: Fact[];
   workspace: WorkspaceState;
+  /** The page's one next move. The opener prints it; it never ranks on its own. */
+  decision: NextMoveDecision;
   memory: ProductMemory;
   launchDate: string;
   provider: Provider;
@@ -218,10 +221,7 @@ export function CopilotPanel({
   // instant, costless, and it can't hallucinate.
   useEffect(() => {
     if (!open || msgs.length > 0) return;
-    const briefing = buildBriefing(
-      { launchDate, strategy, result, workspace, profile, facts, memory },
-      new Date()
-    );
+    const briefing = buildBriefing(decision, { strategy, workspace }, new Date());
     setMsgs([{ role: "assistant", content: briefing.lines.join("\n"), briefing }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

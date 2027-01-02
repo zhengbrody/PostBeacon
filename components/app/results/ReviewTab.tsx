@@ -30,12 +30,15 @@ export function ReviewTab({
   workspace,
   strategy,
   decision,
+  explainer,
   now = new Date(),
   onOpenMove,
 }: {
   workspace: WorkspaceState;
   strategy: MarketingStrategy | null;
   decision: NextMoveDecision;
+  /** What the two checks mean, when no result receipt above already says it. */
+  explainer?: string;
   now?: Date;
   /** Opens a move where it is done: Today, a tool, or the follow-up choices. */
   onOpenMove: (move: NextMove) => void;
@@ -100,6 +103,7 @@ export function ReviewTab({
           <div className="mt-5">
             <p className="mb-2 text-xs text-neutral-500">
               {activeExperiment.platformName}: {lifecycle.headline}
+              {explainer ? ` · ${explainer}` : ""}
             </p>
             <ExecutionProgress steps={lifecycle.steps} />
           </div>

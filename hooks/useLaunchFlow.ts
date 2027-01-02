@@ -8,6 +8,8 @@ import { useRound } from "./useRound";
 import { useGrowthAgent } from "./useGrowthAgent";
 import { createAsyncScope, StaleRequestError } from "@/lib/asyncScope";
 import { clearDraft, loadDraft } from "@/lib/storage";
+import { NEWER_SCHEMA_MESSAGE } from "@/lib/schemaVersion";
+import { refuseCommands } from "@/lib/readOnly";
 import { clearOpenProject } from "@/lib/openProject";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { PLATFORMS } from "@/lib/platforms";
@@ -171,6 +173,12 @@ export function useLaunchFlow(accountId?: string | null) {
       inputs: RequestInputs = NO_INPUTS,
       step: AgentAction | null = null
     ) => {
+      // A project saved by a newer build is shown, never changed: no step
+      // may spend a model request on it.
+      if (currentState.current.newerSchemaVersion !== undefined) {
+        setError(NEWER_SCHEMA_MESSAGE);
+        return false;
+      }
       const used = inputs(currentState.current);
       const ticket = requests.current.begin(() => {
         const now = inputs(currentState.current);
@@ -818,6 +826,9 @@ export function useLaunchFlow(accountId?: string | null) {
     ]
   );
 
+  const readOnly = state.newerSchemaVersion !== undefined;
+  const refuseReadOnly = () => setError(NEWER_SCHEMA_MESSAGE);
+
   return {
     step: state.step,
     setStep: (step: Step) => dispatch({ type: "STEP_SET", step }),
@@ -869,7 +880,7 @@ export function useLaunchFlow(accountId?: string | null) {
     setLaunchDate: (date: string) => dispatch({ type: "LAUNCH_DATE_SET", date }),
     projectId: state.projectId,
     /** The open project was saved by a newer build: it is shown but never saved. */
-    readOnly: state.newerSchemaVersion !== undefined,
+    readOnly,
     setProjectId: (id: string) => dispatch({ type: "PROJECT_ID_SET", id }),
     paywall,
     setPaywall,
@@ -903,10 +914,12 @@ export function useLaunchFlow(accountId?: string | null) {
       dispatch({ type: "PLANNED_EXPERIMENT_CANCELLED", id }),
     preparePlannedExperiment,
     researchOpportunities,
-    growthAgent,
-    weeklyTask,
-    outreach,
-    round,
+    // Read-only: the tool cards show what is saved, and none of their
+    // commands (a proposal, drafts, wording, an agent task) can run.
+    growthAgent: readOnly ? refuseCommands(growthAgent, refuseReadOnly) : growthAgent,
+    weeklyTask: readOnly ? refuseCommands(weeklyTask, refuseReadOnly) : weeklyTask,
+    outreach: readOnly ? refuseCommands(outreach, refuseReadOnly) : outreach,
+    round: readOnly ? refuseCommands(round, refuseReadOnly) : round,
     reviewAgentResearch,
     clearOpportunityResearch: () => dispatch({ type: "OPPORTUNITY_RESEARCH_CLEARED" }),
     queueOpportunity: (

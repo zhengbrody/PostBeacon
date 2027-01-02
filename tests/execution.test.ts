@@ -76,7 +76,8 @@ describe("M19 experiment lifecycle projection", () => {
     expect(lifecycle.headline).toContain("24h result recorded · 72h check in");
     // What to do next is the next move's sentence, never the stored advice.
     expect(lifecycle.detail).not.toContain("keep the angle");
-    expect(lifecycle.detail).toContain("the 72h check is the one that decides");
+    // What the two checks mean is said once per screen by the surface.
+    expect(lifecycle.detail).toBe("people replied");
     // A first signal measures; Learn completes at the deciding check.
     expect(lifecycle.steps.find((step) => step.id === "measure")?.done).toBe(true);
     expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(false);

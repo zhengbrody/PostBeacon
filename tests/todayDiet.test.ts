@@ -226,7 +226,9 @@ describe("what Today never folds", () => {
     });
     expect(ui.shown(ui.button("Record results"))).toBe(true);
     await act(async () => ui.button("Record results").click());
-    expect(ui.visibleText()).toContain("Record results and get the read");
+    // The card's heading is the decision's primary, whatever editor is open.
+    expect(ui.visibleText()).toContain("Record 24h results");
+    expect(ui.visibleText()).not.toContain("Record results and get the read");
     expect(ui.shown(ui.button("Save & get the read"))).toBe(true);
   });
 

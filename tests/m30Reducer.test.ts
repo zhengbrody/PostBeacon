@@ -356,7 +356,11 @@ describe("one read per scheduled checkpoint (P2 h)", () => {
     const second = record(first, outcome("bb", "24h", 0));
     const experiment = second.workspace.experiments[0];
     expect(experiment.outcomes).toHaveLength(1);
-    expect(experiment.outcomes[0].id).toBe("bb");
+    // The entry keeps its id and the time it was first recorded and decided:
+    // the mirror row is written over, and an old check is not a new one.
+    expect(experiment.outcomes[0].id).toBe("a");
+    expect(experiment.outcomes[0].recordedAt).toBe(firstRead.recordedAt);
+    expect(experiment.outcomes[0].verdict!.decidedAt).toBe(firstRead.verdict!.decidedAt);
     expect(experiment.outcomes[0].correction).toEqual({
       replacedAt: outcome("bb", "24h").recordedAt,
       previousRecordedAt: firstRead.recordedAt,
@@ -389,7 +393,8 @@ describe("one read per scheduled checkpoint (P2 h)", () => {
     expect(outcomeVerdict(experiment, "72h")!.verdict).toBe(finalRead);
     expect(effectiveExperimentVerdict(experiment)).toBe(finalRead);
     expect(experiment.verdict).toBe(finalRead);
-    expect(outcomeVerdict(experiment, "24h")!.outcome.id).toBe("ccc");
+    expect(outcomeVerdict(experiment, "24h")!.outcome.id).toBe("a");
+    expect(outcomeVerdict(experiment, "24h")!.outcome.correction?.count).toBe(1);
   });
 
   it("24h and 72h stay separate reads; early notes are all kept", () => {

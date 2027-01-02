@@ -43,7 +43,7 @@ export interface AppNavInput {
    * next-move decision's count: due results (an invitation's check-ins
    * included), confirmed follow-ups and work waiting for review.
    */
-  dueRecordCount: number;
+  waitingCount: number;
 }
 
 export const DEFAULT_SURFACE: Surface = "today";
@@ -114,7 +114,7 @@ export function deriveAppNav(input: AppNavInput): AppNav {
     label,
     active: !onSetupStep && input.surface === id,
     enabled: workspaceOpen,
-    ...(id === "today" && input.dueRecordCount > 0 ? { count: input.dueRecordCount } : {}),
+    ...(id === "today" && input.waitingCount > 0 ? { count: input.waitingCount } : {}),
   }));
   items.push({
     id: "setup",

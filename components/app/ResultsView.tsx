@@ -46,7 +46,9 @@ import {
   type NextMove,
 } from "@/lib/nextMove";
 import type { Surface } from "@/lib/appNav";
-import { latestRelevantExperiment } from "@/lib/execution";
+import { checkpointExplainer, latestRelevantExperiment } from "@/lib/execution";
+import { useNow } from "@/hooks/useNow";
+import { refuseCommands } from "@/lib/readOnly";
 import { researchContextKey } from "@/lib/opportunityResearch";
 import { trialDraftIssues } from "@/lib/trialDraftSafety";
 import { auditDraftSafety } from "@/lib/contentSafety";
@@ -132,6 +134,7 @@ function ResultsWorkspace({
   projectId,
   ownerId,
   onCompleteSetup,
+  onRefused,
   onSaveProject,
 }: {
   surface: Surface;
@@ -187,6 +190,8 @@ function ResultsWorkspace({
   projectId: string;
   ownerId?: string | null;
   onCompleteSetup: () => void;
+  /** Set only for a read-only project: called instead of opening anything that records or requests. */
+  onRefused?: () => void;
   onSaveProject: () => Promise<boolean>;
   onClearOpportunityResearch: () => void;
   onQueueOpportunity: (
@@ -254,9 +259,11 @@ function ResultsWorkspace({
     setFocusedMoveId(undefined);
   }, [pendingPublish, workspace.experiments, demo, setSurface]);
 
+  // A check that becomes due while the tab is open changes the next move.
+  const now = useNow();
   const derivedToday = useMemo(
-    () => deriveToday({ launchDate, strategy, result, workspace }, new Date()),
-    [launchDate, strategy, result, workspace]
+    () => deriveToday({ launchDate, strategy, result, workspace }, now),
+    [launchDate, strategy, result, workspace, now]
   );
   // THE next move. Today, Review, the follow-up choices and the walkthrough
   // all read this one decision.
@@ -276,7 +283,7 @@ function ResultsWorkspace({
           productUrl,
           remote: { runs: agentRuns, checked: agentChecked },
         },
-        new Date()
+        now
       ),
     [
       launchDate,
@@ -289,6 +296,7 @@ function ResultsWorkspace({
       productUrl,
       agentRuns,
       agentChecked,
+      now,
     ]
   );
   const focusedMove = focusedMoveId
@@ -382,12 +390,12 @@ function ResultsWorkspace({
   // The same for a tool row on Today: its row opens in the same commit.
   useEffect(() => {
     if (!todayJump || surface !== "today") return;
-    const frame = requestAnimationFrame(() => {
+    const timer = setTimeout(() => {
       const target = todayRows.current[todayJump.id];
       target?.scrollIntoView?.({ behavior: "instant", block: "start" });
       target?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [todayJump, surface]);
 
   // The move belongs to one account and project. A first save (no id, then an
@@ -450,6 +458,17 @@ function ResultsWorkspace({
   // The experiment whose follow-up is the founder's to choose: the one the
   // decision asks about, otherwise the latest with a result.
   const decideMove = allMoves(decision).find((item) => item.kind === "decide-after-result");
+  // What the two checks mean, said once per screen while a post is live or a
+  // result is open. Each surface decides where; none says it twice.
+  const explained =
+    outcomeExperiment ??
+    moveExperiment ??
+    (activeExperiment && activeExperiment.status !== "stopped"
+      ? activeExperiment
+      : undefined);
+  const explainer = explained
+    ? checkpointExplainer(explained.successContract?.evaluationWindow)
+    : undefined;
   const followUpExperiment = decideMove
     ? workspace.experiments.find((item) => item.id === decideMove.experimentId)
     : activeExperiment && activeExperiment.outcomes.length > 0
@@ -457,6 +476,8 @@ function ResultsWorkspace({
       : undefined;
 
   function requestPublish(platformId: string, requestedPostIdx?: number) {
+    // A read-only project records nothing, so the dialog never opens.
+    if (onRefused) return onRefused();
     const content = result.content.find((item) => item.platformId === platformId);
     // Without an explicit draft: the one on screen, then the first not posted.
     const selected = selectedDrafts.current[platformId];
@@ -951,6 +972,7 @@ function ResultsWorkspace({
           posted={posted}
           activeExperiment={activeExperiment}
           moveExperiment={moveExperiment}
+          explainer={explainer}
           notice={notice}
           onDismissNotice={() => setNotice(null)}
           recordEditor={recordEditor}
@@ -1022,7 +1044,13 @@ function ResultsWorkspace({
           <h2 id="agent-tools" className="text-xs font-semibold text-neutral-400">
             Agent tools
           </h2>
-          {tools.agentTools === "ready" ? (
+          {onRefused ? (
+            // These tools hold server state and can spend requests of their own.
+            <p className="rounded-xl border border-line px-4 py-3 text-sm text-neutral-400">
+              Agent tools are off while this project is read-only. Reload the page to use
+              them.
+            </p>
+          ) : tools.agentTools === "ready" ? (
             tools.agent.map(toolRow)
           ) : (
             <Card
@@ -1118,6 +1146,7 @@ function ResultsWorkspace({
               }
               step={afterResult(followUpExperiment, workspace, new Date())}
               openSignal={followUpOpen}
+              explain
               strategy={strategy}
               queue={workspace.plannedExperiments ?? []}
               loading={loading}
@@ -1138,6 +1167,7 @@ function ResultsWorkspace({
             workspace={workspace}
             strategy={strategy}
             decision={decision}
+            explainer={followUpExperiment ? undefined : explainer}
             onOpenMove={openMove}
           />
         </>
@@ -1210,7 +1240,7 @@ function ResultsWorkspace({
   );
 }
 
-type ResultsViewProps = Parameters<typeof ResultsWorkspace>[0] & {
+type ResultsViewProps = Omit<Parameters<typeof ResultsWorkspace>[0], "onRefused"> & {
   /** The project was saved by a newer build: shown, never changed (M30.0). */
   readOnly?: boolean;
 };
@@ -1232,14 +1262,16 @@ const READ_ONLY_SAFE = new Set([
 export function ResultsView({ readOnly = false, ...props }: ResultsViewProps) {
   const [refused, setRefused] = useState(false);
   if (!readOnly) return <ResultsWorkspace {...props} />;
-  const guarded = Object.fromEntries(
-    Object.entries(props).map(([key, value]) => [
-      key,
-      typeof value === "function" && !READ_ONLY_SAFE.has(key)
-        ? () => setRefused(true)
-        : value,
-    ])
-  ) as typeof props;
+  const refuse = () => setRefused(true);
+  const guarded = {
+    ...refuseCommands(props, refuse),
+    ...Object.fromEntries(Object.entries(props).filter(([key]) => READ_ONLY_SAFE.has(key))),
+    // The tool controllers carry their own commands.
+    growthAgent: refuseCommands(props.growthAgent, refuse),
+    weeklyTask: refuseCommands(props.weeklyTask, refuse),
+    outreach: refuseCommands(props.outreach, refuse),
+    round: refuseCommands(props.round, refuse),
+  } as typeof props;
   return (
     <>
       {refused && (
@@ -1251,7 +1283,7 @@ export function ResultsView({ readOnly = false, ...props }: ResultsViewProps) {
           again.
         </p>
       )}
-      <ResultsWorkspace {...guarded} />
+      <ResultsWorkspace {...guarded} onRefused={refuse} />
     </>
   );
 }

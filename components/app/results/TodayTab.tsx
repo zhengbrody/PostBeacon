@@ -243,6 +243,7 @@ export function TodayTab({
   posted,
   activeExperiment,
   moveExperiment,
+  explainer,
   notice,
   onDismissNotice,
   recordEditor,
@@ -287,6 +288,8 @@ export function TodayTab({
   activeExperiment?: Experiment;
   /** The experiment the move is about, when it is about one. */
   moveExperiment?: Experiment;
+  /** What the two checks mean, while a post is live or a result is open. Said once here. */
+  explainer?: string;
   notice?: { title: string; detail: string } | null;
   onDismissNotice: () => void;
   recordEditor?: ReactNode;
@@ -381,14 +384,13 @@ export function TodayTab({
                 : (opensIn ?? "")}
             </span>
           </div>
-          <h4 className="mt-1 text-xl font-semibold text-neutral-50">
-            {recordEditor ? "Record results and get the read" : move.title}
-          </h4>
+          <h4 className="mt-1 text-xl font-semibold text-neutral-50">{move.title}</h4>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-neutral-300">
-            {recordEditor
-              ? "Enter only what you actually observed. The verdict and next action update here immediately."
-              : move.why}
+            {move.why}
           </p>
+          {explainer && (
+            <p className="mt-1 max-w-2xl text-xs text-neutral-400">{explainer}</p>
+          )}
           {recommended && !recordEditor && (
             <p className="mt-2 text-xs text-neutral-400">
               The recommended next move is still “{recommended.title}”.{" "}

@@ -2,7 +2,11 @@ import { PLATFORMS } from "./platforms";
 import { HOUR, SCHEDULED_CHECKPOINTS, checkpointDueMs } from "./checkpoints";
 import { clipString } from "./coerce";
 import { growthMode, type GrowthMode } from "./growth";
-import { completedScheduledVerdict, effectiveExperimentVerdict } from "./experimentHistory";
+import {
+  completedLoopVerdict,
+  completedScheduledVerdict,
+  effectiveExperimentVerdict,
+} from "./experimentHistory";
 import {
   hasObservedReach,
   reasonForModel,
@@ -72,7 +76,6 @@ export interface TodayView {
   actions: TodayAction[];
   mode: GrowthMode;
   loopsThisWeek: number;
-  dueRecordCount: number; // nav badge: check-ins waiting
   plannedMinutes: number; // sum of shown due actions
   weeklyMinutes?: number;
   activation: ActivationProgress;
@@ -107,15 +110,19 @@ const hasScheduledResult = (experiment: Experiment) =>
     (outcome) => outcome.checkpoint === "24h" || outcome.checkpoint === "72h"
   );
 
-const hasCompletedRead = (experiment: Experiment) =>
+/** A first scheduled result with a read: the first-value milestone. */
+const hasFirstRead = (experiment: Experiment) =>
   Boolean(completedScheduledVerdict(experiment)) && hasScheduledResult(experiment);
+/** Completed: the deciding check was read. */
+const hasCompletedRead = (experiment: Experiment) =>
+  Boolean(completedLoopVerdict(experiment)) && hasScheduledResult(experiment);
 
 /** The first-value path, derived locally from the user's own workspace. No
  * cross-user event collection is needed to make the next success obvious. */
 export function activationProgress(workspace: WorkspaceState): ActivationProgress {
   const published = workspace.experiments.length > 0;
   const loopsClosed = workspace.experiments.filter(hasCompletedRead).length;
-  const learned = loopsClosed > 0;
+  const learned = workspace.experiments.some(hasFirstRead);
   const milestones: ActivationProgress["milestones"] = [
     { id: "plan", label: "Plan ready", done: true },
     { id: "publish", label: "First post", done: published },
@@ -124,10 +131,12 @@ export function activationProgress(workspace: WorkspaceState): ActivationProgres
   const nextStep = !published
     ? "Publish one draft to start your first measured experiment."
     : !learned
-      ? "Come back for the 24h result check — the verdict closes your first loop."
-      : loopsClosed === 1
-        ? "First result reached. Complete a second experiment this week to make the workflow repeatable."
-        : `${loopsClosed} experiments completed. Keep the weekly rhythm going.`;
+      ? "Come back for the 24h check: it is your first signal."
+      : loopsClosed === 0
+        ? "First result recorded. The check that decides completes this experiment."
+        : loopsClosed === 1
+          ? "First experiment completed. Complete a second this week to make the workflow repeatable."
+          : `${loopsClosed} experiments completed. Keep the weekly rhythm going.`;
 
   return {
     completed: milestones.filter((m) => m.done).length,
@@ -194,7 +203,11 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       title: `Record ${cp} results — ${exp.platformName}`,
       whyNow: `Published ${hoursAgo(exp.publishedAt, now)}h ago${
         exp.community ? ` in ${exp.community}` : ""
-      } — the ${cp} signal window is the read that decides your next move.`,
+      }. ${
+        isFinalContractCheckpoint(cp, exp.successContract?.evaluationWindow ?? "72h")
+          ? `The ${cp} result is the one that decides your next move.`
+          : `The ${cp} result is a first signal; the 72h check decides.`
+      }`,
       estMinutes: RECORD_MINUTES,
       due: true,
       platformId: exp.platformId,
@@ -218,6 +231,7 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
       plannedExperimentId: plan.id,
     });
   }
+  const owed = actions.length;
   const day = planDay(plan.launchDate, now);
   const unavailableDrafts = new Set(
     workspace.experiments.map((experiment) =>
@@ -304,12 +318,13 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
     });
   }
 
-  const shown = actions.slice(0, MAX_TODAY_ACTIONS);
+  // The cap is for scheduled posts. A due check and a follow-up the founder
+  // confirmed are never cut off, however many there are.
+  const shown = actions.slice(0, Math.max(MAX_TODAY_ACTIONS, owed));
   return {
     actions: shown,
     mode: growthMode(workspace),
     loopsThisWeek: weeklyReview({ strategy, workspace }, now).loopsThisWeek,
-    dueRecordCount: records.length,
     plannedMinutes: shown.filter((a) => a.due).reduce((n, a) => n + a.estMinutes, 0),
     weeklyMinutes: workspace.weeklyMinutes,
     activation: activationProgress(workspace),
@@ -481,8 +496,8 @@ export interface TimelineEvent {
   text: string;
   /** A recorded 24h/72h result: where its read (and its correction) opens. */
   result?: { experimentId: string; checkpoint: OutcomeCheckpoint };
-  /** Set when that result replaced an earlier entry: when the first was made. */
-  correctedFrom?: string;
+  /** Set when that result was corrected later: when the correction was made. */
+  correctedAt?: string;
 }
 
 export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
@@ -524,7 +539,7 @@ export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
         ...(o.checkpoint !== "manual"
           ? { result: { experimentId: exp.id, checkpoint: o.checkpoint } }
           : {}),
-        ...(o.correction ? { correctedFrom: o.correction.previousRecordedAt } : {}),
+        ...(o.correction ? { correctedAt: o.correction.replacedAt } : {}),
       });
     }
     if (exp.verdict && !exp.outcomes.some((outcome) => outcome.verdict)) {
@@ -584,10 +599,11 @@ export function weeklyReview(
   const { workspace, strategy } = plan;
   const weekAgo = now.getTime() - 7 * 24 * HOUR;
 
-  // A learning loop is COMPLETE only after a scheduled 24h/72h result produced
-  // a verdict. Manual early signals are useful reads, but never inflate retention.
+  // A learning loop is COMPLETE only after the check that decides (72h, or
+  // 24h for a goal judged at 24h) produced a verdict. A 24h first signal and a
+  // manual note are useful reads, but never count as a completed experiment.
   const completed = workspace.experiments.flatMap((experiment) => {
-    const verdict = completedScheduledVerdict(experiment);
+    const verdict = completedLoopVerdict(experiment);
     return verdict ? [{ experiment, verdict }] : [];
   });
   const loops = completed.map(({ experiment, verdict }) => ({

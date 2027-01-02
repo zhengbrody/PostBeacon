@@ -43,8 +43,8 @@ const stepsFor = (
   }));
 
 /**
- * The one sentence that sets the two checks apart, wherever a result is shown
- * or awaited. A goal judged at 24h says so instead.
+ * The one sentence that sets the two checks apart. Each surface that shows or
+ * awaits a result prints it once. A goal judged at 24h says so instead.
  */
 export function checkpointExplainer(window: "24h" | "72h" = "72h"): string {
   return window === "24h"
@@ -76,7 +76,6 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
       : verdict.reason
     : undefined;
   const window = exp.successContract?.evaluationWindow ?? "72h";
-  const explainer = checkpointExplainer(window);
   // Learn is the deciding read: the goal's own check, or the 72h one. A 24h
   // first signal measures; it does not finish the loop.
   const learned =
@@ -122,15 +121,16 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
         : has24
           ? `24h result recorded · ${checkpoint} check in ${formatCountdown(remaining)}`
           : `${checkpoint} result check in ${formatCountdown(remaining)}`,
-    // What was seen and what the two checks mean. What to do next is the
-    // next move's sentence (lib/nextMove.ts), never a second one here.
+    // What was seen. What to do next is the next move's sentence
+    // (lib/nextMove.ts), and what the two checks mean is said once per screen
+    // by the surface (`checkpointExplainer`), never repeated here.
     detail: due
-      ? `Record what happened. Missing metrics can stay blank. ${explainer}`
+      ? "Record what happened. Missing metrics can stay blank."
       : hasEarly && !has24
-        ? `Your note is saved; it is not a result. ${explainer}`
+        ? "Your note is saved; it is not a result."
         : has24
-          ? `${verdict?.reason ?? "The 24h result is saved."} ${explainer}`
-          : `The post is live and no check is open yet. ${explainer}`,
+          ? (verdict?.reason ?? "The 24h result is saved.")
+          : "The post is live and no check is open yet.",
     nextCheckpoint: checkpoint,
     dueAt: new Date(dueAtMs).toISOString(),
     due,

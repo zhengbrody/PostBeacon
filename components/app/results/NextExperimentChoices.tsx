@@ -32,6 +32,7 @@ export function NextExperimentChoices({
   evidenceState,
   step,
   openSignal = 0,
+  explain = false,
 }: {
   experiment: Experiment;
   strategy: MarketingStrategy | null;
@@ -42,6 +43,8 @@ export function NextExperimentChoices({
   evidenceState?: AngleRecord["evidenceState"];
   /** Where this experiment stands: waiting for its deciding check, or ready. */
   step?: AfterResult;
+  /** Say what the two checks mean here. One place per screen says it. */
+  explain?: boolean;
   /** Bump to open the choices, bring them into view and focus them. */
   openSignal?: number;
 }) {
@@ -51,11 +54,13 @@ export function NextExperimentChoices({
   useEffect(() => {
     if (openSignal <= 0) return;
     setEarly(true);
-    const frame = requestAnimationFrame(() => {
+    // After the row has opened and the page has settled its own scroll. A
+    // timer, not an animation frame: a frame never comes in a hidden tab.
+    const timer = setTimeout(() => {
       choicesRef.current?.scrollIntoView?.({ behavior: "instant", block: "center" });
       choicesRef.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [openSignal]);
   const [platformId, setPlatformId] = useState(experiment.platformId);
   const [venue, setVenue] = useState("");
@@ -108,7 +113,7 @@ export function NextExperimentChoices({
       tabIndex={-1}
       role="group"
       aria-label="Follow-up choices"
-      className="outline-none"
+      className="rounded-lg outline-none focus-visible:ring-1 focus-visible:ring-accent-500"
     >
       <h3 className="text-sm font-semibold">
         {waiting ? "Choose a follow-up early" : "Choose the next experiment"}
@@ -222,7 +227,7 @@ export function NextExperimentChoices({
               }`
             : "No result recorded yet"}
         </p>
-        <p className="mt-1">{checkpointExplainer(window)}</p>
+        {explain && <p className="mt-1">{checkpointExplainer(window)}</p>}
         <p className="mt-1">
           {queued
             ? "You confirmed the next experiment; it is in your queue."

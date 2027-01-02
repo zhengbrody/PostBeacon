@@ -1,8 +1,12 @@
 import type { AgentRun } from "./agentRuns";
-import { checkpointDueMs, type ScheduledCheckpoint } from "./checkpoints";
+import {
+  SCHEDULED_CHECKPOINTS,
+  checkpointDueMs,
+  type ScheduledCheckpoint,
+} from "./checkpoints";
 import { clipString } from "./coerce";
 import { auditDraftSafety } from "./contentSafety";
-import { checkpointExplainer, formatCountdown } from "./execution";
+import { formatCountdown } from "./execution";
 import { effectiveExperimentVerdict } from "./experimentHistory";
 import { researchContextKey } from "./opportunityResearch";
 import { outreachSummary } from "./outreach";
@@ -160,10 +164,19 @@ function decidingOutcome(experiment: Experiment): Outcome | undefined {
   );
 }
 
-function nextOpenCheckpoint(experiment: Experiment): ScheduledCheckpoint | undefined {
-  const has = (checkpoint: ScheduledCheckpoint) =>
-    experiment.outcomes.some((outcome) => outcome.checkpoint === checkpoint);
-  return !has("24h") ? "24h" : !has("72h") ? "72h" : undefined;
+/**
+ * The check still to come: the first one not recorded whose time has not
+ * passed. A check that is past (due, or skipped) is not something to wait for.
+ */
+function nextOpenCheckpoint(
+  experiment: Experiment,
+  now: Date
+): ScheduledCheckpoint | undefined {
+  return SCHEDULED_CHECKPOINTS.find(
+    (checkpoint) =>
+      !experiment.outcomes.some((outcome) => outcome.checkpoint === checkpoint) &&
+      checkpointDueMs(experiment.publishedAt, checkpoint) > now.getTime()
+  );
 }
 
 /** Which follow-up a deciding read points to; nothing when it points nowhere. */
@@ -189,7 +202,7 @@ export function afterResult(
   const deciding = decidingOutcome(experiment);
   const window = finalWindow(experiment);
   if (!deciding) {
-    const checkpoint = nextOpenCheckpoint(experiment) ?? window;
+    const checkpoint = nextOpenCheckpoint(experiment, now) ?? window;
     const dueMs = checkpointDueMs(experiment.publishedAt, checkpoint);
     const opens =
       dueMs > now.getTime()
@@ -203,8 +216,10 @@ export function afterResult(
       why: first
         ? `${
             firstRead ? "Your target is already met at 24h." : "The 24h result is recorded."
-          } Leave the post as it is: the ${checkpoint} check ${opens}. ${checkpointExplainer(window)}`
-        : `You recorded this post and no check is open yet: the ${checkpoint} check ${opens}. ${checkpointExplainer(window)}`,
+          } Leave the post as it is: the ${checkpoint} check ${opens}.`
+        : checkpoint === "24h"
+          ? `You recorded this post and no check is open yet: the 24h check ${opens}.`
+          : `No 24h result was recorded for this post. Leave it as it is: the ${checkpoint} check ${opens}.`,
       checkpoint,
       dueAt: new Date(dueMs).toISOString(),
     };
@@ -255,7 +270,12 @@ function fromAction(action: TodayAction, extra: Partial<Candidate> = {}): Candid
     title: action.title,
     why: action.whyNow,
     target: { surface: "today", action },
-    actionLabel: "",
+    // A draft that is not the card's own is opened on Today before anything
+    // can be recorded for it.
+    actionLabel:
+      action.kind === "post"
+        ? `Open the ${action.title.replace(/^Post to /, "").replace(/^.* — /, "")} draft`
+        : "",
     modelRequests: action.kind === "prepare" ? 1 : 0,
     waitsForYou: rank <= 4,
     skippable: kind !== "start" && kind !== "review-progress",
@@ -542,10 +562,22 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
       const step = afterResult(experiment, workspace, now);
       return step?.stage === "wait" && step.dueAt ? [{ experiment, step }] : [];
     })
+    // The founder skipped the deciding check itself: nothing more is coming
+    // from this post, so it no longer holds its channel.
+    .filter(
+      ({ experiment, step }) =>
+        Date.parse(step.dueAt!) > now.getTime() ||
+        !acted.has(`record:${experiment.id}:${step.checkpoint}`)
+    )
     .sort((a, b) => (a.step.dueAt! < b.step.dueAt! ? -1 : 1));
   const unjudged = new Set(waiting.map(({ experiment }) => experiment.platformId));
-  // A check that is already open is tier 2's record move, not a wait.
-  const next = waiting.find(({ step }) => Date.parse(step.dueAt!) > now.getTime());
+  // A check that is open and not recorded is tier 2's record move: while one
+  // waits for an experiment, "wait" is not offered for that same experiment.
+  const recordDue = new Set(
+    list.filter((item) => item.kind === "record-result").map((item) => item.experimentId)
+  );
+  const ahead = waiting.filter(({ step }) => Date.parse(step.dueAt!) > now.getTime());
+  const next = ahead.find(({ experiment }) => !recordDue.has(experiment.id));
   if (next) {
     add({
       id: `wait:${next.experiment.id}:${next.step.checkpoint}`,
@@ -579,7 +611,7 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
   }
 
   // ---- 6. The next scheduled post, then a channel not tested yet.
-  const holdNew = Boolean(next) || decide?.recommended === "hook";
+  const holdNew = ahead.length > 0 || decide?.recommended === "hook";
   for (const action of today.actions) {
     if (action.kind !== "post" && action.kind !== "custom") continue;
     if (action.plannedExperimentId) continue;
@@ -607,8 +639,15 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
     );
     const postIdx = content?.posts.findIndex((_, index) => !used.has(index)) ?? -1;
     const id = `test-channel:${unproven.platformId}`;
+    // A draft of this channel that another move already leads to (a scheduled
+    // post, a confirmed follow-up, a draft to fix) is that move's: the same
+    // draft is never offered a second time as "test this channel".
     const already = list.some(
-      (item) => item.kind === "publish-scheduled" && item.platformId === unproven.platformId
+      (item) =>
+        item.platformId === unproven.platformId &&
+        item.target.surface === "today" &&
+        "action" in item.target &&
+        item.target.action.postIdx !== undefined
     );
     if (!already)
       add({
@@ -666,8 +705,39 @@ function candidates(input: NextMoveInput, now: Date): Candidate[] {
   return list;
 }
 
+/** What is left when every move was done or skipped: never nothing, never a throw. */
+const NOTHING_DUE: Candidate = {
+  id: "review:nothing-due",
+  kind: "review-progress",
+  rank: 7,
+  title: "Review your experiment progress",
+  why: "Nothing is due and nothing is waiting for you right now.",
+  target: {
+    surface: "today",
+    action: {
+      id: "review:nothing-due",
+      kind: "review",
+      title: "Review your experiment progress",
+      whyNow: "Nothing is due and nothing is waiting for you right now.",
+      estMinutes: 5,
+      due: false,
+    },
+  },
+  actionLabel: "",
+  modelRequests: 0,
+  waitsForYou: false,
+  skippable: false,
+};
+
+/** Keeps every move that waits for the founder, then fills up to `max`. */
+function capped(moves: Candidate[], max: number): Candidate[] {
+  let room = Math.max(0, max - moves.filter((move) => move.waitsForYou).length);
+  return moves.filter((move) => move.waitsForYou || room-- > 0);
+}
+
 export function decideNextMove(input: NextMoveInput, now: Date): NextMoveDecision {
-  const ordered = candidates(input, now)
+  const found = candidates(input, now);
+  const ordered = (found.length ? found : [NOTHING_DUE])
     .map((candidate, index) => ({ candidate, index }))
     .sort((a, b) => a.candidate.rank - b.candidate.rank || a.index - b.index)
     .map(({ candidate }) => candidate);
@@ -694,16 +764,17 @@ export function decideNextMove(input: NextMoveInput, now: Date): NextMoveDecisio
   const isLater = (candidate: Candidate) =>
     candidate.later === true || candidate.rank > first.rank + 1;
   const waiting = ordered.find((candidate) => candidate.kind === "wait");
+  // The caps never drop a move that waits for the founder, so the Today
+  // count is exactly the waiting moves Today lists.
+  const alternatives = capped(
+    rest.filter((candidate) => !isLater(candidate)),
+    MAX_ALTERNATIVES
+  );
+  const later = capped(rest.filter(isLater), MAX_LATER);
   return {
     primary: strip(first, "primary"),
-    alternatives: rest
-      .filter((candidate) => !isLater(candidate))
-      .slice(0, MAX_ALTERNATIVES)
-      .map((candidate) => strip(candidate, "alternative")),
-    later: rest
-      .filter(isLater)
-      .slice(0, MAX_LATER)
-      .map((candidate) => strip(candidate, "later")),
+    alternatives: alternatives.map((candidate) => strip(candidate, "alternative")),
+    later: later.map((candidate) => strip(candidate, "later")),
     ...(waiting?.dueAt
       ? {
           waitingOn: {
@@ -712,7 +783,9 @@ export function decideNextMove(input: NextMoveInput, now: Date): NextMoveDecisio
           },
         }
       : {}),
-    attentionCount: [first, ...rest].filter((candidate) => candidate.waitsForYou).length,
+    attentionCount: [first, ...alternatives, ...later].filter(
+      (candidate) => candidate.waitsForYou
+    ).length,
   };
 }
 
@@ -733,8 +806,11 @@ export interface Briefing {
  * What the Copilot opens with: the one next move and its reason, what else is
  * waiting, and the week. It prints the decision; it never ranks on its own.
  */
-export function buildBriefing(input: NextMoveInput, now: Date): Briefing {
-  const decision = decideNextMove(input, now);
+export function buildBriefing(
+  decision: NextMoveDecision,
+  plan: Pick<NextMoveInput, "strategy" | "workspace">,
+  now: Date
+): Briefing {
   const { primary } = decision;
   const lines = [`Next move: ${primary.title}. ${primary.why}`];
   const chips: Briefing["chips"] = [];
@@ -754,8 +830,8 @@ export function buildBriefing(input: NextMoveInput, now: Date): Briefing {
       prompt: "What should I watch for when I record the due check-in results?",
     });
 
-  if (input.workspace.experiments.length) {
-    const review = weeklyReview(input, now);
+  if (plan.workspace.experiments.length) {
+    const review = weeklyReview(plan, now);
     lines.push(
       `Completed experiments this week: ${review.loopsThisWeek}${
         review.bestAngle

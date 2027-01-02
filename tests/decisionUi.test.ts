@@ -300,7 +300,7 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
       .find((item) => item.textContent?.includes("Post to Hacker News"))!;
     expect(row.textContent).toContain("Alternative");
     const open = row.querySelector("button")!;
-    expect(open.textContent).toBe("Open on Today");
+    expect(open.textContent).toBe("Open the Hacker News draft");
     await act(async () => open.click());
     expect(ui.props.onSurface).toHaveBeenCalledWith("today");
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
@@ -414,7 +414,9 @@ describe("a project saved by a newer build (read-only)", () => {
     const ui = await mount({ demo: false, readOnly: true });
     expect(ui.visibleText()).toContain("Next best move");
     await ui.click("I published it");
-    await ui.click("Start tracking");
+    // The publish dialog does not open at all.
+    expect(ui.buttons("Start tracking")).toEqual([]);
+    expect(ui.container.querySelector('[role="dialog"]')).toBeNull();
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
     expect(ui.visibleText()).toContain(
       "Nothing was changed. This project is read-only here"

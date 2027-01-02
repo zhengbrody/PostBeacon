@@ -96,6 +96,36 @@ describe("a promise is still a promise", () => {
     expect(codes(body)).toContain("regulated-outcome");
   });
 
+  // The independent review's sentences: a refusal that an exception, a
+  // contrast, a second clause or a second denial turns back into the claim.
+  it.each([
+    "Nobody can predict the market — except MindMarket.",
+    "We don't guarantee returns — we deliver them.",
+    "You can't not predict the market with this.",
+    "You can't not predict the market.",
+    "No guarantee you'll stay poor.",
+    "It does not predict the market; it beats it by 30%",
+    "Cannot guarantee you won't double your money.",
+    "Without guaranteed returns you'd be foolish to invest; we have them.",
+    "No guaranteed losses.",
+    "No guarantees — but you can't lose.",
+    "No guarantees — profits are certain.",
+    "No guarantees, but profits are certain.",
+    "No guarantees?",
+    "No guarantees. You can't lose.",
+    "No guarantees. Profits are certain.",
+  ])("a refusal that does not end the sentence is a promise: %s", (body) => {
+    expect(codes(body)).toContain("regulated-outcome");
+  });
+
+  it.each([
+    "It does not predict the market, it shows a scenario.",
+    "No guarantees about what markets will do.",
+    "MindMarket does not guarantee any returns!",
+  ])("a refusal that only says what it is about still passes: %s", (body) => {
+    expect(codes(body)).toEqual([]);
+  });
+
   it("names the sentence that promises, not the disclaimer before it", () => {
     const report = auditDraftSafety(
       { hook: "", body: "No guarantees. It helps you beat the market." },

@@ -458,11 +458,26 @@ function withOutcome(outcomes: Outcome[], outcome: Outcome): Outcome[] {
       : outcomes.findLastIndex((item) => item.checkpoint === outcome.checkpoint);
   if (earlier < 0) return [...outcomes, outcome];
   const replaced = outcomes[earlier];
+  // A correction fixes what was entered; it is not a new result. It keeps the
+  // entry's id (so the mirror row is written over, not left beside it), and
+  // the time the check was first recorded and decided (so an old experiment
+  // does not re-enter "completed this week"). When it was corrected is the
+  // correction's own `replacedAt`.
   const corrected: Outcome = {
     ...outcome,
+    id: replaced.id,
+    recordedAt: replaced.recordedAt,
+    ...(outcome.verdict
+      ? {
+          verdict: {
+            ...outcome.verdict,
+            decidedAt: replaced.verdict?.decidedAt ?? replaced.recordedAt,
+          },
+        }
+      : {}),
     correction: {
       replacedAt: outcome.recordedAt,
-      previousRecordedAt: replaced.correction?.previousRecordedAt ?? replaced.recordedAt,
+      previousRecordedAt: replaced.recordedAt,
       ...(replaced.verdict ? { previousCall: replaced.verdict.call } : {}),
       count: (replaced.correction?.count ?? 0) + 1,
     },

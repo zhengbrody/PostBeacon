@@ -398,6 +398,33 @@ describe("real autosave Hook under delayed requests", () => {
       vi.useRealTimers();
     }
   });
+  it.each(["demo", "not-a-uuid", "1"])(
+    "an id no saved project can have (%s) is replaced by a new uuid before any write",
+    async (bad) => {
+      const upsert = vi.fn().mockResolvedValue({ error: null });
+      const sb = client(vi.fn().mockResolvedValue({ data: { user: { id: "A" } } }), upsert);
+      const shown = flow("Carried over", bad);
+      const hook = await mountHook(useRenderedAutosave, {
+        flow: shown,
+        auth: { userId: "A", supabase: sb },
+      });
+      try {
+        await act(async () => void (await hook.current.saveNow()));
+        expect(upsert).toHaveBeenCalledTimes(1);
+        const id = upsert.mock.calls[0][0].id as string;
+        expect(id).not.toBe(bad);
+        expect(id).toMatch(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+        );
+        expect(shown.setProjectId).toHaveBeenCalledWith(id);
+        // The mirror tables are written under the same id, never the bad one.
+        expect(JSON.stringify(storage.mirror.mock.calls)).not.toContain(`"${bad}"`);
+      } finally {
+        await hook.unmount();
+      }
+    }
+  );
+
   it("never writes a browser draft while authentication is unresolved", async () => {
     const hook = await mountHook(useRenderedAutosave, {
       flow: flow(),

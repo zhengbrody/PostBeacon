@@ -19,7 +19,7 @@ const workspace = (patch: Partial<AppNavInput> = {}) =>
     surface: "today",
     hasResult: true,
     reachable: ALL,
-    dueRecordCount: 0,
+    waitingCount: 0,
     ...patch,
   });
 const active = (nav: ReturnType<typeof deriveAppNav>) =>
@@ -33,7 +33,7 @@ describe("mode", () => {
         surface: "today",
         hasResult: false,
         reachable: ["input", "profile", "strategy"],
-        dueRecordCount: 3,
+        waitingCount: 3,
       });
       expect(nav).toEqual({ mode: "setup", showStepper: true, items: [] });
     }
@@ -76,10 +76,10 @@ describe("workspace items", () => {
   });
 
   it("carries the waiting check-ins on Today and nowhere else", () => {
-    const nav = workspace({ dueRecordCount: 2, surface: "review" });
+    const nav = workspace({ waitingCount: 2, surface: "review" });
     expect(nav.items.find((item) => item.id === "today")!.count).toBe(2);
     expect(nav.items.filter((item) => "count" in item)).toHaveLength(1);
-    expect(workspace({ dueRecordCount: 0 }).items.some((item) => "count" in item)).toBe(
+    expect(workspace({ waitingCount: 0 }).items.some((item) => "count" in item)).toBe(
       false
     );
   });

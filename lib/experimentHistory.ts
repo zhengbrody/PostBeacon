@@ -8,7 +8,11 @@ import type {
   OutcomeCheckpoint,
   WorkspaceState,
 } from "./types";
-import { normalizeSuccessContract, OUTCOME_METRICS } from "./successContract";
+import {
+  isFinalContractCheckpoint,
+  normalizeSuccessContract,
+  OUTCOME_METRICS,
+} from "./successContract";
 import { asRecord, asRecordList, asString } from "./coerce";
 import {
   normalizeOpportunityResearch,
@@ -159,6 +163,27 @@ export function completedScheduledVerdict(
   return hasScheduled && !experiment.outcomes.some((item) => item.verdict)
     ? experiment.verdict
     : undefined;
+}
+
+/**
+ * A COMPLETED experiment (the weekly count, "experiments completed"): the read
+ * at the check that decides, which is the goal's own window (72h unless the
+ * goal is judged at 24h). A 24h first signal is a result, not a completed
+ * loop. Old projects with one experiment-level verdict count as before.
+ */
+export function completedLoopVerdict(
+  experiment: Experiment
+): ExperimentVerdict | undefined {
+  const verdict = completedScheduledVerdict(experiment);
+  if (!verdict) return undefined;
+  if (!experiment.outcomes.some((item) => item.verdict)) return verdict;
+  const window = experiment.successContract?.evaluationWindow ?? "72h";
+  return experiment.outcomes.findLast(
+    (outcome) =>
+      isFinalContractCheckpoint(outcome.checkpoint, window) &&
+      outcome.verdict !== undefined &&
+      outcome.verdict.assessment !== "insufficient"
+  )?.verdict;
 }
 
 /** Explicit v7 compatibility migration. It never fabricates checkpoint
