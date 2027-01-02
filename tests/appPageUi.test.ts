@@ -455,7 +455,7 @@ describe("/app: the one navigation", () => {
       (item) => (item.textContent ?? "").includes("Pick one product task for this week")
     );
     const link = [...(step?.querySelectorAll("button") ?? [])].find(
-      (item) => item.textContent === "Open this step"
+      (item) => item.textContent === "Open this week's task"
     );
     if (!link) throw new Error("No link on the weekly-task step");
     await act(async () => link.click());

@@ -849,9 +849,22 @@ function ConfirmedRound({
  * agent may draft the wording, and the founder posts and sends by hand.
  * Nothing here posts, messages or looks anyone up.
  */
-export function RoundCard({ controller }: { controller: RoundController }) {
+export function RoundCard({
+  controller,
+  prefill,
+}: {
+  controller: RoundController;
+  /**
+   * The founder's own sentence from the Agent surface's box, put into "What
+   * changed" of the empty form. A new `count` is a new request; once an
+   * invitation was started from it, it is not offered again.
+   */
+  prefill?: { text: string; count: number };
+}) {
   const { round, archived, tasks } = controller;
   const [taskId, setTaskId] = useState("");
+  const [usedPrefill, setUsedPrefill] = useState(0);
+  const offered = prefill && prefill.count !== usedPrefill ? prefill : undefined;
 
   return (
     <Card className="no-print mb-6 p-4 sm:p-5" id="round">
@@ -876,8 +889,8 @@ export function RoundCard({ controller }: { controller: RoundController }) {
 
         {!round && (
           <AnswersForm
-            key={archived.length}
-            initial={EMPTY}
+            key={`${archived.length}:${offered?.count ?? 0}`}
+            initial={offered ? { ...EMPTY, change: offered.text } : EMPTY}
             idPrefix="round-new"
             submitLabel="Start invitation"
             onSubmit={(inputs) => {
@@ -888,7 +901,10 @@ export function RoundCard({ controller }: { controller: RoundController }) {
                 ...inputs,
                 ...(taskId ? { originTaskId: taskId } : {}),
               });
-              if (!refusal) setTaskId("");
+              if (!refusal) {
+                setTaskId("");
+                setUsedPrefill(prefill?.count ?? 0);
+              }
             }}
           >
             {tasks.length > 0 && (

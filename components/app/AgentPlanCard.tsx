@@ -71,7 +71,7 @@ function StepRow({
           className="mt-1.5 text-xs font-medium text-accent-300 hover:text-accent-200"
           onClick={() => onOpen(step.view!, step.id)}
         >
-          Open this step
+          {step.openLabel}
         </button>
       )}
     </li>

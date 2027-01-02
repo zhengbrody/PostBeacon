@@ -1,3 +1,4 @@
+import { HOME_NAME } from "./agentInbox";
 import { formatCountdown, latestRelevantExperiment } from "./execution";
 import type { NextMoveDecision, NextMoveKind } from "./nextMove";
 import { outreachSummary } from "./outreach";
@@ -44,6 +45,8 @@ export interface AgentStep {
   actionLabel?: string;
   /** Where the founder reviews or does this step. */
   view?: AgentView;
+  /** What the link to that place says: it names the place, never "this step". */
+  openLabel?: string;
 }
 
 export interface AgentPlan {
@@ -107,6 +110,17 @@ const STEP_OF_MOVE: Record<NextMoveKind, AgentStepId> = {
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** Names the place a step's link leads to. */
+function openLabel(id: AgentStepId, view: AgentView): string {
+  if (view === "input") return "Open Analyze";
+  if (view === "strategy") return "Open the channel ranking";
+  if (view === "results") return `Open ${HOME_NAME}`;
+  // On Diagnose these two steps land on their own opened card.
+  if (id === "improve") return "Open this week's task";
+  if (id === "reach") return "Open People to contact";
+  return "Open facts and goal";
 }
 
 export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
@@ -310,10 +324,9 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     detail: research
       ? `Last research: ${plural(quoted, "source")} with a real quote, ${plural(research.opportunities.length, "proposed invitation")}. A proposal is a hypothesis, not proof of demand.`
       : input.hasResult
-        ? "Optional: in the workspace, give the agent a place to check and it reads only what you allow."
+        ? "Optional: in the Product trial kit on the Agent page, give the agent a place to check and it reads only what you allow."
         : "Opens in the workspace once the drafts exist.",
     modelRequests: 0,
-    view: input.hasResult ? "results" : undefined,
   };
 
   const people = outreachSummary(workspace.outreach);
@@ -338,13 +351,17 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
   };
 
   const path = [read, confirm, channel, drafts, publish, measure];
-  const steps = [...path, find, reach, improve];
+  const steps = [...path, find, reach, improve].map((step) => ({
+    ...step,
+    ...(step.view ? { openLabel: openLabel(step.id, step.view) } : {}),
+  }));
   // Setup is a path; after it the founder is wherever the next move is.
   const setup = [read, confirm, channel, drafts].find((step) => step.status !== "done");
   const move = setup ? undefined : input.nextMove?.primary;
-  const current = move
-    ? steps.find((step) => step.id === STEP_OF_MOVE[move.kind])
-    : (setup ?? path.find((step) => step.status !== "done"));
+  const currentId = move
+    ? STEP_OF_MOVE[move.kind]
+    : (setup ?? path.find((step) => step.status !== "done"))?.id;
+  const current = steps.find((step) => step.id === currentId);
   return {
     steps,
     current,
