@@ -194,9 +194,15 @@ lib/
   openTab.ts            Opens a fixed destination in a new tab and reports whether the
                         browser returned one (round card's Open X)
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
-                        countdowns and operator-controlled platform destinations
+                        countdowns and operator-controlled platform destinations;
+                        M30.2 `checkWhen` and `watchFor` for a recorded post
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
-                        composer shortcut; complete manual fallback, never publication
+                        composer shortcut; complete manual fallback, never publication;
+                        M30.2 the session-only prepared/copied/opened stages
+  draftVersions.ts      M30.2 a draft described from its own text (opening, length,
+                        link, closing question), version names and "what changed";
+                        no model, no score
+  draftHistory.ts       M30.2 the one-level Undo of the most recent draft replacement
   bufferConfig/Crypto/Connections/Provider.ts C.5 fail-closed setup, AES-GCM vault,
                         browser-safe metadata and fixed OAuth/GraphQL transport
   bufferConnectionServer.ts C.5 staged PKCE/owner/browser binding, rotating refresh
@@ -288,8 +294,8 @@ hooks/
   useRound.ts           M28.1 round commands + the one wording request; stale requests abort
   useGuestDraftEdit.ts  M28.1 the guest's edit of the preview draft; browser only
 components/
-  ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure (design
-                        system primitives)
+  ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure, Dialog
+                        (M30.2 opaque, focus-trapped modal) — design system primitives
   app/                  Stepper, UrlStep, FactLedger (provenance UI + questions),
                         DiagnoseStep (M29.2 Diagnose as one short page: summary,
                         pending questions, goal, ONE primary button, then closed
@@ -316,9 +322,12 @@ components/
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
                         UsageBadge, FeedbackCTA (on Review since M29.1)
   app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench
-                        (M29.1: draft, one status line, one action row, "More" and
-                        "Why this move" closed), DraftDecisionSupport,
-                        ExecutionProgress, PublishDialog, OutcomePanel, TimelineTab,
+                        (M30.2: the draft and its actions first, Save/Cancel edit,
+                        one Undo, versions and Compare, Improve, the "Did you
+                        publish it?" handoff), DraftCompare, PublishedPostCard (M30.2
+                        the card after a recorded post), DraftDecisionSupport,
+                        ExecutionProgress, PublishDialog (M30.2 short record,
+                        "Advanced details" closed), OutcomePanel, TimelineTab,
                         ProgressSummary (M29.1 week, first-value path and reminders
                         on Progress),
                         ReviewTab, AgentRunPanel, OpportunityWorkbench, CmoBrief,
@@ -399,6 +408,8 @@ docs/M29.2-shorter-setup.md  Diagnose as one short page with one button, the age
 docs/M30.0-correctness.md  One next-move decision, the example walkthrough, result
                         corrections, data and save rules, the gate's cost and
                         disclaimers: what was wrong, what changed, what is not verified
+docs/M30.2-workbench.md  The move card as a workbench: order, edit and Undo, versions,
+                        Improve, handoff stages, the short record dialog, what is open
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what

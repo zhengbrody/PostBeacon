@@ -539,7 +539,7 @@ export function InlinePostWorkbench({
             <div
               onClick={startEdit}
               title="Click to edit"
-              className="-m-1 cursor-text rounded-md p-1 transition-colors hover:bg-white/5"
+              className="-m-1 cursor-text rounded-md p-1 transition-colors hover:bg-white/5 motion-reduce:transition-none"
             >
               <div className="break-words text-base font-semibold text-neutral-50">
                 {post.hook}
@@ -548,12 +548,6 @@ export function InlinePostWorkbench({
                 {post.body}
               </pre>
             </div>
-            {(post.bestTime || post.imageSuggestion) && (
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-neutral-400">
-                {post.bestTime && <span>Best time: {post.bestTime}</span>}
-                {post.imageSuggestion && <span>Visual: {post.imageSuggestion}</span>}
-              </div>
-            )}
           </>
         )}
       </div>
@@ -723,7 +717,7 @@ export function InlinePostWorkbench({
                 aria-pressed={index === postIdx}
                 disabled={isPosted(index)}
                 onClick={() => selectVersion(index)}
-                className={`rounded-lg border px-3 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 max-sm:min-h-11 ${
+                className={`rounded-lg border px-3 py-1.5 text-left text-sm transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 max-sm:min-h-11 ${
                   index === postIdx
                     ? "border-accent-500 bg-accent-600/15 text-neutral-50"
                     : "border-line text-neutral-300 hover:border-neutral-600 hover:text-neutral-100"
@@ -790,6 +784,13 @@ export function InlinePostWorkbench({
               />
             </div>
           )}
+        </div>
+      )}
+
+      {!edit && (post.bestTime || post.imageSuggestion) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-400">
+          {post.bestTime && <span>Best time: {post.bestTime}</span>}
+          {post.imageSuggestion && <span>Visual: {post.imageSuggestion}</span>}
         </div>
       )}
 
