@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { AGENT_STEP_REQUESTS, canRunAhead } from "@/lib/agentPlan";
@@ -7,6 +8,7 @@ import type {
   AgentAction,
   AgentPlan,
   AgentStep,
+  AgentStepId,
   AgentStepStatus,
   AgentView,
 } from "@/lib/agentPlan";
@@ -34,7 +36,7 @@ function StepRow({
   current: boolean;
   view: AgentView;
   expanded: boolean;
-  onOpen: (view: AgentView) => void;
+  onOpen: (view: AgentView, stepId: AgentStepId) => void;
 }) {
   const status = STATUS[step.status];
   // On its own surface the plan is not the step it describes, so every step
@@ -50,7 +52,7 @@ function StepRow({
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
-          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${status.tone}`}
+          className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${status.tone}`}
         >
           <span aria-hidden>{status.mark} </span>
           {status.label}
@@ -58,7 +60,7 @@ function StepRow({
         <span className="min-w-0 flex-1 text-sm font-medium text-neutral-100">
           {step.title}
         </span>
-        <span className="text-[10px] uppercase tracking-wide text-neutral-500">
+        <span className="text-xs text-neutral-500">
           {step.owner === "agent" ? "Agent" : "You"}
         </span>
       </div>
@@ -67,7 +69,7 @@ function StepRow({
         <button
           type="button"
           className="mt-1.5 text-xs font-medium text-accent-300 hover:text-accent-200"
-          onClick={() => onOpen(step.view!)}
+          onClick={() => onOpen(step.view!, step.id)}
         >
           Open this step
         </button>
@@ -80,7 +82,10 @@ function StepRow({
  * One place to see what the agent has done, what it will do next and where it
  * stops for the founder. It adds no state and no model route: every status is
  * derived by `deriveAgentPlan`, and the single button runs an existing step.
- * `expanded` is the workspace's Agent surface: the same card, opened.
+ * `expanded` is the workspace's Agent surface: the same card, opened. On a
+ * setup step it is a closed bar whose summary line says what is next. Above
+ * Diagnose its step button is quiet: that page has one primary action, and
+ * it is the same step.
  */
 export function AgentPlanCard({
   plan,
@@ -98,7 +103,7 @@ export function AgentPlanCard({
   loading: boolean;
   demo: boolean;
   onRun: (action: AgentAction) => void;
-  onOpen: (view: AgentView) => void;
+  onOpen: (view: AgentView, stepId: AgentStepId) => void;
   agentRun: {
     active: boolean;
     stopped: "needs-you" | "failed" | "incomplete" | "by-you" | null;
@@ -110,26 +115,36 @@ export function AgentPlanCard({
   const runAheadRequests =
     AGENT_STEP_REQUESTS.channel + AGENT_STEP_REQUESTS.draftsPerChannel;
   const requests = plan.remainingModelRequests;
+  const [open, setOpen] = useState(expanded);
+  const panelId = useId();
   return (
     <Card className="no-print mb-6 p-4 sm:p-5">
-      <details open={expanded || view === "input" || undefined}>
-        <summary className="cursor-pointer list-none">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-300">
-                Marketing agent
-              </p>
-              <h2 className="mt-0.5 text-sm font-semibold text-neutral-100">
-                {current
-                  ? `Next: ${current.title.toLowerCase()}`
-                  : "This experiment is recorded"}
-              </h2>
-            </div>
-            <span className="text-xs text-neutral-400">
-              {plan.doneCount} of {plan.steps.length} steps done · plan
+      {/* A heading, so the plan is reachable by heading navigation. */}
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((current) => !current)}
+          className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold text-accent-300">
+              Marketing agent
             </span>
-          </div>
-        </summary>
+            <span className="mt-0.5 block text-sm font-semibold text-neutral-100">
+              {current
+                ? `Next: ${current.title.toLowerCase()}`
+                : "This experiment is recorded"}
+            </span>
+          </span>
+          <span className="text-xs text-neutral-400">
+            {plan.doneCount} of {plan.steps.length} steps done ·{" "}
+            {open ? "hide plan" : "show plan"}
+          </span>
+        </button>
+      </h2>
+      <div id={panelId} hidden={!open}>
         <ol className="mt-4 space-y-2" aria-label="Agent plan">
           {plan.steps.map((step) => (
             <StepRow
@@ -150,7 +165,7 @@ export function AgentPlanCard({
               : "No agent step is left that calls a model."}{" "}
           The agent prepares and never posts. Every step marked You waits for you.
         </p>
-      </details>
+      </div>
       {agentRun.active ? (
         <div className="mt-4 flex flex-wrap items-center gap-3" role="status">
           <span className="text-xs text-accent-200">
@@ -163,7 +178,12 @@ export function AgentPlanCard({
       ) : (
         current?.action && (
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button size="sm" disabled={loading} onClick={() => onRun(current.action!)}>
+            <Button
+              size="sm"
+              variant={view === "profile" ? "outline" : "primary"}
+              disabled={loading}
+              onClick={() => onRun(current.action!)}
+            >
               {current.actionLabel}
             </Button>
             {!demo && canRunAhead(plan) && (

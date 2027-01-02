@@ -55,25 +55,30 @@ export function ToolLinkRow({
 /**
  * A secondary tool as one row: its name, what state it is in, and Open. The
  * tool stays mounted while closed, so nothing it is doing is interrupted, and
- * a row whose status needs the founder opens by itself.
+ * a row whose status needs the founder opens by itself. With `autoOpen` off
+ * (the setup page, where one button leads) the row stays closed and its status
+ * text alone says that something waits.
  */
 export function ToolDisclosure({
   title,
   status,
   openSignal = 0,
+  autoOpen = true,
   children,
 }: {
   title: string;
   status: ToolStatus;
   /** Bump to open the row from outside (e.g. a Today action that leads here). */
   openSignal?: number;
+  autoOpen?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(status.attention);
+  const opensItself = autoOpen && status.attention;
+  const [open, setOpen] = useState(opensItself);
   const panelId = useId();
   useEffect(() => {
-    if (status.attention) setOpen(true);
-  }, [status.attention]);
+    if (opensItself) setOpen(true);
+  }, [opensItself]);
   // Opened from outside during render, not in an effect: whoever asked can
   // scroll to the row in the same commit and find it at its full height.
   const [signal, setSignal] = useState(0);

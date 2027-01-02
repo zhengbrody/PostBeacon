@@ -214,6 +214,9 @@ lib/
   toolStatus.ts         M28.0 one-line status for a tool row; M29.1 `placeTools`: THE
                         list of tool rows per surface (three on Today, three on
                         Agent) and the Today pointers for Agent rows that wait
+  setupSummary.ts       M29.2 the short Diagnose page in words: fact counts, the closed
+                        "More settings" line, why the one button cannot proceed, and
+                        the status of the two closed review rows
   appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
                         the items (Today, Agent, Library, Progress, Review, Setup),
                         the current one, the Today count and where a click leads
@@ -271,11 +274,17 @@ hooks/
 components/
   ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure (design
                         system primitives)
-  app/                  Stepper, UrlStep, ProfileForm, FactLedger (provenance UI + questions),
+  app/                  Stepper, UrlStep, FactLedger (provenance UI + questions),
+                        DiagnoseStep (M29.2 Diagnose as one short page: summary,
+                        pending questions, goal, ONE primary button, then closed
+                        rows: edit the diagnosis (ProfileForm), evidence, and the
+                        three Today tool rows for the path that skips the plan),
                         SourceCoverageReceipt (real fetch/verification/provider receipt +
                         explicit bounded evidence-source inputs),
-                        DiagnosisSummary + EvidenceReview (compact first read + full proof),
-                        LaunchSetup (Success Contract + date + weekly budget),
+                        DiagnosisSummary + EvidenceReview (compact first read + full
+                        proof behind a closed row),
+                        LaunchSetup (the required goal, signal, minimum and window;
+                        baseline, date, weekly time and voice in "More settings"),
                         StrategyView (one next experiment + secondary comparisons/full
                         score library), ResultsView (workspace orchestrator:
                         action-first Today + Agent/Library/Progress/Review surfaces,
@@ -284,10 +293,10 @@ components/
                         preview + explicit login handoff), DemoGuide,
                         AgentPlanCard (M27: the whole agent plan, its next step and
                         its stopping points; opened, it is the workspace's Agent
-                        surface), AppNav (M29.0 sidebar from lg, bottom bar below
+                        surface; on setup steps a closed bar), AppNav (M29.0 sidebar from lg, bottom bar below
                         it, Setup link in the header; renders lib/appNav.ts),
                         WeeklyTaskCard (M27.1),
-                        OutreachCard (M27.2 — Diagnose and Today),
+                        OutreachCard (M27.2 — Today, and a closed row on Diagnose),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
                         UsageBadge, FeedbackCTA (on Review since M29.1)
   app/results/          Interactive workbench (M19/M25.3): TodayTab + InlinePostWorkbench
@@ -301,6 +310,7 @@ components/
                         VoiceHint (M27.3 non-blocking marketing-phrasing hint),
                         BufferPublishingCard (default-OFF approved scheduling),
                         ToolDisclosure (M28.0 status row that opens a tool card;
+                        `autoOpen` off on Diagnose, where rows stay closed;
                         ToolLinkRow leads from Today to a row on Agent),
                         RoundCard (M28.1 five answers, wording, checks, manual handoff,
                         24h/72h check-ins)
@@ -368,6 +378,8 @@ docs/M29.0-navigation-shell.md  One navigation and Today in the first screen: th
                         measured before/after, the contract, what is not verified
 docs/M29.1-today-diet.md  Today fits the move: measured before/after, what folded or
                         moved, the per-state checks, what is not verified
+docs/M29.2-shorter-setup.md  Diagnose as one short page with one button, the agent
+                        plan closed on Analyze: measured before/after, what moved
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what

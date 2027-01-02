@@ -23,12 +23,12 @@ const Row = ToolDisclosure as (
   props: Omit<Parameters<typeof ToolDisclosure>[0], "children"> & { children?: ReactNode }
 ) => ReactNode;
 
-const render = (status: ToolStatus, openSignal = 0) =>
+const render = (status: ToolStatus, openSignal = 0, autoOpen?: boolean) =>
   act(() =>
     root.render(
       createElement(
         Row,
-        { title: "People to contact", status, openSignal },
+        { title: "People to contact", status, openSignal, autoOpen },
         createElement("input", { "aria-label": "inside" })
       )
     )
@@ -70,6 +70,16 @@ describe("ToolDisclosure", () => {
 
   it("a row that already has something waiting starts open", () => {
     render({ text: "Proposal waiting for your review", attention: true });
+    expect(panel()?.hidden).toBe(false);
+  });
+
+  it("with autoOpen off stays closed while something waits, and says so in its status", () => {
+    render({ text: "Proposal waiting for your review", attention: true }, 0, false);
+    expect(panel()?.hidden).toBe(true);
+    expect(button().textContent).toContain("Proposal waiting for your review");
+    render({ text: "In progress", attention: true }, 0, false);
+    expect(panel()?.hidden).toBe(true);
+    act(() => button().click());
     expect(panel()?.hidden).toBe(false);
   });
 });

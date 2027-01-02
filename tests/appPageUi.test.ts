@@ -410,4 +410,90 @@ describe("/app: the one navigation", () => {
     expect(text()).toContain(DEMO_PROJECT.profile.name);
     expect(currentNav()).toBe("Today");
   });
+
+  it("keeps Diagnose to one primary button and closed rows, and builds the example without a request", async () => {
+    window.history.replaceState({}, "", "/app?demo=1");
+    await mount();
+    await settle(5000);
+    await act(async () => navButton("Setup").click());
+    const primary = [...container.querySelectorAll("button")].filter((item) =>
+      item.className.includes("bg-accent-600 text-white")
+    );
+    // Closed rows keep their tools mounted; only what is not hidden counts.
+    expect(
+      primary.filter((item) => !item.closest("[hidden]")).map((item) => item.textContent)
+    ).toEqual(["Build focused strategy →"]);
+    for (const row of [
+      "Edit the diagnosis",
+      "Review all evidence",
+      "This week's task",
+      "Update to invitation",
+      "People to contact",
+    ]) {
+      const toggle = button(row);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        document.getElementById(toggle.getAttribute("aria-controls") ?? "")?.hidden
+      ).toBe(true);
+    }
+    const requests = vi.mocked(fetch).mock.calls.length;
+    await click("Build focused strategy");
+    expect(container.querySelector('[aria-current="step"]')?.textContent).toContain(
+      "Strategy"
+    );
+    expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
+  });
+
+  it("lands a plan link to the weekly task on its opened row on Diagnose", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    window.history.replaceState({}, "", "/app?demo=1");
+    await mount();
+    await settle(5000);
+    await act(async () => navButton("Agent").click());
+    const step = [...container.querySelectorAll('ol[aria-label="Agent plan"] li')].find(
+      (item) => (item.textContent ?? "").includes("Pick one product task for this week")
+    );
+    const link = [...(step?.querySelectorAll("button") ?? [])].find(
+      (item) => item.textContent === "Open this step"
+    );
+    if (!link) throw new Error("No link on the weekly-task step");
+    await act(async () => link.click());
+    await settle(50);
+    expect(container.querySelector('[aria-current="step"]')?.textContent).toContain(
+      "Diagnose"
+    );
+    const row = container.querySelector<HTMLElement>('[aria-label="This week\'s task"]');
+    const toggle = row?.querySelector("button");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      document.getElementById(toggle?.getAttribute("aria-controls") ?? "")?.hidden
+    ).toBe(false);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.contexts[0]).toBe(row);
+    expect(document.activeElement).toBe(row);
+    // The other rows stay closed, and coming back later does not jump again.
+    expect(button("Update to invitation").getAttribute("aria-expanded")).toBe("false");
+    await click("Analyze");
+    await click("Diagnose");
+    await settle(50);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it("says on the example's Strategy when the goal was changed, and only then", async () => {
+    window.history.replaceState({}, "", "/app?demo=1");
+    await mount();
+    await settle(5000);
+    await act(async () => navButton("Setup").click());
+    await click("Build focused strategy");
+    expect(container.querySelector('[role="note"]')).toBeNull();
+    await click("Back");
+    await click("Paying customers");
+    const requests = vi.mocked(fetch).mock.calls.length;
+    await click("Build focused strategy");
+    expect(container.querySelector('[role="note"]')?.textContent).toContain(
+      "prepared for the example's original goal"
+    );
+    expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
+  });
 });

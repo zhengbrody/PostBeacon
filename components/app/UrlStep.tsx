@@ -44,16 +44,18 @@ export function UrlStep({
       />
 
       {availProviders.length > 1 && (
-        <div className="mt-4 flex items-center gap-2 text-xs">
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
           <span className="text-neutral-400">Primary model:</span>
           {availProviders.map((p) => (
             <button
+              type="button"
               key={p}
+              aria-pressed={provider === p}
               onClick={() => setProvider(p)}
-              className={`rounded-full px-3 py-1 transition-colors ${
+              className={`rounded-full border px-3 py-1 transition-colors max-sm:min-h-11 ${
                 provider === p
-                  ? "bg-accent-600 text-white"
-                  : "bg-surface-2 text-neutral-300 hover:text-white"
+                  ? "border-accent-500 bg-surface-2 text-neutral-50"
+                  : "border-transparent bg-surface-2 text-neutral-300 hover:text-white"
               }`}
             >
               {PROVIDER_LABELS[p]}
@@ -63,13 +65,14 @@ export function UrlStep({
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Button onClick={onAnalyze} disabled={!url || loading}>
+        <Button touch onClick={onAnalyze} disabled={!url || loading}>
           Analyze product →
         </Button>
         <button
+          type="button"
           onClick={onDemo}
           disabled={loading}
-          className="text-xs text-neutral-400 underline-offset-4 transition-colors hover:text-accent-300 hover:underline disabled:opacity-40"
+          className="max-sm:min-h-11 text-xs text-neutral-400 underline-offset-4 transition-colors hover:text-accent-300 hover:underline disabled:opacity-40"
         >
           or try the fictional 3-minute walkthrough
         </button>
