@@ -73,7 +73,10 @@ describe("M19 experiment lifecycle projection", () => {
       NOW
     );
     expect(lifecycle.nextCheckpoint).toBe("72h");
-    expect(lifecycle.headline).toContain("Early read captured");
+    expect(lifecycle.headline).toContain("24h result recorded · 72h check in");
+    // What to do next is the next move's sentence, never the stored advice.
+    expect(lifecycle.detail).not.toContain("keep the angle");
+    expect(lifecycle.detail).toContain("the 72h check is the one that decides");
     expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(true);
   });
 
@@ -90,7 +93,8 @@ describe("M19 experiment lifecycle projection", () => {
       }),
       NOW
     );
-    expect(lifecycle.headline).toContain("Early read saved");
+    expect(lifecycle.headline).toContain("Note saved · 24h check in");
+    expect(lifecycle.detail).toContain("it is not a result");
     expect(lifecycle.nextCheckpoint).toBe("24h");
     expect(lifecycle.steps.find((step) => step.id === "measure")?.done).toBe(false);
     expect(lifecycle.steps.find((step) => step.id === "learn")?.done).toBe(false);

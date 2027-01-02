@@ -6,9 +6,14 @@ import type { AngleRecord, ExperimentVerdict, OutcomeCheckpoint } from "./types"
  */
 
 /** What each check is, said the same way everywhere. */
-export function checkpointLabel(checkpoint: OutcomeCheckpoint): string {
+export function checkpointLabel(
+  checkpoint: OutcomeCheckpoint,
+  window: "24h" | "72h" = "72h"
+): string {
   return checkpoint === "24h"
-    ? "24h first signal"
+    ? window === "24h"
+      ? "24h result"
+      : "24h first signal"
     : checkpoint === "72h"
       ? "72h result"
       : "Note before the check";

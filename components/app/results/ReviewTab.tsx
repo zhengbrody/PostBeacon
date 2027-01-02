@@ -8,16 +8,18 @@ import type { NextMove, NextMoveDecision } from "@/lib/nextMove";
 import { callLabel } from "@/lib/resultLabels";
 import type { MarketingStrategy, WorkspaceState } from "@/lib/types";
 
-const buttonLabel = (move: NextMove): string =>
-  move.target.surface === "today" && "action" in move.target
-    ? move.target.action.kind === "record"
-      ? `Record ${move.target.action.checkpoint ?? ""} results`.replace("  ", " ")
-      : "Open on Today"
-    : `${move.actionLabel || "Open on Today"}${
-        move.modelRequests > 0
-          ? ` · ${move.modelRequests} model request${move.modelRequests === 1 ? "" : "s"}`
-          : ""
-      }`;
+const buttonLabel = (move: NextMove): string => {
+  const action =
+    move.target.surface === "today" && "action" in move.target
+      ? move.target.action
+      : undefined;
+  if (action?.kind === "record") return `Record ${action.checkpoint ?? ""} results`;
+  const requests =
+    move.modelRequests > 0
+      ? ` · ${move.modelRequests} model request${move.modelRequests === 1 ? "" : "s"}`
+      : "";
+  return `${move.actionLabel || "Open on Today"}${requests}`;
+};
 
 /**
  * Weekly learning surface, projected from the same experiment state as Today.

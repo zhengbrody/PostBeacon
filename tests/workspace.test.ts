@@ -102,16 +102,14 @@ describe("deriveToday", () => {
       { strategy, result: { content: [], schedule: [] }, workspace: ws() },
       NOW
     );
-    expect(view.primaryAction.kind).toBe("research");
-    expect(view.primaryAction.title).toContain("first product trial");
-    expect(view.primaryAction.whyNow).toContain("No publish has been recorded");
-    expect(view.primaryAction.whyNow).not.toContain("Every planned post is out");
+    expect(view.actions[0].kind).toBe("research");
+    expect(view.actions[0].title).toContain("first product trial");
+    expect(view.actions[0].whyNow).toContain("No publish has been recorded");
+    expect(view.actions[0].whyNow).not.toContain("Every planned post is out");
   });
   it("never shows more than 3 actions", () => {
     const view = deriveToday(plan(ws()), NOW);
     expect(view.actions.length).toBeLessThanOrEqual(MAX_TODAY_ACTIONS);
-    expect(view.primaryAction).toEqual(view.actions[0]);
-    expect(view.alternatives).toEqual(view.actions.slice(1));
     expect(view.mode).toBe("launch");
   });
 
@@ -457,12 +455,11 @@ describe("weeklyReview — north star = completed learning loops", () => {
     );
     expect(review.loopsThisWeek).toBe(1);
     expect(review.loops).toHaveLength(2); // all-time list
-    expect(review.suggestions.length).toBeLessThanOrEqual(3);
   });
 
   it("surfaces the top unproven high-priority channel", () => {
     const review = weeklyReview({ strategy, workspace: ws() }, NOW);
-    expect(review.suggestions.join(" ")).toContain(P0);
+    expect(review.unprovenChannel?.platformId).toBe(P0);
   });
 });
 

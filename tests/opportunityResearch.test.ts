@@ -544,7 +544,7 @@ describe("review → confirm → independent trial execution", () => {
           launchDate: "",
         },
         new Date(at)
-      ).primaryAction.plannedExperimentId
+      ).actions[0].plannedExperimentId
     ).toBe(plan.id);
     expect(flowReducer(state, confirm)).toEqual(state);
   });

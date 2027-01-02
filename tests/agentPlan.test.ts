@@ -124,14 +124,23 @@ describe("deriveAgentPlan", () => {
     expect(step({ ...ready, workspace: fresh }, "measure").status).toBe("waiting");
     const due = { experiments: [experiment(30)], taskLog: [] };
     expect(step({ ...ready, workspace: due }, "measure").status).toBe("needs-you");
+    // M30.0: a 24h result is not the end of measuring; the 72h check is open work.
     const recorded = { experiments: [experiment(30, ["24h"])], taskLog: [] };
-    expect(step({ ...ready, workspace: recorded }, "measure").status).toBe("done");
+    const waiting = step({ ...ready, workspace: recorded }, "measure");
+    expect(waiting.status).toBe("waiting");
+    expect(waiting.detail).toContain("24h result recorded");
+    expect(waiting.detail).toContain("72h check");
+    const both = { experiments: [experiment(80, ["24h", "72h"])], taskLog: [] };
+    expect(step({ ...ready, workspace: both }, "measure").status).toBe("done");
     const second = { experiments: [experiment(80, ["24h"])], taskLog: [] };
     expect(step({ ...ready, workspace: second }, "measure").status).toBe("needs-you");
   });
 
   it("shows running instead of an action while a request is in flight", () => {
-    const busy = step({ ...analyzed, successContract: contract, loading: true }, "channel");
+    const busy = step(
+      { ...analyzed, successContract: contract, loading: true, inFlight: "strategy" },
+      "channel"
+    );
     expect(busy.status).toBe("running");
     expect(busy.action).toBeUndefined();
   });

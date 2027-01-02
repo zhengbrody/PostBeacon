@@ -217,7 +217,7 @@ export function NextExperimentChoices({
       >
         <p className="font-semibold text-neutral-200">
           {latest
-            ? `${checkpointLabel(latest.checkpoint)}: ${
+            ? `${checkpointLabel(latest.checkpoint, window)}: ${
                 latest.verdict ? verdictLabel(latest.verdict) : "saved"
               }`
             : "No result recorded yet"}

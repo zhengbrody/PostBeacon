@@ -23,22 +23,22 @@ const STEPS: Array<{
     id: "publish",
     label: "Publish",
     title: "Review before anything goes live",
-    body: "Try a hook, edit the copy, and confirm a manual publish. PostBeacon never posts or claims success on your behalf.",
+    body: "Pick a variant, edit the copy, and confirm a manual publish of the draft on screen. PostBeacon never posts or claims success on your behalf.",
     action: "Try the publish step",
   },
   {
     id: "measure",
     label: "Measure",
     title: "Record an honest result",
-    body: "Add the example 24h signal. Missing metrics stay empty, and a real zero remains a valid result.",
+    body: "Add a simulated 24h result. In your own project this check opens a day after you post; missing numbers stay empty, and a real zero is a valid result.",
     action: "Record the example result",
   },
   {
     id: "learn",
     label: "Learn",
     title: "See what changes next",
-    body: "Read the explainable verdict, see the learning added to the project, and open the next recommended experiment.",
-    action: "Show the next experiment",
+    body: "The 24h result is a first signal; the 72h check is the one that decides. See what the result says and the follow-ups you could choose.",
+    action: "Show the follow-up choices",
   },
 ];
 

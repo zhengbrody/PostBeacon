@@ -143,8 +143,13 @@ export function activationProgress(workspace: WorkspaceState): ActivationProgres
 export function dueCheckpoints(exp: Experiment, now: Date): ("24h" | "72h")[] {
   if (exp.status === "stopped") return [];
   const has = (cp: OutcomeCheckpoint) => exp.outcomes.some((o) => o.checkpoint === cp);
+  // Once the 72h result is in, a 24h check that was never recorded is past:
+  // asking for it now would ask for a number nobody can still observe.
   return SCHEDULED_CHECKPOINTS.filter(
-    (cp) => now.getTime() >= checkpointDueMs(exp.publishedAt, cp) && !has(cp)
+    (cp) =>
+      now.getTime() >= checkpointDueMs(exp.publishedAt, cp) &&
+      !has(cp) &&
+      !(cp === "24h" && has("72h"))
   );
 }
 

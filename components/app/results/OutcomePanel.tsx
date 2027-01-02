@@ -192,7 +192,7 @@ export function OutcomePanel({
       {phase === "form" ? (
         <>
           <h2 className="text-lg font-semibold">
-            {checkpointLabel(checkpoint)} — {experiment.platformName}
+            {checkpointLabel(checkpoint, window)} — {experiment.platformName}
           </h2>
           <p className="mt-1 text-xs text-neutral-400">{checkpointExplainer(window)}</p>
           <p className="mb-4 mt-1 text-xs text-neutral-500">
@@ -336,7 +336,7 @@ export function OutcomePanel({
       ) : (
         <>
           <h2 className="text-lg font-semibold">
-            {checkpointLabel(checkpoint)} — what it says
+            {checkpointLabel(checkpoint, window)} — what it says
           </h2>
           {verdict ? (
             <>

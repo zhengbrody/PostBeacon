@@ -1,0 +1,406 @@
+// @vitest-environment jsdom
+import { idleOutreach, idleRound, idleWeeklyTask } from "./helpers/weeklyTask";
+import { act, createElement, type ComponentProps } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ResultsView } from "@/components/app/ResultsView";
+import { OutcomePanel } from "@/components/app/results/OutcomePanel";
+import { initialFlowState } from "@/hooks/launchFlowReducer";
+import { DEMO_PROJECT } from "@/lib/demo";
+import { afterResult } from "@/lib/nextMove";
+import { defaultSuccessContract } from "@/lib/successContract";
+import { verdictFor } from "@/lib/today";
+import type { Experiment, GenerateResult, Outcome, WorkspaceState } from "@/lib/types";
+
+/**
+ * M30.0: every surface prints the one next-move decision, and the example's
+ * walkthrough buttons do what they say. Rendered from the real ResultsView.
+ */
+type Props = ComponentProps<typeof ResultsView>;
+const H = 3_600_000;
+const ago = (hours: number) => new Date(Date.now() - hours * H).toISOString();
+const contract = { ...defaultSuccessContract("Signups / installs"), minimumResult: 3 };
+const twitter = DEMO_PROJECT.result.content.find((item) => item.platformId === "twitter")!;
+/** The example with a second X draft, so "the draft on screen" is a real choice. */
+const twoDrafts: GenerateResult = {
+  ...DEMO_PROJECT.result,
+  content: DEMO_PROJECT.result.content.map((item) =>
+    item.platformId === "twitter"
+      ? {
+          ...item,
+          posts: [
+            item.posts[0],
+            { ...item.posts[0], hook: "Second draft hook", hookVariants: [] },
+          ],
+        }
+      : item
+  ),
+};
+const outcome = (checkpoint: Outcome["checkpoint"], signups: number): Outcome => {
+  const value = {
+    id: `o-${checkpoint}`,
+    checkpoint,
+    recordedAt: ago(1),
+    signups,
+    impressions: 400,
+  } as Outcome;
+  value.verdict = verdictFor(value, {
+    platformName: twitter.platformName,
+    angle: "one-line setup",
+    successContract: contract,
+  });
+  return value;
+};
+const experiment = (hours: number, outcomes: Outcome[] = []): Experiment => ({
+  id: "e1",
+  platformId: "twitter",
+  platformName: twitter.platformName,
+  community: "",
+  angle: "one-line setup",
+  variant: twitter.posts[0].hook,
+  hypothesis: "",
+  publishedAt: ago(hours),
+  status: outcomes.length ? "analyzed" : "live",
+  postIdx: 0,
+  outcomes,
+  successContract: contract,
+});
+const workspace = (experiments: Experiment[] = []): WorkspaceState => ({
+  experiments,
+  taskLog: [],
+  successContract: contract,
+});
+
+const baseProps = (): Props => ({
+  surface: "today",
+  onSurface: vi.fn(),
+  agentSurface: null,
+  result: twoDrafts,
+  strategy: DEMO_PROJECT.strategy,
+  profile: DEMO_PROJECT.profile,
+  facts: DEMO_PROJECT.facts,
+  analysisReceipt: null,
+  workspace: workspace(),
+  memory: initialFlowState.memory,
+  posted: {},
+  launchDate: "",
+  setLaunchDate: vi.fn(),
+  loading: false,
+  demo: true,
+  onReset: vi.fn(),
+  onAskCopilot: vi.fn(),
+  emailRemindersAvailable: false,
+  onToggleEmailReminders: vi.fn(),
+  onTogglePosted: vi.fn(),
+  onRegenerate: vi.fn(),
+  onUpdatePost: vi.fn(),
+  onUpdateStrategy: vi.fn(),
+  onUpdateRecommendation: vi.fn(),
+  onUpdateScheduleItem: vi.fn(),
+  onRemoveScheduleItem: vi.fn(),
+  onAddScheduleItem: vi.fn(),
+  onRemoveChannel: vi.fn(),
+  onAddChannel: vi.fn(),
+  onRetryFailed: vi.fn(),
+  onActTask: vi.fn(),
+  onPublishExperiment: vi.fn(),
+  onRecordOutcome: vi.fn(),
+  onStopExperiment: vi.fn(),
+  onGenerateVariant: vi.fn(),
+  onPlanExperiment: vi.fn(),
+  onPreparePlanned: vi.fn(),
+  onCancelPlanned: vi.fn(),
+  productUrl: DEMO_PROJECT.url,
+  provider: "openai",
+  onResearchOpportunities: vi.fn(),
+  onClearOpportunityResearch: vi.fn(),
+  onQueueOpportunity: vi.fn(),
+  weeklyTask: idleWeeklyTask(),
+  outreach: idleOutreach(),
+  round: idleRound(),
+  growthAgent: {
+    runs: [],
+    enabled: false,
+    checking: false,
+    error: "",
+    busy: false,
+    refresh: vi.fn(),
+    start: vi.fn(),
+    resume: vi.fn(),
+    cancel: vi.fn(),
+  },
+  onReviewAgent: vi.fn(),
+  projectId: "",
+  onCompleteSetup: vi.fn(),
+  onSaveProject: vi.fn(),
+});
+
+let unmount: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await unmount?.();
+  unmount = undefined;
+  vi.unstubAllGlobals();
+});
+
+async function mountNode(build: () => ReturnType<typeof createElement>) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const render = async () => {
+    await act(async () => root.render(build()));
+  };
+  await render();
+  unmount = async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  };
+  const all = (selector: string) => [...container.querySelectorAll(selector)];
+  const shown = (node: Element) => !node.closest("[hidden]");
+  const visibleText = () => {
+    const copy = container.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll("[hidden]").forEach((node) => node.remove());
+    copy.querySelectorAll("details:not([open])").forEach((node) => {
+      [...node.children]
+        .filter((child) => child.tagName !== "SUMMARY")
+        .forEach((child) => child.remove());
+    });
+    return copy.textContent ?? "";
+  };
+  const buttons = (label: string) =>
+    all("button").filter(
+      (item) => shown(item) && item.textContent?.startsWith(label)
+    ) as HTMLButtonElement[];
+  const button = (label: string) => {
+    const node = buttons(label)[0];
+    if (!node) throw new Error(`Missing button ${label}`);
+    return node;
+  };
+  const click = async (label: string) => {
+    await act(async () => button(label).click());
+    // Focus and scroll run on the next frame.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+  };
+  return { container, render, all, shown, visibleText, buttons, button, click };
+}
+
+async function mount(patch: Partial<Props> = {}) {
+  const props = { ...baseProps(), ...patch };
+  const ui = await mountNode(() => createElement(ResultsView, props));
+  return {
+    ...ui,
+    props,
+    set: async (next: Partial<Props>) => {
+      Object.assign(props, next);
+      await ui.render();
+    },
+  };
+}
+
+describe("the example walkthrough", () => {
+  it("'Show me the draft' lands on the draft itself, with no notice above it", async () => {
+    const ui = await mount();
+    await ui.click("Show me the draft");
+    const draft = ui.container.querySelector('[role="group"][aria-label^="Draft for"]');
+    expect(draft).not.toBeNull();
+    expect(document.activeElement).toBe(draft);
+    expect(ui.visibleText()).not.toContain("Example draft ready");
+  });
+
+  it("the simulated publish records the draft on screen, dated so the 24h check is open", async () => {
+    const ui = await mount();
+    await ui.click("Show me the draft");
+    const picker = ui.container.querySelector(
+      'select[aria-label="Draft variant"]'
+    ) as HTMLSelectElement;
+    await act(async () => {
+      picker.value = "1";
+      picker.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await ui.click("Try the publish step");
+    await ui.click("Simulate publish");
+    const publish = vi.mocked(ui.props.onPublishExperiment);
+    expect(publish).toHaveBeenCalledTimes(1);
+    const [recorded, taskId] = publish.mock.calls[0];
+    expect(recorded.postIdx).toBe(1);
+    expect(recorded.variant).toBe("Second draft hook");
+    expect(recorded.snapshot?.draft.hook).toBe("Second draft hook");
+    expect(taskId).toBe("post:twitter:1");
+    const hours = (Date.now() - new Date(recorded.publishedAt).getTime()) / H;
+    expect(hours).toBeGreaterThan(24.9);
+    expect(hours).toBeLessThan(25.1);
+  });
+
+  it("the example result is called simulated, and is a 24h check that is open", async () => {
+    const ui = await mount({ workspace: workspace([experiment(25)]) });
+    await ui.click("Record the example result");
+    const record = vi.mocked(ui.props.onRecordOutcome);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0][1].checkpoint).toBe("24h");
+    expect(record.mock.calls[0][1].qualitativeFeedback).toContain("Simulated 24h result");
+    expect(ui.visibleText()).toContain("Simulated 24h result recorded");
+  });
+
+  it("'Show the follow-up choices' opens the choices on Review and focuses them", async () => {
+    const ui = await mount({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
+    await ui.set({ surface: "review" });
+    // Before the deciding check the choices are optional and closed.
+    expect(ui.buttons("Same channel, new hook")).toEqual([]);
+    await ui.set({ surface: "today" });
+    await ui.click("Show the follow-up choices");
+    expect(ui.props.onSurface).toHaveBeenCalledWith("review");
+    await ui.set({ surface: "review" });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(ui.buttons("Same channel, new hook")).toHaveLength(1);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Follow-up choices");
+  });
+});
+
+describe("one next move on every surface (X posted 30h ago, 24h target reached)", () => {
+  const stateA = () => workspace([experiment(30, [outcome("24h", 5)])]);
+
+  it("Today says wait, with a note as the optional action and no second post", async () => {
+    const ui = await mount({ workspace: stateA() });
+    const text = ui.visibleText();
+    expect(text).toContain("Wait for the 72h check on X / Twitter");
+    expect(text).toContain(
+      "The 24h check is a first signal; the 72h check is the one that decides what to do next."
+    );
+    expect(ui.buttons("I published it")).toEqual([]);
+    // The one optional action while waiting is on the card, not in a list.
+    expect(ui.buttons("Add a note before the 72h check")).toHaveLength(1);
+    await ui.click("Add a note before the 72h check");
+    expect(ui.visibleText()).toContain("Note before the check — X / Twitter");
+    expect(ui.visibleText()).toContain("A note is not a result");
+  });
+
+  it("Review says the same, in plain words", async () => {
+    const ui = await mount({ workspace: stateA(), surface: "review" });
+    const text = ui.visibleText();
+    expect(text).toContain("Next move");
+    expect(text).toContain("Wait for the 72h check on X / Twitter");
+    expect(text).toContain("24h first signal: target reached");
+    expect(text).not.toContain("Recommended next experiment");
+    for (const word of [
+      "legacy",
+      "Legacy",
+      "early memory",
+      "unavailable",
+      "invalid",
+      "exploratory",
+      "strongest checkpoint",
+    ])
+      expect(text).not.toContain(word);
+  });
+
+  it("Review opens another channel's draft on Today instead of the publish dialog", async () => {
+    const ui = await mount({ workspace: stateA(), surface: "review", demo: false });
+    const row = ui
+      .all('ul[aria-label="Other moves"] li')
+      .find((item) => item.textContent?.includes("Post to Hacker News"))!;
+    expect(row.textContent).toContain("Alternative");
+    const open = row.querySelector("button")!;
+    expect(open.textContent).toBe("Open on Today");
+    await act(async () => open.click());
+    expect(ui.props.onSurface).toHaveBeenCalledWith("today");
+    expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
+    expect(ui.props.onAddChannel).not.toHaveBeenCalled();
+    expect(ui.buttons("Start tracking")).toEqual([]);
+  });
+
+  it("a channel with no draft is labelled as one model request before it is started", async () => {
+    const onlyX: GenerateResult = {
+      ...twoDrafts,
+      content: twoDrafts.content.filter((item) => item.platformId === "twitter"),
+      schedule: twoDrafts.schedule.filter((item) => item.platformId === "twitter"),
+    };
+    const ui = await mount({
+      workspace: stateA(),
+      surface: "review",
+      demo: false,
+      result: onlyX,
+    });
+    const write = ui.buttons("Write a ");
+    expect(write).toHaveLength(1);
+    expect(write[0].textContent).toContain("· 1 model request");
+    expect(ui.props.onAddChannel).not.toHaveBeenCalled();
+    await act(async () => write[0].click());
+    expect(ui.props.onAddChannel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an earlier experiment's due check", () => {
+  it("stays on Today when a newer post exists", async () => {
+    const earlier = experiment(80, [outcome("24h", 1)]);
+    const newer = { ...experiment(1), id: "e2", postIdx: 1, variant: "Second draft hook" };
+    const ui = await mount({ workspace: workspace([earlier, newer]) });
+    expect(ui.visibleText()).toContain("Record 72h results — X / Twitter");
+    await ui.click("Record results");
+    expect(ui.visibleText()).toContain("72h result — X / Twitter");
+  });
+});
+
+describe("a check that is already recorded", () => {
+  it("opens on its read: there is no second form to save", async () => {
+    const recorded = experiment(30, [outcome("24h", 5)]);
+    const onSave = vi.fn();
+    const ui = await mountNode(() =>
+      createElement(OutcomePanel, {
+        experiment: recorded,
+        checkpoint: "24h",
+        strategy: DEMO_PROJECT.strategy,
+        loading: false,
+        onSave,
+        onGenerateVariant: vi.fn(),
+        onStop: vi.fn(),
+        onClose: vi.fn(),
+        step: afterResult(recorded, workspace([recorded]), new Date()),
+        mode: "inline",
+      })
+    );
+    const text = ui.visibleText();
+    expect(text).toContain("24h first signal — what it says");
+    expect(text).toContain("target reached");
+    expect(text).toContain("Next: Wait for the 72h check on X / Twitter");
+    expect(text).not.toContain("Keep this angle");
+    expect(ui.all('input[type="number"]')).toEqual([]);
+    expect(ui.buttons("Save")).toEqual([]);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe("an agent task whose worker stopped", () => {
+  it("is not shown as working on the trial-kit row", async () => {
+    const run: Props["growthAgent"]["runs"][number] = {
+      id: "r1",
+      projectId: "p1",
+      status: "running",
+      phase: "sources",
+      provider: "openai",
+      interrupted: true,
+      canResume: false,
+      modelAttempted: false,
+      sourceCount: 1,
+      checkedSources: 0,
+      updatedAt: ago(1),
+      createdAt: ago(2),
+      input: {
+        mode: "product-led",
+        sources: [],
+        brief: { audience: "a", task: "t", feedback: "f" },
+      } as never,
+    };
+    const ui = await mount({
+      surface: "agent",
+      demo: false,
+      projectId: "p1",
+      growthAgent: { ...baseProps().growthAgent, enabled: true, runs: [run] },
+    });
+    const row = ui
+      .all('section[aria-labelledby="agent-tools"] button')
+      .map((node) => node.textContent ?? "")
+      .find((text) => text.startsWith("Product trial kit"));
+    expect(row).toContain("Last task stopped");
+    expect(row).not.toContain("Working");
+  });
+});

@@ -295,7 +295,16 @@ export function TodayTab({
   onOpenProgress: () => void;
 }) {
   const action = actionOf(move);
-  const others = [...alternatives, ...later].filter((item) => item.id !== move.id);
+  // While waiting, the one optional thing to do sits on the card itself.
+  const note =
+    move.kind === "wait"
+      ? alternatives.find(
+          (item) => item.kind === "add-note" && item.experimentId === move.experimentId
+        )
+      : undefined;
+  const others = [...alternatives, ...later].filter(
+    (item) => item.id !== move.id && item.id !== note?.id
+  );
   const now = new Date();
   const opensIn =
     move.kind === "wait" && move.dueAt
@@ -427,6 +436,11 @@ export function TodayTab({
               )}
               <div className="flex flex-wrap gap-2">
                 <MoveButtons move={move} primary handlers={handlers} />
+                {note && (
+                  <Button variant="outline" onClick={() => handlers.onOpenMove(note)}>
+                    {note.title}
+                  </Button>
+                )}
                 {move.kind === "wait" && moveExperiment && (
                   <>
                     <Button
