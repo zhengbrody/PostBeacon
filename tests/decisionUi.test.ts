@@ -416,7 +416,9 @@ describe("a project saved by a newer build (read-only)", () => {
     await ui.click("I published it");
     await ui.click("Start tracking");
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
-    expect(ui.visibleText()).toContain("Nothing was changed. This project is read-only here");
+    expect(ui.visibleText()).toContain(
+      "Nothing was changed. This project is read-only here"
+    );
     await ui.click("More");
     await ui.click("Regenerate");
     expect(ui.props.onRegenerate).not.toHaveBeenCalled();
@@ -479,8 +481,16 @@ describe("correcting a recorded check", () => {
     expect(ui.visibleText()).toContain("Saving replaces that entry");
     const numbers = ui.all('input[type="number"]') as HTMLInputElement[];
     // The saved values are there to edit; nothing else is invented.
-    expect(numbers.map((input) => input.value).filter(Boolean).sort()).toEqual(["400", "5"]);
-    await setInput(numbers.find((input) => input.value === "5")!, "2");
+    expect(
+      numbers
+        .map((input) => input.value)
+        .filter(Boolean)
+        .sort()
+    ).toEqual(["400", "5"]);
+    await setInput(
+      numbers.find((input) => input.value === "5")!,
+      "2"
+    );
     await ui.click("Save the correction");
     expect(onSave).toHaveBeenCalledTimes(1);
     const [saved, correcting] = onSave.mock.calls[0];
@@ -578,7 +588,10 @@ describe("correcting a recorded check", () => {
     expect(ui.all('input[type="number"]')).toEqual([]);
     await ui.click("Correct this result");
     const numbers = ui.all('input[type="number"]') as HTMLInputElement[];
-    await setInput(numbers.find((input) => input.value !== "")!, "9");
+    await setInput(
+      numbers.find((input) => input.value !== "")!,
+      "9"
+    );
     await ui.click("Save the correction");
     expect(ui.props.onRecordOutcome).toHaveBeenCalledTimes(1);
     expect(vi.mocked(ui.props.onRecordOutcome).mock.calls[0][0]).toBe("e1");

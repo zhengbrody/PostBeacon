@@ -147,8 +147,9 @@ lib/
                         failures close before model spend; new usage RPC migration required
   plan.ts               Shared plan shaping: rank ordering, canonical calendar entries (M14)
   today.ts              Workspace engine (M15): Today derivation (≤3 actions), 24h/72h
-                        check-in due logic, one primary move + collapsed alternatives,
-                        rule-based verdicts, first-value path, timeline, weekly review
+                        check-in due logic, candidate actions (which one is next is
+                        nextMove.ts), rule-based verdicts, first-value path,
+                        timeline, weekly review
   growth.ts             M18 Launch/Growth mode boundary + stage-aware primary-goal helper
   successContract.ts    M25.1 bounded success definition, persisted-data normalizer,
                         visible summaries and checkpoint/signal helpers
@@ -220,6 +221,16 @@ lib/
   appNav.ts             M29.0 THE /app navigation, derived: setup or workspace mode,
                         the items (Today, Agent, Library, Progress, Review, Setup),
                         the current one, the Today count and where a click leads
+  nextMove.ts           M30.0 THE next move, derived: `decideNextMove` gives one
+                        primary, labelled alternatives and later moves, what is
+                        being waited on and the Today count; Today, Review, the
+                        follow-up choices, the agent plan and the Copilot briefing
+                        print it and rank nothing themselves. A post whose draft
+                        fails the truth check is never the primary
+  resultLabels.ts       M30.0 plain words for a recorded result (check, verdict,
+                        what it did to angle memory); stored enums never reach the UI
+  schemaVersion.ts      M30.0 DRAFT_SCHEMA_VERSION and the rule for data saved by a
+                        newer build: passed through, read-only, never saved
   workspace.ts          Write-through sync to the campaigns/experiments/outcomes/tasks
                         tables (feature-detected, best-effort; meta.workspace hydrates)
   coerce.ts             unknown-typed coercers for loose JSON (replaces per-file any helpers, M14)
@@ -245,7 +256,8 @@ lib/
   api.ts                Browser→server typed client (used by the hook)
   projectSaveError.ts   Bounded Supabase/PostgREST project-save error copy, the save
                         step timeout and the one-line save status label
-  storage.ts            Versioned localStorage draft (DRAFT_SCHEMA_VERSION + migrateDraft;
+  storage.ts            Versioned localStorage draft (migrateDraft; the version is in
+                        schemaVersion.ts;
                         v12 adds explicit product-led mode, fact IDs and reviewed-context snapshots;
                         v13 the weekly task, v14 rounds;
                         projects.meta carries the authoritative workspace)
@@ -380,6 +392,9 @@ docs/M29.1-today-diet.md  Today fits the move: measured before/after, what folde
                         moved, the per-state checks, what is not verified
 docs/M29.2-shorter-setup.md  Diagnose as one short page with one button, the agent
                         plan closed on Analyze: measured before/after, what moved
+docs/M30.0-correctness.md  One next-move decision, the example walkthrough, result
+                        corrections, data and save rules, the gate's cost and
+                        disclaimers: what was wrong, what changed, what is not verified
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/BETA-status.md     One page: what is live, what is deployed but switched off, what

@@ -551,9 +551,9 @@ describe("a draft the truth check blocks is never the thing to post", () => {
           posts: item.posts.map((draft) => (draft.hook === "Bad" ? post("Good") : draft)),
         })),
       } as GenerateResult;
-      expect(decide(workspace, { profile, facts: [], result: honest }).primary.kind).not.toBe(
-        "fix-blocker"
-      );
+      expect(
+        decide(workspace, { profile, facts: [], result: honest }).primary.kind
+      ).not.toBe("fix-blocker");
     }
   });
 });

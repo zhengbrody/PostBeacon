@@ -92,6 +92,12 @@ async function mountInline(
     await act(async () => root.render(createElement(InlinePostWorkbench, props)));
   };
   await render();
+  // The contract and share kit exist only while "Why this move" is open (M30.0).
+  await act(async () =>
+    [...container.querySelectorAll("button")]
+      .find((node) => node.textContent?.startsWith("Why this move"))
+      ?.click()
+  );
   const button = (label: string) => {
     const item = [...container.querySelectorAll("button")].find(
       (node) => node.textContent === label
