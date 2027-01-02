@@ -42,6 +42,16 @@ const stepsFor = (
     active: id === active,
   }));
 
+/**
+ * The one sentence that sets the two checks apart, wherever a result is shown
+ * or awaited. A goal judged at 24h says so instead.
+ */
+export function checkpointExplainer(window: "24h" | "72h" = "72h"): string {
+  return window === "24h"
+    ? "Your goal is judged at the 24h check; the 72h check shows whether the result held."
+    : "The 24h check is a first signal; the 72h check is the one that decides what to do next.";
+}
+
 export function formatCountdown(ms: number): string {
   if (ms <= 0) return "due now";
   const totalMinutes = Math.max(1, Math.ceil(ms / 60_000));
@@ -62,9 +72,10 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
   const verdict = effectiveExperimentVerdict(exp);
   const verdictDetail = verdict
     ? hasHistoricalFinalVerdict(exp)
-      ? `Historical final verdict: ${verdict.reason} The original checkpoint is unavailable.`
+      ? `${verdict.reason} This result was saved before PostBeacon recorded which check it came from.`
       : verdict.reason
     : undefined;
+  const explainer = checkpointExplainer(exp.successContract?.evaluationWindow);
   const learned = Boolean(completedScheduledVerdict(exp));
 
   if (exp.status === "stopped") {
@@ -85,7 +96,7 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
       steps: stepsFor(true, learned, "learn"),
       headline:
         verdict?.assessment === "insufficient"
-          ? "Measurement incomplete — evidence unavailable"
+          ? "72h recorded, but the main number was not measured"
           : "Experiment complete",
       detail: verdictDetail ?? "The final 72h result is recorded.",
       due: false,
@@ -103,17 +114,19 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
     headline: due
       ? `${checkpoint} result check is ready`
       : hasEarly && !has24
-        ? `Early read saved · ${checkpoint} check in ${formatCountdown(remaining)}`
-        : learned
-          ? `Early read captured · final ${checkpoint} check in ${formatCountdown(remaining)}`
+        ? `Note saved · ${checkpoint} check in ${formatCountdown(remaining)}`
+        : has24
+          ? `24h result recorded · ${checkpoint} check in ${formatCountdown(remaining)}`
           : `${checkpoint} result check in ${formatCountdown(remaining)}`,
+    // What was seen and what the two checks mean. What to do next is the
+    // next move's sentence (lib/nextMove.ts), never a second one here.
     detail: due
-      ? "Record what happened. Missing metrics can stay blank."
+      ? `Record what happened. Missing metrics can stay blank. ${explainer}`
       : hasEarly && !has24
-        ? `${verdict?.advice ?? "The early signal is saved."} The scheduled check remains open.`
-        : learned
-          ? (verdict?.advice ?? "The early result is saved; the final read will refine it.")
-          : "The post is live. PostBeacon is waiting for a useful signal window instead of guessing early.",
+        ? `Your note is saved; it is not a result. ${explainer}`
+        : has24
+          ? `${verdict?.reason ?? "The 24h result is saved."} ${explainer}`
+          : `The post is live and no check is open yet. ${explainer}`,
     nextCheckpoint: checkpoint,
     dueAt: new Date(dueAtMs).toISOString(),
     due,

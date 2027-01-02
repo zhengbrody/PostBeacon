@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { api, type ApiError } from "@/lib/api";
 import { PROVIDER_PRIVACY, providerFallbackNotice } from "@/lib/privacy";
 import { platformSupportsThreadReplies } from "@/lib/platforms";
-import { buildBriefing, type Briefing } from "@/lib/today";
+import { buildBriefing, type Briefing } from "@/lib/nextMove";
 import { successContractSummary } from "@/lib/successContract";
 import {
   applyKindOf,
@@ -218,7 +218,10 @@ export function CopilotPanel({
   // instant, costless, and it can't hallucinate.
   useEffect(() => {
     if (!open || msgs.length > 0) return;
-    const briefing = buildBriefing({ launchDate, strategy, result, workspace }, new Date());
+    const briefing = buildBriefing(
+      { launchDate, strategy, result, workspace, profile, facts, memory },
+      new Date()
+    );
     setMsgs([{ role: "assistant", content: briefing.lines.join("\n"), briefing }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

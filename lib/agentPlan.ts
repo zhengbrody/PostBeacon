@@ -1,4 +1,7 @@
+import { formatCountdown, latestRelevantExperiment } from "./execution";
+import type { NextMoveDecision, NextMoveKind } from "./nextMove";
 import { outreachSummary } from "./outreach";
+import { checkpointDueMs } from "./checkpoints";
 import { dueCheckpoints } from "./today";
 import type { Fact, MarketingStrategy, SuccessContract, WorkspaceState } from "./types";
 
@@ -45,8 +48,13 @@ export interface AgentStep {
 
 export interface AgentPlan {
   steps: AgentStep[];
-  /** First step that is not done on the marketing path ("improve" runs beside it). */
+  /**
+   * The step the founder is at. During setup: the first step that is not done
+   * on the marketing path. Once drafts exist: the step the next move belongs to.
+   */
   current?: AgentStep;
+  /** The card's one line. Once drafts exist it is the next move, word for word. */
+  headline: string;
   doneCount: number;
   /** Requests the remaining agent steps would spend at the current selection. */
   remainingModelRequests: number;
@@ -62,14 +70,40 @@ export interface AgentPlanInput {
   hasResult: boolean;
   workspace: WorkspaceState;
   loading: boolean;
+  /**
+   * Which agent step the request in flight belongs to, when the caller knows.
+   * Without it a step is never called "Working" on the strength of `loading`
+   * alone, except the first read, which is the only request possible then.
+   */
+  inFlight?: AgentAction | null;
   demo: boolean;
   now: Date;
+  /** The one next move (lib/nextMove.ts), once drafts exist. */
+  nextMove?: NextMoveDecision;
 }
 
 /** Each model request per step, as the routes are written today. */
 export const AGENT_STEP_REQUESTS = { read: 1, channel: 2, draftsPerChannel: 1 } as const;
 
 const VERIFIED = new Set(["observed", "user-confirmed"]);
+
+/** The plan step a next move belongs to. */
+const STEP_OF_MOVE: Record<NextMoveKind, AgentStepId> = {
+  "fix-blocker": "publish",
+  "record-result": "measure",
+  "continue-planned": "publish",
+  "continue-round": "reach",
+  "follow-up-contact": "reach",
+  "review-agent-work": "research",
+  "decide-after-result": "measure",
+  wait: "measure",
+  "add-note": "measure",
+  "publish-scheduled": "publish",
+  "test-channel": "publish",
+  "product-task": "improve",
+  start: "research",
+  "review-progress": "measure",
+};
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -82,13 +116,28 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
   const verified = input.facts.filter((fact) => VERIFIED.has(fact.status)).length;
   const unverified = input.facts.length - verified;
   const experiments = workspace.experiments;
-  const latest = experiments[experiments.length - 1];
-  const measured = experiments.some((experiment) => experiment.outcomes.length > 0);
-  const due = latest ? dueCheckpoints(latest, now) : [];
+  // "Done" is about the experiment that is open now, never an earlier one.
+  const latest = latestRelevantExperiment(workspace);
+  const due = experiments.flatMap((experiment) =>
+    dueCheckpoints(experiment, now).map((checkpoint) => ({ experiment, checkpoint }))
+  );
+  const confirmed = (workspace.plannedExperiments ?? []).filter(
+    (plan) => plan.status === "planned" || plan.status === "ready"
+  );
+  const nextCheck =
+    latest && latest.status !== "stopped"
+      ? (["24h", "72h"] as const).find(
+          (checkpoint) => !latest.outcomes.some((item) => item.checkpoint === checkpoint)
+        )
+      : undefined;
   const draftRequests =
     Math.max(1, input.selectedCount) * AGENT_STEP_REQUESTS.draftsPerChannel;
-  const running = (ready: boolean): AgentStepStatus =>
-    loading && ready ? "running" : ready ? "ready" : "waiting";
+  const running = (ready: boolean, action: AgentAction): AgentStepStatus =>
+    loading && ready && input.inFlight === action
+      ? "running"
+      : ready
+        ? "ready"
+        : "waiting";
 
   const read: AgentStep = {
     id: "read",
@@ -129,7 +178,7 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     id: "channel",
     owner: "agent",
     title: "Choose one channel to test",
-    status: hasStrategy ? "done" : running(channelReady),
+    status: hasStrategy ? "done" : running(channelReady, "strategy"),
     detail: hasStrategy
       ? `${plural(input.strategy?.recommendations.length ?? 0, "channel")} ranked. ${plural(input.selectedCount, "channel")} selected.`
       : channelReady
@@ -151,9 +200,11 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
       ? "done"
       : hasStrategy && input.selectedCount === 0
         ? "needs-you"
-        : running(draftsReady),
+        : running(draftsReady, "generate"),
     detail: input.hasResult
-      ? "Drafts and schedule are ready for your review. Nothing has been posted."
+      ? experiments.length > 0
+        ? `Drafts and schedule are written. You have recorded ${plural(experiments.length, "post")} as posted.`
+        : "Drafts and schedule are ready for your review. Nothing has been posted."
       : hasStrategy && input.selectedCount === 0
         ? "Select at least one channel in the strategy first."
         : draftsReady
@@ -170,10 +221,17 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     id: "publish",
     owner: "you",
     title: "Review, edit and post it yourself",
-    status: experiments.length > 0 ? "done" : input.hasResult ? "needs-you" : "waiting",
-    detail:
-      experiments.length > 0
-        ? `${plural(experiments.length, "experiment")} recorded as posted by you.`
+    status: confirmed.length
+      ? "needs-you"
+      : experiments.length > 0
+        ? "done"
+        : input.hasResult
+          ? "needs-you"
+          : "waiting",
+    detail: confirmed.length
+      ? `${plural(confirmed.length, "follow-up")} you confirmed ${confirmed.length === 1 ? "is" : "are"} waiting: ${confirmed.map((plan) => plan.platformName).join(", ")}. ${plural(experiments.length, "experiment")} recorded as posted by you so far.`
+      : experiments.length > 0
+        ? `${plural(experiments.length, "experiment")} recorded as posted by you.${latest ? ` Latest: ${latest.platformName}.` : ""}`
         : input.hasResult
           ? "The agent never posts. Edit a draft, post it yourself, then record it."
           : "Needs drafts first.",
@@ -185,22 +243,24 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
     id: "measure",
     owner: "you",
     title: "Record what happened",
-    status: measured
-      ? due.length > 0
-        ? "needs-you"
-        : "done"
-      : latest
-        ? due.length > 0
-          ? "needs-you"
-          : "waiting"
-        : "waiting",
+    status: due.length > 0 ? "needs-you" : !latest || nextCheck ? "waiting" : "done",
     detail: !latest
       ? "Needs a posted experiment first."
       : due.length > 0
-        ? `The ${due.join(" and ")} check is due. Enter the numbers you see; missing numbers stay blank.`
-        : measured
-          ? "Results recorded. The verdict comes from your numbers and your goal."
-          : "The first check is due 24 hours after you posted.",
+        ? `Due now: ${due
+            .map(({ experiment, checkpoint }) => `the ${checkpoint} check for ${experiment.platformName}`)
+            .join(", ")}. Enter the numbers you see; missing numbers stay blank.`
+        : nextCheck
+          ? `${
+              latest.outcomes.some((item) => item.checkpoint === "24h")
+                ? "24h result recorded."
+                : "No result recorded yet."
+            } The ${nextCheck} check for ${latest.platformName} opens in ${formatCountdown(
+              checkpointDueMs(latest.publishedAt, nextCheck) - now.getTime()
+            )}.`
+          : latest.status === "stopped"
+            ? `You stopped the latest ${latest.platformName} experiment. Nothing is waiting to be recorded.`
+            : `Both checks are recorded for the latest ${latest.platformName} post. The verdict comes from your numbers and your goal.`,
     modelRequests: 0,
     view: input.hasResult ? "results" : undefined,
   };
@@ -280,9 +340,22 @@ export function deriveAgentPlan(input: AgentPlanInput): AgentPlan {
 
   const path = [read, confirm, channel, drafts, publish, measure];
   const steps = [...path, find, reach, improve];
+  // Setup is a path; after it the founder is wherever the next move is.
+  const setup = [read, confirm, channel, drafts].find((step) => step.status !== "done");
+  const move = setup ? undefined : input.nextMove?.primary;
+  const current = move
+    ? steps.find((step) => step.id === STEP_OF_MOVE[move.kind])
+    : (setup ?? path.find((step) => step.status !== "done"));
   return {
     steps,
-    current: path.find((step) => step.status !== "done"),
+    current,
+    headline: move
+      ? `Next: ${move.title}`
+      : current
+        ? current.status === "waiting" && current.id === "measure"
+          ? "Waiting for the next check"
+          : `Next: ${current.title.toLowerCase()}`
+        : "Every step so far is done",
     doneCount: steps.filter((step) => step.status === "done").length,
     remainingModelRequests: path
       .filter((step) => step.owner === "agent" && step.status !== "done")

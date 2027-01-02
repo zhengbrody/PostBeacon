@@ -133,9 +133,7 @@ export function AgentPlanCard({
               Marketing agent
             </span>
             <span className="mt-0.5 block text-sm font-semibold text-neutral-100">
-              {current
-                ? `Next: ${current.title.toLowerCase()}`
-                : "This experiment is recorded"}
+              {plan.headline}
             </span>
           </span>
           <span className="text-xs text-neutral-400">

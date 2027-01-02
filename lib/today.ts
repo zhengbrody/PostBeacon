@@ -64,10 +64,12 @@ export interface TodayAction {
   plannedExperimentId?: string;
 }
 
+/**
+ * What is on the founder's plate, before anything is ranked: `actions` are
+ * candidates. Which one is THE next move is `decideNextMove` (lib/nextMove.ts).
+ */
 export interface TodayView {
   actions: TodayAction[];
-  primaryAction: TodayAction;
-  alternatives: TodayAction[];
   mode: GrowthMode;
   loopsThisWeek: number;
   dueRecordCount: number; // nav badge: check-ins waiting
@@ -298,11 +300,8 @@ export function deriveToday(plan: PlanSlice, now: Date): TodayView {
   }
 
   const shown = actions.slice(0, MAX_TODAY_ACTIONS);
-  const primaryAction = shown[0];
   return {
     actions: shown,
-    primaryAction,
-    alternatives: shown.slice(1),
     mode: growthMode(workspace),
     loopsThisWeek: weeklyReview({ strategy, workspace }, now).loopsThisWeek,
     dueRecordCount: records.length,
@@ -367,7 +366,10 @@ export function verdictFor(
         call: "supported",
         assessment: outcome.checkpoint === "manual" ? "early" : "target-reached",
         reason: `Target reached: ${unit}${value} ${label.toLowerCase()} against a minimum of ${unit}${target} by ${contract.evaluationWindow}.`,
-        advice: `Keep this angle on ${ctx.platformName}; the explicit success contract was met. Test one controlled variation instead of changing channel and message together.`,
+        // Before the deciding check the only advice is to leave the post alone.
+        advice: final
+          ? `Keep this angle on ${ctx.platformName}: your target was met. Change one thing next, not the channel and the message together.`
+          : `Leave the post as it is and record the ${contract.evaluationWindow} check before choosing a follow-up.`,
         decidedAt: outcome.recordedAt,
       };
     }
@@ -458,76 +460,6 @@ export function verdictFor(
   return { call, reason, advice, decidedAt: outcome.recordedAt };
 }
 
-/** ≤3 concrete next steps shown right after an outcome is saved. */
-export function nextActionsAfter(
-  exp: Experiment,
-  verdict: ExperimentVerdict,
-  strategy: MarketingStrategy | null
-): string[] {
-  if (verdict.assessment === "insufficient" || verdict.assessment === "invalidated")
-    return [
-      verdict.advice,
-      "No winning or losing memory was added.",
-      "Choose a new test only after reviewing what remains unknown.",
-    ];
-  if (verdict.assessment === "early")
-    return [
-      "Keep the agreed test unchanged until its final window.",
-      "Record only metrics you actually measured.",
-      "Early progress is not proof of a winning angle.",
-    ];
-  if (verdict.assessment)
-    return [
-      verdict.advice,
-      "Compare the stored primary signal with its target and any comparable baseline; do not substitute conversions for a different goal.",
-      "Confirm one follow-up test or pause. A single result cannot establish the cause.",
-    ];
-  const nextChannel = strategy?.recommendations.find(
-    (r) => r.platformId !== exp.platformId && r.priority !== "low"
-  );
-  switch (verdict.call) {
-    case "supported":
-      return [
-        `Generate the follow-up variant and queue it for an adjacent community`,
-        exp.community
-          ? `Reply to every comment in ${exp.community} today — converting threads die quietly`
-          : `Reply to every comment on the post today`,
-        nextChannel
-          ? `Start ${nextChannel.platformName} next — it's your top unproven channel`
-          : `Note in the review what made this one convert`,
-      ];
-    case "promising":
-      return [
-        `Tighten the CTA on the live post (edit or first-reply with a direct link)`,
-        `Record the next check-in when it's due — watch clicks → signups`,
-        `Generate a variant that keeps the hook but sharpens the ask`,
-      ];
-    case "weak":
-      return [
-        `Generate a new-angle variant for ${exp.platformName}`,
-        `Skim the qualitative replies for the objection you didn't answer`,
-        nextChannel
-          ? `If the variant also reads weak, shift to ${nextChannel.platformName}`
-          : `If the variant also reads weak, revisit positioning in the full plan`,
-      ];
-    case "no-signal":
-      return exp.outcomes.some((o) => o.checkpoint === "72h")
-        ? [
-            `Stop this experiment and reallocate the time`,
-            nextChannel
-              ? `Move to ${nextChannel.platformName} — next-ranked in your plan`
-              : `Pick the next channel from the full plan`,
-            `Post at the channel's best time window next attempt`,
-          ]
-        : [
-            exp.outcomes.some((o) => o.checkpoint === "24h")
-              ? `Wait for the 72h window before changing anything`
-              : `Wait for the 24h window before changing anything`,
-            `Meanwhile, prep the next planned channel from Today`,
-          ];
-  }
-}
-
 /** Direction handed to the copilot rewrite when generating the follow-up variant. */
 export function variantDirection(exp: Experiment, verdict: ExperimentVerdict): string {
   if (verdict.assessment)
@@ -616,10 +548,9 @@ export interface WeeklyReview {
   }[];
   bestAngle?: string;
   bestAngleEvidence?: AngleRecord["evidenceState"];
-  /** Highest-ranked channel with no experiment yet (structured — the briefing
-   *  keys off this, never off suggestion copy). */
+  /** Highest-ranked channel with no experiment yet. Whether testing it is the
+   *  next move is `decideNextMove`'s call, not this review's. */
   unprovenChannel?: { platformId: string; platformName: string };
-  suggestions: string[]; // ≤3
 }
 
 const CALL_RANK: Record<VerdictCall, number> = {
@@ -683,34 +614,12 @@ export function weeklyReview(
     ? workspace.experiments.find((experiment) => experiment.id === winningRead.experimentId)
     : undefined;
 
-  const suggestions: string[] = [];
-  if (best) {
-    suggestions.push(
-      `Repeat to test reliability: "${clipString(best.angle, 70)}" reached its stored target on ${best.platformName}. This evidence does not prove causality.`
-    );
-  }
   const unproven = strategy?.recommendations.find(
     (r) => !byChannel.has(r.platformId) && r.priority === "high"
   );
   const unprovenChannel = unproven
     ? { platformId: unproven.platformId, platformName: unproven.platformName }
     : undefined;
-  if (unproven) {
-    suggestions.push(
-      `${unproven.platformName} is your highest-ranked channel with no experiment yet — schedule it.`
-    );
-  }
-  const openCheckins = workspace.experiments.filter(
-    (e) => dueCheckpoints(e, now).length > 0
-  ).length;
-  if (openCheckins) {
-    suggestions.push(
-      `${openCheckins} check-in${openCheckins > 1 ? "s" : ""} waiting — loops only count once results are recorded.`
-    );
-  }
-  if (suggestions.length === 0 && loops.length === 0) {
-    suggestions.push("Publish your first planned post — the loop starts on Today.");
-  }
 
   return {
     loopsThisWeek,
@@ -719,72 +628,5 @@ export function weeklyReview(
     bestAngle: best?.angle,
     bestAngleEvidence: winningRead?.evidenceState,
     unprovenChannel,
-    suggestions: suggestions.slice(0, 3),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Proactive briefing (M16) — deterministic, zero model calls, can't hallucinate.
-
-export interface Briefing {
-  lines: string[];
-  chips: { label: string; prompt: string }[]; // hand a specific ask to the model
-}
-
-/** What the copilot opens with: today, overdue check-ins, weekly state, and
- *  the next experiment worth designing — all computed from the plan. */
-export function buildBriefing(plan: PlanSlice, now: Date): Briefing {
-  const lines: string[] = [];
-  const chips: Briefing["chips"] = [];
-
-  const today = deriveToday(plan, now);
-  const due = today.actions.filter((a) => a.due);
-  if (due.length) {
-    lines.push(
-      `Today: ${due.length} action${due.length > 1 ? "s" : ""} (~${today.plannedMinutes} min${
-        today.weeklyMinutes ? ` of your ${today.weeklyMinutes} min/week` : ""
-      }): ${due.map((a) => a.title).join(" · ")}`
-    );
-  } else {
-    lines.push(`Today: no scheduled action due. ${today.primaryAction.title}.`);
-  }
-
-  if (today.dueRecordCount > 0) {
-    lines.push(
-      `${today.dueRecordCount} check-in${today.dueRecordCount > 1 ? "s" : ""} waiting — loops only count once results are recorded.`
-    );
-    chips.push({
-      label: "What should I watch for in the results?",
-      prompt: "What should I watch for when I record the due check-in results?",
-    });
-  }
-
-  const review = weeklyReview(plan, now);
-  if (plan.workspace.experiments.length) {
-    lines.push(
-      `Loops closed this week: ${review.loopsThisWeek}${
-        review.bestAngle
-          ? ` · target-reaching angle (${review.bestAngleEvidence}): “${clipString(review.bestAngle, 60)}”`
-          : ""
-      }`
-    );
-    chips.push({
-      label: "Run my weekly review",
-      prompt:
-        "Walk me through my weekly review: what did the loops teach, which channel/angle deserves next week, what should I stop?",
-    });
-  }
-
-  if (review.unprovenChannel) {
-    lines.push(
-      `${review.unprovenChannel.platformName} is your highest-ranked channel with no experiment yet — schedule it.`
-    );
-    chips.push({
-      label: "Design the next experiment",
-      prompt:
-        "Design my next experiment (use create_experiment): pick the channel and angle from the plan, justify with evidence, and write the hypothesis.",
-    });
-  }
-
-  return { lines, chips };
 }
