@@ -857,6 +857,8 @@ export function useLaunchFlow(accountId?: string | null) {
     launchDate: state.launchDate,
     setLaunchDate: (date: string) => dispatch({ type: "LAUNCH_DATE_SET", date }),
     projectId: state.projectId,
+    /** The open project was saved by a newer build: it is shown but never saved. */
+    readOnly: state.newerSchemaVersion !== undefined,
     setProjectId: (id: string) => dispatch({ type: "PROJECT_ID_SET", id }),
     paywall,
     setPaywall,

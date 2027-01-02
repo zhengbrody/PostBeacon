@@ -24,6 +24,7 @@ import { migrateWorkspaceHistory, outcomeVerdict } from "@/lib/experimentHistory
 import { draftExecutionKey } from "@/lib/experimentIdentity";
 import { auditDraftSafety } from "@/lib/contentSafety";
 import { archiveExperiments } from "@/lib/historyGuard";
+import { isNewerSchema } from "@/lib/schemaVersion";
 import { normalizeAnalysisReceipt } from "@/lib/sourceCoverage";
 import { defaultSuccessContract, normalizeSuccessContract } from "@/lib/successContract";
 import { rankRecommendations, recommendedPlatformId } from "@/lib/strategyDecision";
@@ -95,6 +96,8 @@ export interface FlowState {
   demo: boolean; // viewing the baked-in example (autosave paused)
   workspace: WorkspaceState; // M15 — experiments, task log, weekly budget
   memory: ProductMemory; // M16 — lean product memory (never the chat transcript)
+  /** Set when the open project was saved by a newer build: shown, never saved. */
+  newerSchemaVersion?: number;
 }
 
 export const emptyWorkspace: WorkspaceState = {
@@ -144,6 +147,7 @@ interface ChannelPayload {
 
 /** A saved project/draft in any historical shape (see lib/storage.ts). */
 export interface LoadedProject {
+  schemaVersion?: number;
   id?: string;
   url?: string;
   profile?: ProductProfile | null;
@@ -157,6 +161,7 @@ export interface LoadedProject {
   workspace?: WorkspaceState;
   memory?: ProductMemory;
   meta?: {
+    schemaVersion?: number;
     selected?: string[];
     launchDate?: string;
     facts?: Fact[];
@@ -616,6 +621,9 @@ function transition(s: FlowState, a: FlowAction): FlowState {
         // Memory: v5 flat field or meta; pre-M16 saves → empty memory.
         memory: refreshLearningMemory(p.memory ?? p.meta?.memory ?? emptyMemory, workspace),
         demo: a.demo,
+        ...(!a.demo && isNewerSchema(p.schemaVersion ?? p.meta?.schemaVersion)
+          ? { newerSchemaVersion: p.schemaVersion ?? p.meta?.schemaVersion }
+          : {}),
         // Open at the deepest step the loaded data supports.
         ...(p.result
           ? { step: "results" as Step }

@@ -56,6 +56,9 @@ export function ProjectBar({
   leaving,
   onSaveNow,
   onBeforeSignOut,
+  openProjectId,
+  onBeforeDeleteOpen,
+  onDeletedOpen,
   retentionDays,
 }: {
   snapshot: ProjectSnapshot;
@@ -72,6 +75,12 @@ export function ProjectBar({
   onSaveNow: () => Promise<boolean>;
   /** Writes an edit still waiting to be saved; false means it failed. */
   onBeforeSignOut: () => Promise<boolean>;
+  /** The saved project shown on the page right now; empty when there is none. */
+  openProjectId: string;
+  /** Stops anything still being saved for the open project, before its delete. */
+  onBeforeDeleteOpen: () => Promise<void>;
+  /** Closes the open project once its row is gone, so no edit can re-create it. */
+  onDeletedOpen: () => void;
   /** The operator's retention period in days; null when nothing is swept. */
   retentionDays?: number | null;
 }) {
@@ -165,7 +174,11 @@ export function ProjectBar({
   async function remove(id: string) {
     if (!supabase || !userId) return;
     const ticket = requests.current.capture();
+    const open = id === openProjectId;
     try {
+      // A save under way or waiting would write the row again after the delete.
+      if (open) await onBeforeDeleteOpen();
+      if (!ticket.current()) return;
       const { error } = await supabase
         .from("projects")
         .delete()
@@ -174,9 +187,12 @@ export function ProjectBar({
       if (!ticket.current()) return;
       if (error) {
         setDataMsg("Project deletion failed. Your project list was not changed.");
+        // The project is still there and still open: save what was waiting.
+        if (open) void onSaveNow();
         return;
       }
       if (readOpenProject()?.projectId === id) clearOpenProject();
+      if (open) onDeletedOpen();
       setConfirmProject(null);
       void refresh();
     } catch {
