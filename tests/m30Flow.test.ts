@@ -210,3 +210,51 @@ describe("the workspace a run or request belongs to", () => {
     expect(hook.current.result).toBeNull();
   });
 });
+
+describe("which plan step a running request belongs to", () => {
+  it("names the drafts step only while its own request runs", async () => {
+    const gate = deferred<GenerateResult>();
+    requests.generate.mockReturnValue(gate.promise);
+    await open(strategyOnly);
+    expect(hook.current.loadingStep).toBeNull();
+    let pending!: Promise<boolean>;
+    await act(async () => {
+      pending = hook.current.generate();
+    });
+    expect(hook.current.loading).toBe(true);
+    expect(hook.current.loadingStep).toBe("generate");
+    await act(async () => {
+      gate.resolve(generated);
+      await pending;
+    });
+    expect(hook.current.loadingStep).toBeNull();
+  });
+
+  it("names no step for a request that is not a plan step", async () => {
+    const gate = deferred<{ posts: PlatformPost[] }>();
+    requests.regenerate.mockReturnValue(gate.promise);
+    await open(saved);
+    let pending!: Promise<boolean>;
+    await act(async () => {
+      pending = hook.current.regeneratePost(hook.current.result!.content[0].platformId);
+    });
+    expect(hook.current.loading).toBe(true);
+    expect(hook.current.loadingStep).toBeNull();
+    await act(async () => {
+      gate.resolve({ posts: [post("regenerated")] });
+      await pending;
+    });
+  });
+
+  it("names no step after the workspace is left mid-request", async () => {
+    requests.generate.mockReturnValue(deferred<GenerateResult>().promise);
+    await open(strategyOnly);
+    await act(async () => {
+      void hook.current.generate();
+    });
+    expect(hook.current.loadingStep).toBe("generate");
+    await act(async () => hook.current.reset());
+    expect(hook.current.loading).toBe(false);
+    expect(hook.current.loadingStep).toBeNull();
+  });
+});

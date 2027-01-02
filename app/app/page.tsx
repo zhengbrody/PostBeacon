@@ -414,6 +414,7 @@ function AppFlow({
     hasResult: Boolean(f.result),
     workspace: f.workspace,
     loading: f.loading,
+    inFlight: f.loadingStep,
     demo: f.demo,
     now: new Date(),
     nextMove,

@@ -20,6 +20,7 @@ import {
   effectiveExperimentVerdict,
   completedScheduledVerdict,
 } from "@/lib/experimentHistory";
+import type { AgentAction } from "@/lib/agentPlan";
 import { verdictFor } from "@/lib/today";
 import { PRODUCT_EVENTS, trackProductEvent } from "@/lib/productAnalytics";
 import {
@@ -99,6 +100,9 @@ export function useLaunchFlow(accountId?: string | null) {
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState("");
+  // Which plan step the request in flight belongs to, so the agent plan calls
+  // only that step "Working". Read-only for the page; null for any other request.
+  const [loadingStep, setLoadingStep] = useState<AgentAction | null>(null);
   const [error, setError] = useState("");
   const [paywall, setPaywall] = useState<"auth" | "limit" | null>(null);
   const weeklyTask = useWeeklyTask(
@@ -142,6 +146,7 @@ export function useLaunchFlow(accountId?: string | null) {
     requests.current.invalidate();
     setLoading(false);
     setLoadingMsg("");
+    setLoadingStep(null);
   }, []);
   /** Every way of leaving the open workspace: its requests and runs end here. */
   const leaveWorkspace = useCallback(() => {
@@ -163,7 +168,8 @@ export function useLaunchFlow(accountId?: string | null) {
     async (
       fn: (check: () => void, signal: AbortSignal) => Promise<void>,
       msg: string,
-      inputs: RequestInputs = NO_INPUTS
+      inputs: RequestInputs = NO_INPUTS,
+      step: AgentAction | null = null
     ) => {
       const used = inputs(currentState.current);
       const ticket = requests.current.begin(() => {
@@ -173,6 +179,7 @@ export function useLaunchFlow(accountId?: string | null) {
       setError("");
       setLoading(true);
       setLoadingMsg(msg);
+      setLoadingStep(step);
       try {
         await fn(ticket.check, ticket.signal);
         return true;
@@ -193,6 +200,7 @@ export function useLaunchFlow(accountId?: string | null) {
         if (!ticket.signal.aborted) {
           setLoading(false);
           setLoadingMsg("");
+          setLoadingStep(null);
         }
         ticket.release();
       }
@@ -258,7 +266,8 @@ export function useLaunchFlow(accountId?: string | null) {
         });
       },
       "Scanning every platform & ranking your channels…",
-      productInputs
+      productInputs,
+      "strategy"
     );
 
   const researchOpportunities = (input: TrialResearchInput, deepseekConsent = false) => {
@@ -383,7 +392,8 @@ export function useLaunchFlow(accountId?: string | null) {
         }
       },
       "Preparing one focused experiment…",
-      (s) => [...planInputs(s), s.selected]
+      (s) => [...planInputs(s), s.selected],
+      "generate"
     );
 
   // Rewrite one platform's content in place, leaving the rest of the results intact.
@@ -819,6 +829,7 @@ export function useLaunchFlow(accountId?: string | null) {
     retentionDays,
     loading,
     loadingMsg,
+    loadingStep,
     error,
     profile: state.profile,
     setProfile: (p: ProductProfile) => dispatch({ type: "PROFILE_SET", profile: p }),
