@@ -21,6 +21,7 @@ import {
   draftText,
   overwrittenDrafts,
   pickProposal,
+  replacementHolds,
   replacementLabel,
   undoPlan,
   type DraftReplacement,
@@ -133,7 +134,17 @@ export function InlinePostWorkbench({
   const [improveOpen, setImproveOpen] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const [compareIdx, setCompareIdx] = useState<number>();
-  const [replacement, setReplacement] = useState<DraftReplacement>();
+  const [held, setReplacement] = useState<DraftReplacement>();
+  // Undo belongs to the text it would take back. It is offered only while the
+  // draft reads what the replacement wrote, and is dropped for good once the
+  // draft has moved on (another project, a later applied proposal).
+  const replacement = held && replacementHolds(held, content.posts) ? held : undefined;
+  const landed = useRef<DraftReplacement | undefined>(undefined);
+  useEffect(() => {
+    if (!held) return;
+    if (replacementHolds(held, content.posts)) landed.current = held;
+    else if (landed.current === held) setReplacement(undefined);
+  }, [held, content.posts]);
   const [stage, setStage] = useState<HandoffStage>("prepared");
   const [copying, setCopying] = useState(false);
   const [rewrite, setRewrite] = useState<"idle" | "running" | "failed">("idle");
@@ -297,6 +308,7 @@ export function InlinePostWorkbench({
       cause: "edit",
       postIdx,
       before: [{ idx: postIdx, text: draftText(post) }],
+      produced: { idx: postIdx, text: edit },
     });
     update(edit);
     setFeedback("Edit saved ✓");
@@ -325,6 +337,7 @@ export function InlinePostWorkbench({
       cause: "opening",
       postIdx,
       before: [{ idx: postIdx, text: draftText(post) }],
+      produced: { idx: postIdx, text: { hook, body: post.body } },
     });
     update({ hook, hookVariants: hooks.filter((candidate) => candidate !== hook) });
     setFeedback("Opening changed ✓ The truth check ran again.");
@@ -432,6 +445,7 @@ export function InlinePostWorkbench({
       cause: "rewrite",
       postIdx,
       before: [{ idx: postIdx, text: draftText(post) }],
+      produced: { idx: postIdx, text: proposal },
     });
     // The rewrite's opening replaces this draft's; its stored openings stay.
     update({ hook: proposal.hook, body: proposal.body });
@@ -640,7 +654,8 @@ export function InlinePostWorkbench({
             >
               Not yet
             </Button>
-            {stage === "copied" && openButton(false)}
+            {/* Whichever half of the handoff is still to do stays in reach. */}
+            {stage === "copied" ? openButton(false) : copyButton(false)}
           </div>
         </div>
       ) : (

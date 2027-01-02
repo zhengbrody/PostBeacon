@@ -16,6 +16,13 @@ export interface DraftReplacement {
   before: { idx: number; text: DraftText }[];
   /** An edit that was open and not saved when the version changed. */
   unsaved?: Pick<PlatformPost, "hook" | "body">;
+  /**
+   * The text the replacement put in place. Undo is offered only while the
+   * draft still reads exactly this: once something else changed it (another
+   * project was opened, a later proposal was applied) the earlier text no
+   * longer belongs under it.
+   */
+  produced?: { idx: number; text: Pick<PlatformPost, "hook" | "body"> };
 }
 
 export interface UndoPlan {
@@ -59,6 +66,17 @@ export function overwrittenDrafts(
       ? [{ idx, text: draftText(post) }]
       : []
   );
+}
+
+/** Whether the draft the replacement changed still reads what it wrote. */
+export function replacementHolds(
+  replacement: DraftReplacement,
+  posts: Pick<PlatformPost, "hook" | "body">[]
+): boolean {
+  const { produced } = replacement;
+  if (!produced) return true;
+  const now = posts[produced.idx];
+  return now?.hook === produced.text.hook && now.body === produced.text.body;
 }
 
 /** What one Undo does: which texts go back, and which version is shown. */

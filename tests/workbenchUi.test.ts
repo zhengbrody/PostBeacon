@@ -207,6 +207,47 @@ describe("editing in place", () => {
     expect(ui.buttons("Undo")).toHaveLength(0);
   });
 
+  it("Undo is gone once another project's draft is on screen, and writes nothing there", async () => {
+    const ui = await mount();
+    await ui.click("Edit draft");
+    await ui.type(1, "Review a sample job today.");
+    await ui.click("Save");
+    await ui.applyUpdates();
+    expect(ui.buttons("Undo")).toHaveLength(1);
+    // The page now shows a different project's draft in the same place.
+    const other = { ...A, hook: "Project B opening.", body: "Project B body." };
+    await ui.render({ content: { ...ui.props.content, posts: [other, B] } });
+    expect(ui.buttons("Undo")).toHaveLength(0);
+    expect(ui.text()).not.toContain("Edit saved.");
+    expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
+    // It does not come back when the earlier text does.
+    await ui.render({
+      content: {
+        ...ui.props.content,
+        posts: [{ ...A, body: "Review a sample job today." }, B],
+      },
+    });
+    expect(ui.buttons("Undo")).toHaveLength(0);
+  });
+
+  it("Undo is gone after a later change to the same draft, so that change is not lost", async () => {
+    const ui = await mount();
+    await ui.click("Edit draft");
+    await ui.type(1, "Review a sample job today.");
+    await ui.click("Save");
+    await ui.applyUpdates();
+    expect(ui.buttons("Undo")).toHaveLength(1);
+    // A proposal applied from Copilot changes the draft in place.
+    await ui.render({
+      content: {
+        ...ui.props.content,
+        posts: [{ ...A, body: "Review a sample job in one minute." }, B],
+      },
+    });
+    expect(ui.buttons("Undo")).toHaveLength(0);
+    expect(ui.text()).toContain("Review a sample job in one minute.");
+  });
+
   it("a saved edit that fails the truth check locks every way out and offers the fix", async () => {
     const ui = await mount();
     await ui.click("Edit draft");
@@ -484,6 +525,20 @@ describe("copying is not publishing", () => {
     } finally {
       open.mockRestore();
     }
+  });
+
+  it("after the platform was opened, Copy is still there to paste from", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const ui = await mount();
+    await ui.click("Review & open X ↗");
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(ui.text()).toContain("Did you publish it?");
+    await ui.click("Copy draft");
+    expect(writeText).toHaveBeenCalledWith(`${A.hook}\n\n${A.body}`);
+    expect(ui.props.onPublish).not.toHaveBeenCalled();
+    opened.mockRestore();
   });
 
   it("a changed draft is a new handoff: the question goes away", async () => {
