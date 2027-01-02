@@ -50,7 +50,8 @@ export function DiagnoseActions({
       >
         {blocker ?? `The strategy will optimize for ${goal}.`}
       </p>
-      <div className="flex flex-wrap gap-2">
+      {/* Below sm the primary button comes first, at full width. */}
+      <div className="flex flex-col-reverse gap-2 max-sm:w-full sm:flex-row">
         <Button variant="ghost" touch onClick={onStartOver}>
           ← Start over
         </Button>
