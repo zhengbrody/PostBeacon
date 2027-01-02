@@ -21,6 +21,8 @@ export type PublishHandoff =
       text: string;
       privacyNotice: string;
       reason: string;
+      /** Set when X's composer shortcut would apply but this draft cannot use it. */
+      whyManual?: string;
     }
   | {
       kind: "unavailable";
@@ -63,20 +65,23 @@ export function buildPublishHandoff({
     };
   }
 
-  const manual = (reason: string): PublishHandoff => ({
+  const manual = (reason: string, whyManual?: string): PublishHandoff => ({
     kind: "copy-and-open",
     href: destination,
     text,
     privacyNotice:
       "Opening the platform does not send the draft in the URL. Copying puts it on your clipboard; paste and review it on the platform. PostBeacon does not publish it or add account tokens.",
     reason,
+    ...(whyManual ? { whyManual } : {}),
   });
+  // On X a fallback to the manual path says why the shortcut does not apply.
+  const fallback = (reason: string) => manual(reason, reason);
   if (platformId !== "twitter") {
     return manual("Copy the draft, open the platform and review before posting.");
   }
   const limit = platformCharLimit(platformId);
   if (!limit || !charBudget(post, limit).fitsSingle) {
-    return manual(
+    return fallback(
       "This draft needs a thread. Copy the complete draft and split it on X; no segment is sent or removed automatically."
     );
   }
@@ -88,14 +93,14 @@ export function buildPublishHandoff({
     0
   );
   if (conservativeLength > limit) {
-    return manual(
+    return fallback(
       "The draft may exceed X's weighted single-post limit. Copy the complete draft and review the length on X."
     );
   }
   const url = new URL(X_INTENT);
   url.search = new URLSearchParams({ text }).toString();
   if (url.href.length > MAX_COMPOSE_URL_LENGTH) {
-    return manual(
+    return fallback(
       "The prefilled URL would be too long. Copy the complete draft and paste it on X instead."
     );
   }
@@ -107,4 +112,34 @@ export function buildPublishHandoff({
       "Opening X sends this draft to X in the URL, which may remain in browser history. PostBeacon does not add account tokens. Review the draft and press Post on X yourself; opening it does not publish it.",
     reason: "Review this draft in X's composer. It is not published automatically.",
   };
+}
+
+/**
+ * How far a manual handoff has gone in this session. Copying a draft or
+ * opening the platform is not a publication: the only way to "published" is
+ * the founder's own confirmation, which is recorded elsewhere as an
+ * experiment. This is interface state; it is never saved.
+ */
+export type HandoffStage = "prepared" | "copied" | "opened";
+
+export type HandoffEvent = "copied" | "opened" | "not-yet" | "draft-changed";
+
+export function nextHandoffStage(stage: HandoffStage, event: HandoffEvent): HandoffStage {
+  if (event === "not-yet" || event === "draft-changed") return "prepared";
+  // Opening the platform is the later step: a copy afterwards does not undo it.
+  if (event === "copied") return stage === "opened" ? "opened" : "copied";
+  return "opened";
+}
+
+/** After a copy or an open the founder is asked; before it, nothing is. */
+export function asksIfPublished(stage: HandoffStage): boolean {
+  return stage !== "prepared";
+}
+
+export function handoffStageLabel(stage: HandoffStage, platformName: string): string {
+  return stage === "copied"
+    ? "Draft copied. Nothing is recorded as published."
+    : stage === "opened"
+      ? `${platformName} opened. Nothing is recorded as published.`
+      : "Draft ready. You post it by hand.";
 }

@@ -1,4 +1,5 @@
 import { checkpointDueMs } from "./checkpoints";
+import { signalLabel } from "./successContract";
 import type { Experiment, OutcomeCheckpoint, WorkspaceState } from "./types";
 import {
   completedScheduledVerdict,
@@ -170,4 +171,47 @@ const PUBLISH_DESTINATIONS: Record<string, string> = {
 
 export function publishDestination(platformId: string): string | undefined {
   return PUBLISH_DESTINATIONS[platformId];
+}
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/** "today at 14:05", "tomorrow at 14:05", "on Thu 7 Jan at 14:05" — local time. */
+export function checkWhen(dueAt: string, now: Date): string {
+  const due = new Date(dueAt);
+  const time = due.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (sameDay(due, now)) return `today at ${time}`;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (sameDay(due, tomorrow)) return `tomorrow at ${time}`;
+  const day = due.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return `on ${day} at ${time}`;
+}
+
+const brief = (value: string, max: number) => {
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+};
+
+/**
+ * What to look for once a post is live: the audience and the goal's signal the
+ * founder set when it was published. Fixed wording, no model, no forecast.
+ */
+export function watchFor(experiment: Experiment): string[] {
+  const audience = experiment.snapshot?.audience?.trim();
+  const contract = experiment.successContract ?? experiment.snapshot?.successContract;
+  return [
+    audience
+      ? `Replies from ${brief(audience, 80)}`
+      : "Replies from the people you wrote it for",
+    contract
+      ? `${signalLabel(contract)}: the number your goal is read by`
+      : "Anything you can count: replies, clicks, signups",
+    "Questions about how it works",
+  ];
 }
