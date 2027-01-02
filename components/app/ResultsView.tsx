@@ -491,22 +491,37 @@ function ResultsWorkspace({
   }, [todayJump, surface]);
 
   // The move belongs to one account and project. A first save (no id, then an
-  // id) is the same project, so an edit in progress is not reset by it.
-  const [moveScope, setMoveScope] = useState({ ownerId, demo, projectId, count: 0 });
+  // id, with the very same plan) is the same project, so an edit in progress
+  // is not reset by it. An id that arrives with another plan is another
+  // project, opened while this one had no id yet.
+  const [moveScope, setMoveScope] = useState({
+    ownerId,
+    demo,
+    projectId,
+    result,
+    count: 0,
+  });
   if (
     moveScope.ownerId !== ownerId ||
     moveScope.demo !== demo ||
     moveScope.projectId !== projectId
   ) {
     const firstSave =
-      moveScope.ownerId === ownerId && moveScope.demo === demo && !moveScope.projectId;
+      moveScope.ownerId === ownerId &&
+      moveScope.demo === demo &&
+      !moveScope.projectId &&
+      moveScope.result === result;
+    // A sentence typed for one project is never offered to another, nor to
+    // the example.
+    if (!firstSave) setToolPrefill(undefined);
     setMoveScope({
       ownerId,
       demo,
       projectId,
+      result,
       count: firstSave ? moveScope.count : moveScope.count + 1,
     });
-  }
+  } else if (moveScope.result !== result) setMoveScope({ ...moveScope, result });
 
   // Print / Cmd+P: force-mount the FULL report so the PDF is the whole plan.
   const [printing, setPrinting] = useState(false);
@@ -882,7 +897,7 @@ function ResultsWorkspace({
     if (id === "weekly-task")
       return todayRow(
         <WeeklyTaskCard
-          key={`weekly:${ownerId ?? ""}:${projectId}:${demo}:${weeklyTask.task?.id ?? ""}`}
+          key={`weekly:${moveScope.count}:${weeklyTask.task?.id ?? ""}`}
           controller={weeklyTask}
           workspace={workspace}
           facts={facts}
@@ -895,6 +910,7 @@ function ResultsWorkspace({
     if (id === "round")
       return todayRow(
         <RoundCard
+          key={`round:${moveScope.count}`}
           controller={round}
           prefill={toolPrefill?.tool === "round" ? toolPrefill : undefined}
         />

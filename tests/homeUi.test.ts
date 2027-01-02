@@ -253,9 +253,9 @@ describe("Home: the one task, per state", () => {
 describe("Home: New update", () => {
   const field = (ui: Awaited<ReturnType<typeof mount>>) =>
     ui.container.querySelector<HTMLInputElement>("#home-update")!;
-  const type = async (input: HTMLInputElement, value: string) => {
+  const type = async (input: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(
         input,
         value
       );
@@ -278,6 +278,56 @@ describe("Home: New update", () => {
     expect(fetched).not.toHaveBeenCalled();
     expect(ui.props.onActTask).not.toHaveBeenCalled();
     expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
+  });
+
+  it("a sentence typed for one project is not in the form of the next, nor in the example", async () => {
+    const ui = await mount();
+    await type(field(ui), "SECRET-A shipped for Acme");
+    await act(async () => ui.button("New update").click());
+    const change = () =>
+      ui.container.querySelector<HTMLTextAreaElement>('[id$="-change"]')!.value;
+    expect(change()).toBe("SECRET-A shipped for Acme");
+    // The first save of this same plan keeps what is in the form.
+    await ui.set({ projectId: "A" });
+    expect(change()).toBe("SECRET-A shipped for Acme");
+    // Another project, then the example.
+    await ui.set({ projectId: "B", result: { ...DEMO_PROJECT.result } });
+    expect(change()).toBe("");
+    await ui.set({ demo: true });
+    expect(ui.text()).not.toContain("SECRET-A");
+  });
+
+  it("another project opened while this one had no id yet is another project", async () => {
+    const ui = await mount();
+    await type(field(ui), "SECRET-A shipped for Acme");
+    await act(async () => ui.button("New update").click());
+    await ui.set({ projectId: "B", result: { ...DEMO_PROJECT.result } });
+    expect(ui.container.querySelector<HTMLTextAreaElement>('[id$="-change"]')!.value).toBe(
+      ""
+    );
+  });
+
+  it("a second sentence asks before it replaces what the founder typed in the form", async () => {
+    const ui = await mount();
+    await act(async () => ui.button("New update").click());
+    const change = () =>
+      ui.container.querySelector<HTMLTextAreaElement>('[id$="-change"]')!;
+    await type(change(), "My own careful sentence");
+    const audience = ui.container.querySelector<HTMLInputElement>('[id$="-audience"]')!;
+    await type(audience, "People who export weekly");
+    await type(field(ui), "Shipped CSV export");
+    await act(async () => ui.button("New update").click());
+    // Nothing the founder typed is gone, and the choice is theirs.
+    expect(change().value).toBe("My own careful sentence");
+    expect(ui.container.querySelector<HTMLInputElement>('[id$="-audience"]')!.value).toBe(
+      "People who export weekly"
+    );
+    expect(ui.text()).toContain("Replace it with “Shipped CSV export”?");
+    await act(async () => ui.button("Replace with this").click());
+    expect(change().value).toBe("Shipped CSV export");
+    expect(ui.container.querySelector<HTMLInputElement>('[id$="-audience"]')!.value).toBe(
+      "People who export weekly"
+    );
   });
 
   it("an empty entry still opens the form, empty", async () => {

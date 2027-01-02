@@ -19,6 +19,8 @@ import {
   type RoundInvitationField,
 } from "@/lib/round";
 import type { RoundController } from "@/hooks/useRound";
+import { usePrefillOffer, type PrefillOffer } from "@/hooks/usePrefillOffer";
+import { PrefillChoice } from "@/components/app/results/PrefillChoice";
 import type { Round, RoundAvailability, RoundCheckIn } from "@/lib/types";
 
 const INPUT = `w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none focus:border-accent-500 ${TOUCH_TARGET}`;
@@ -65,12 +67,15 @@ const EMPTY: RoundInputs = {
 /** The five answers. Used to start a round and to change an open draft. */
 function AnswersForm({
   initial,
+  offer,
   idPrefix,
   submitLabel,
   onSubmit,
   children,
 }: {
   initial: RoundInputs;
+  /** A sentence for "What changed" from elsewhere on the page. */
+  offer?: PrefillOffer;
   idPrefix: string;
   submitLabel: string;
   onSubmit: (inputs: RoundInputs) => void;
@@ -78,6 +83,7 @@ function AnswersForm({
 }) {
   const [inputs, setInputs] = useState(initial);
   const set = (patch: Partial<RoundInputs>) => setInputs((prev) => ({ ...prev, ...patch }));
+  const offered = usePrefillOffer(offer, inputs.change, (change) => set({ change }));
   return (
     <form
       className="mt-3 grid gap-3 sm:grid-cols-2"
@@ -99,6 +105,14 @@ function AnswersForm({
           placeholder="One sentence, in your own words. Paste a line from your release notes."
           onChange={(e) => set({ change: e.target.value })}
         />
+        {offered.waiting !== undefined && (
+          <PrefillChoice
+            text={offered.waiting}
+            field="What changed"
+            onReplace={offered.replace}
+            onKeep={offered.keep}
+          />
+        )}
       </div>
       <fieldset className="sm:col-span-2">
         <legend className={LABEL}>How far is it</legend>
@@ -859,12 +873,10 @@ export function RoundCard({
    * changed" of the empty form. A new `count` is a new request; once an
    * invitation was started from it, it is not offered again.
    */
-  prefill?: { text: string; count: number };
+  prefill?: PrefillOffer;
 }) {
   const { round, archived, tasks } = controller;
   const [taskId, setTaskId] = useState("");
-  const [usedPrefill, setUsedPrefill] = useState(0);
-  const offered = prefill && prefill.count !== usedPrefill ? prefill : undefined;
 
   return (
     <Card className="no-print mb-6 p-4 sm:p-5" id="round">
@@ -887,8 +899,9 @@ export function RoundCard({
 
         {!round && (
           <AnswersForm
-            key={`${archived.length}:${offered?.count ?? 0}`}
-            initial={offered ? { ...EMPTY, change: offered.text } : EMPTY}
+            key={archived.length}
+            initial={EMPTY}
+            offer={prefill}
             idPrefix="round-new"
             submitLabel="Start invitation"
             onSubmit={(inputs) => {
@@ -899,10 +912,7 @@ export function RoundCard({
                 ...inputs,
                 ...(taskId ? { originTaskId: taskId } : {}),
               });
-              if (!refusal) {
-                setTaskId("");
-                setUsedPrefill(prefill?.count ?? 0);
-              }
+              if (!refusal) setTaskId("");
             }}
           >
             {tasks.length > 0 && (

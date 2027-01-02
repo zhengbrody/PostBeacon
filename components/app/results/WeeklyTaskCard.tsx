@@ -11,7 +11,9 @@ import {
   renderBuildBrief,
   weeklyTaskIntakeDefaults,
 } from "@/lib/weeklyTask";
+import { usePrefillOffer, type PrefillOffer } from "@/hooks/usePrefillOffer";
 import type { WeeklyTaskController } from "@/hooks/useWeeklyTask";
+import { PrefillChoice } from "@/components/app/results/PrefillChoice";
 import type {
   Fact,
   WeeklyTask,
@@ -411,16 +413,12 @@ export function WeeklyTaskCard({
    * The founder's own sentence from the Agent surface's box, put into the
    * user-pain field while no task exists. A new `count` is a new request.
    */
-  prefill?: { text: string; count: number };
+  prefill?: PrefillOffer;
 }) {
   const { task, history, planning, message, send } = controller;
   const defaults = weeklyTaskIntakeDefaults(workspace);
   const [pain, setPain] = useState(task?.intake.pain ?? "");
-  const [seenPrefill, setSeenPrefill] = useState(0);
-  if (prefill && prefill.count !== seenPrefill) {
-    setSeenPrefill(prefill.count);
-    if (!task && prefill.text) setPain(prefill.text);
-  }
+  const offered = usePrefillOffer(task ? undefined : prefill, pain, setPain);
   const [successSignal, setSuccessSignal] = useState(
     task?.intake.successSignal ?? defaults.successSignal
   );
@@ -472,6 +470,14 @@ export function WeeklyTaskCard({
         textarea
         placeholder="In your own words: where do people get stuck, or what do they ask for?"
       />
+      {offered.waiting !== undefined && (
+        <PrefillChoice
+          text={offered.waiting}
+          field="Which user pain should this week address?"
+          onReplace={offered.replace}
+          onKeep={offered.keep}
+        />
+      )}
       <Field
         label={
           defaults.successSignal
