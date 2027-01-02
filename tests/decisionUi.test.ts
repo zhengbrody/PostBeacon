@@ -409,6 +409,44 @@ describe("the explanation under 'Why this move'", () => {
   });
 });
 
+describe("a project saved by a newer build (read-only)", () => {
+  it("shows the next move but records, edits and spends nothing", async () => {
+    const ui = await mount({ demo: false, readOnly: true });
+    expect(ui.visibleText()).toContain("Next best move");
+    await ui.click("I published it");
+    await ui.click("Start tracking");
+    expect(ui.props.onPublishExperiment).not.toHaveBeenCalled();
+    expect(ui.visibleText()).toContain("Nothing was changed. This project is read-only here");
+    await ui.click("More");
+    await ui.click("Regenerate");
+    expect(ui.props.onRegenerate).not.toHaveBeenCalled();
+    expect(ui.props.onAskCopilot).not.toHaveBeenCalled();
+  });
+
+  it("a recorded result cannot be corrected there", async () => {
+    const ui = await mount({
+      demo: false,
+      readOnly: true,
+      surface: "timeline",
+      workspace: workspace([experiment(30, [outcome("24h", 5)])]),
+    });
+    await act(async () => ui.buttons("Open this result")[0].click());
+    await ui.set({ surface: "today" });
+    await ui.click("Correct this result");
+    await ui.click("Save the correction");
+    expect(ui.props.onRecordOutcome).not.toHaveBeenCalled();
+    expect(ui.visibleText()).toContain("Nothing was changed.");
+  });
+
+  it("is an ordinary workspace without the flag", async () => {
+    const ui = await mount({ demo: false });
+    await ui.click("I published it");
+    await ui.click("Start tracking");
+    expect(ui.props.onPublishExperiment).toHaveBeenCalledTimes(1);
+    expect(ui.visibleText()).not.toContain("read-only");
+  });
+});
+
 describe("correcting a recorded check", () => {
   const setInput = async (input: HTMLInputElement, value: string) => {
     await act(async () => {

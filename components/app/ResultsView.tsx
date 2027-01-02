@@ -80,7 +80,7 @@ import type {
  * Library, Progress and Review are projections/reference surfaces. Which
  * surface shows is the page's state (M29.0): the one navigation sets it.
  */
-export function ResultsView({
+function ResultsWorkspace({
   surface,
   onSurface: setSurface,
   agentSurface,
@@ -1207,5 +1207,51 @@ export function ResultsView({
         />
       )}
     </div>
+  );
+}
+
+type ResultsViewProps = Parameters<typeof ResultsWorkspace>[0] & {
+  /** The project was saved by a newer build: shown, never changed (M30.0). */
+  readOnly?: boolean;
+};
+
+/** Props that only look, navigate or leave; every other function prop writes or spends. */
+const READ_ONLY_SAFE = new Set([
+  "onSurface",
+  "onReset",
+  "onSaveProject",
+  "onCompleteSetup",
+]);
+
+/**
+ * The workspace, and its read-only form. A project this build must not save
+ * can be read on every surface, but nothing that would change it or spend a
+ * model request runs: the action is refused and says why, beside the page's
+ * own notice.
+ */
+export function ResultsView({ readOnly = false, ...props }: ResultsViewProps) {
+  const [refused, setRefused] = useState(false);
+  if (!readOnly) return <ResultsWorkspace {...props} />;
+  const guarded = Object.fromEntries(
+    Object.entries(props).map(([key, value]) => [
+      key,
+      typeof value === "function" && !READ_ONLY_SAFE.has(key)
+        ? () => setRefused(true)
+        : value,
+    ])
+  ) as typeof props;
+  return (
+    <>
+      {refused && (
+        <p
+          role="status"
+          className="no-print sticky top-2 z-10 mb-4 rounded-md border border-amber-700/60 bg-amber-950 px-4 py-3 text-xs text-amber-200"
+        >
+          Nothing was changed. This project is read-only here: reload the page, then do that
+          again.
+        </p>
+      )}
+      <ResultsWorkspace {...guarded} />
+    </>
   );
 }

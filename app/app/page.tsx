@@ -668,6 +668,7 @@ function AppFlow({
 
       {f.step === "results" && f.result && (
         <ResultsView
+          readOnly={f.readOnly}
           surface={surface}
           onSurface={onSurface}
           agentSurface={agentPlanCard}
