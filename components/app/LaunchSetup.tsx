@@ -5,6 +5,7 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { PRIMARY_GOALS, recommendedPrimaryGoal } from "@/lib/growth";
 import {
   defaultSuccessContract,
+  payingGoalNote,
   OUTCOME_METRICS,
   SIGNAL_LABELS,
   successContractSummary,
@@ -134,6 +135,9 @@ export function LaunchSetup({
           </span>
         )}
       </div>
+      {successContract && payingGoalNote(successContract) && (
+        <p className="mt-2 text-xs text-neutral-400">{payingGoalNote(successContract)}</p>
+      )}
       {!primaryGoal && (
         <button
           type="button"

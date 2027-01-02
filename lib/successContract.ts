@@ -47,15 +47,32 @@ function boundedNumber(value: unknown): number | undefined {
   return Math.min(number, 1_000_000_000);
 }
 
+const payingGoal = (goal: string): boolean => /paying|revenue/i.test(goal);
+
+/**
+ * Why a paying-customers goal is read by something other than revenue. Shown
+ * beside the goal while the contract counts an earlier signal; a contract
+ * that counts revenue (every one stored before M30.0) gets no note.
+ */
+export function payingGoalNote(contract: SuccessContract): string | null {
+  if (!payingGoal(contract.primaryGoal) || contract.primarySignal === "revenue")
+    return null;
+  return "Paying customers usually come after the first conversations, not within 72 hours of one post. This first read counts an earlier signal; switch the primary signal to Revenue when people can pay inside the window.";
+}
+
 /** Stage-aware defaults only seed the form. They are visible and editable;
  * they never become a verdict until the founder confirms the contract. */
 export function defaultSuccessContract(primaryGoal: string): SuccessContract {
   const goal = primaryGoal.trim() || "User feedback / conversations";
   const normalized = goal.toLowerCase();
-  if (normalized.includes("paying") || normalized.includes("revenue")) {
+  // A first post rarely produces a payment inside 72 hours, so "revenue ≥ $1"
+  // would read almost every honest first experiment as a miss. The goal stays
+  // paying customers; the first read counts the conversation that comes
+  // before a payment. The founder can switch the signal to revenue.
+  if (payingGoal(goal)) {
     return {
       primaryGoal: goal,
-      primarySignal: "revenue",
+      primarySignal: "replies",
       minimumResult: 1,
       evaluationWindow: "72h",
     };
