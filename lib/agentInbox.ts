@@ -11,7 +11,7 @@ import {
 } from "./nextMove";
 import { outreachHold } from "./outreach";
 import { activeRound, roundCheckInStates, roundCheckInSummary } from "./round";
-import type { ToolId } from "./toolStatus";
+import type { ToolAttention, ToolId } from "./toolStatus";
 import type {
   AnalysisReceipt,
   Experiment,
@@ -1169,16 +1169,56 @@ export function agentActivity(
 /* ---------------------------------- Home --------------------------------- */
 
 /** Home's short read of the Agent surface: the same records, fewer of them. */
+export interface HomeWaiting {
+  id: string;
+  title: string;
+  /** Said beside the title: "Waiting for you", or the tool's own status. */
+  note: string;
+  /** Opens the row or card itself, not only the surface. */
+  move: NextMove;
+}
+
 export interface HomeAgentSummary {
   /** What is running now, in its own words. Absent: nothing is in flight. */
   working?: string;
-  /** Work the agent prepared that waits for the founder's decision. */
-  waiting: Pick<AgentInboxItem, "id" | "title">[];
+  /**
+   * What on the Agent side waits for the founder: work the agent prepared, an
+   * authorization to review, and an agent tool that needs attention. Each
+   * carries the move that opens its exact place.
+   */
+  waiting: HomeWaiting[];
   /** The agent's own newest records, at most three. */
   events: AgentActivityEvent[];
 }
 
 const HOME_ACTIVITY = 3;
+const WAITING_FOR_YOU = "Waiting for you";
+
+/**
+ * Adds the agent tools that need the founder (a load error, a project not
+ * saved yet, an authorization or a scheduling connection to look at) to what
+ * Home lists as waiting. A tool whose place is already opened by a listed item
+ * is not named twice.
+ */
+export function withToolAttention(
+  summary: HomeAgentSummary,
+  tools: ToolAttention[]
+): HomeAgentSummary {
+  const covered = new Set(
+    summary.waiting.flatMap(({ move }) =>
+      move.target.surface === "agent" ? [move.target.tool] : []
+    )
+  );
+  const added = tools
+    .filter((tool) => !covered.has(tool.id))
+    .map((tool) => ({
+      id: `tool:${tool.id}`,
+      title: tool.title,
+      note: tool.status,
+      move: toolMove(tool.id, `Open ${tool.title}`),
+    }));
+  return added.length ? { ...summary, waiting: [...summary.waiting, ...added] } : summary;
+}
 
 /**
  * `taskId` is the move Home already shows as its one task: it is not listed a
@@ -1195,8 +1235,17 @@ export function homeAgentSummary(
   return {
     ...(running ? { working: running.title } : {}),
     waiting: agentInbox(input, now)
-      .filter((item) => item.preparedBy === "agent" && item.id !== taskId)
-      .map(({ id, title }) => ({ id, title })),
+      .filter(
+        (item) =>
+          (item.preparedBy === "agent" || item.kind === "mission-review") &&
+          item.id !== taskId
+      )
+      .flatMap(({ id, title, verbs }) => {
+        const command = verbs.find((verb) => verb.command.type === "open-move")?.command;
+        return command?.type === "open-move"
+          ? [{ id, title, note: WAITING_FOR_YOU, move: command.move }]
+          : [];
+      }),
     events: agentActivity(input, now, Number.MAX_SAFE_INTEGER)
       .filter((event) => event.actor === "agent")
       .slice(0, HOME_ACTIVITY),

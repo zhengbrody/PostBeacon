@@ -604,11 +604,11 @@ export function TodayTab({
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={handlers.onOpenAgent}
+                    onClick={() => handlers.onOpenMove(item.move)}
                     className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-lg px-2 text-left text-sm hover:bg-white/5"
                   >
                     <span className="font-medium text-neutral-100">{item.title}</span>
-                    <span className="text-accent-200">Waiting for you</span>
+                    <span className="text-accent-200">{item.note}</span>
                   </button>
                 </li>
               ))}

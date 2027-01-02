@@ -308,15 +308,55 @@ describe("what Today never folds", () => {
       "Announce an updateNot startedOpen",
     ]);
     expect(ui.shown(ui.button("Finish setup"))).toBe(false);
-    await act(async () => ui.button("See all in Agent").click());
+    // Home names it, and the row lands on the card it is about.
+    expect(ui.rows("home-agent")).toContain("Agent toolsSetup needed");
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    await act(async () => ui.button("Agent toolsSetup needed").click());
     expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
     await ui.render({ surface: "agent" });
+    await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Agent setup");
     // Agent says what is missing, once as its objective and once where the tools go.
     expect(ui.visibleText()).toContain("No goal set yet");
     expect(ui.all('[aria-label="Agent setup"]')).toHaveLength(1);
     expect(ui.shown(ui.button("Finish setup"))).toBe(true);
     await act(async () => ui.button("Finish setup").click());
     expect(ui.props.onCompleteSetup).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("agent tools that need the founder reach Home (M30 review)", () => {
+  it("a project with no id yet: 'Save this project first'", async () => {
+    const ui = await mount({ demo: false, projectId: "" });
+    expect(ui.rows("home-agent")).toContain("Agent toolsSave this project first");
+  });
+
+  it("an agent load error is named, and its row opens the tool's own row", async () => {
+    const ui = await mount({
+      demo: false,
+      projectId: "p1",
+      growthAgent: { ...baseProps().growthAgent, enabled: true, error: "Could not load." },
+    });
+    expect(ui.rows("home-agent")).toContain("Trial invitationNeeds attention");
+    Element.prototype.scrollIntoView = vi.fn();
+    await act(async () => ui.button("Trial invitationNeeds attention").click());
+    expect(ui.props.onSurface).toHaveBeenCalledWith("agent");
+    await ui.render({ surface: "agent" });
+    const row = ui
+      .all('section[aria-labelledby="agent-tools"] button[aria-expanded]')
+      .find((node) => node.textContent?.startsWith("Trial invitation"));
+    expect(row?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("a tool that is only working is not listed as waiting", async () => {
+    const ui = await mount({
+      demo: false,
+      projectId: "p1",
+      growthAgent: { ...baseProps().growthAgent, enabled: true, busy: true },
+    });
+    expect(ui.rows("home-agent").some((row) => row.includes("Working"))).toBe(false);
   });
 });
 

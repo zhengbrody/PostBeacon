@@ -9,6 +9,7 @@ import { AgentCenter, READ_ONLY_REFUSAL } from "@/components/app/agent/AgentCent
 import {
   agentCenterInput,
   homeAgentSummary,
+  withToolAttention,
   type StandingMissionHandle,
 } from "@/lib/agentInbox";
 import { FailuresCard } from "@/components/app/results/FailuresCard";
@@ -35,6 +36,7 @@ import { ProgressSummary } from "@/components/app/results/ProgressSummary";
 import {
   CHECKING_STATUS,
   outreachStatus,
+  agentToolAttention,
   placeTools,
   roundStatus,
   trialKitStatus,
@@ -1101,7 +1103,13 @@ function ResultsWorkspace({
             toolStatuses[move.target.tool].attention
           }
           week={week}
-          activity={activity}
+          activity={withToolAttention(
+            activity,
+            agentToolAttention(tools, toolStatuses).filter(
+              // Home's own task is not listed a second time as waiting.
+              (tool) => !(move.target.surface === "agent" && move.target.tool === tool.id)
+            )
+          )}
           update={
             // Read-only: there is nothing to start, so the entry is not offered.
             !onRefused && tools.today.some((row) => row.id === "round")

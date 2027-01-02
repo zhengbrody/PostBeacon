@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { agentCenterInput, agentInbox, homeAgentSummary } from "@/lib/agentInbox";
+import {
+  agentCenterInput,
+  agentInbox,
+  homeAgentSummary,
+  withToolAttention,
+} from "@/lib/agentInbox";
 import type { AgentRun } from "@/lib/agentRuns";
 import { DEMO_PROJECT } from "@/lib/demo";
 import { deriveWeekFigures, figureText, goalLine, homeHeadline } from "@/lib/home";
@@ -416,6 +421,51 @@ describe("Home's agent activity is the Agent page's own records", () => {
     expect(
       homeAgentSummary(state, NOW, prepared[0].id).waiting.map((item) => item.id)
     ).toEqual(prepared.slice(1).map((item) => item.id));
+  });
+
+  it("a daily-search authorization to review waits on Home and opens its own row", () => {
+    const mission = {
+      enabled: true,
+      needsReview: true,
+      expiresAt: ago(-24),
+      example: false,
+    };
+    const item = homeAgentSummary(input({ mission }), NOW).waiting.find(
+      (waiting) => waiting.id === "mission:review"
+    );
+    expect(item).toMatchObject({
+      id: "mission:review",
+      note: "Waiting for you",
+      move: { target: { surface: "agent", tool: "daily-research" } },
+    });
+  });
+
+  it("an agent tool that needs attention is added once, with its own status", () => {
+    const state = input({ runs: [run({})] });
+    const summary = homeAgentSummary(state, NOW);
+    const opened = summary.waiting.flatMap(({ move }) =>
+      move.target.surface === "agent" ? [move.target.tool] : []
+    );
+    expect(opened).toContain("trial-kit");
+    const merged = withToolAttention(summary, [
+      // Already opened by the finished research above: not named twice.
+      { id: "trial-kit", title: "Trial invitation", status: "Ready for your review" },
+      {
+        id: "scheduled-publishing",
+        title: "Scheduled posting",
+        status: "Reconnect Buffer",
+      },
+    ]);
+    expect(merged.waiting.slice(summary.waiting.length)).toEqual([
+      expect.objectContaining({
+        id: "tool:scheduled-publishing",
+        title: "Scheduled posting",
+        note: "Reconnect Buffer",
+        move: expect.objectContaining({
+          target: { surface: "agent", tool: "scheduled-publishing" },
+        }),
+      }),
+    ]);
   });
 
   it("shows at most three events, all the agent's own, newest first", () => {

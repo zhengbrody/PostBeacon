@@ -16,6 +16,8 @@ export interface ToolStatus {
 /** Shown until a tool that reads its own state from the server reports it. */
 export const CHECKING_STATUS: ToolStatus = { text: "Checking…", attention: false };
 
+const WORKING = "Working";
+const QUEUED_ON_HOME = " queued on Home";
 const idle = (text: string): ToolStatus => ({ text, attention: false });
 const waiting = (text: string): ToolStatus => ({ text, attention: true });
 
@@ -119,11 +121,11 @@ export function trialKitStatus(input: {
   readyPlans: number;
 }): ToolStatus {
   if (input.agent.error) return waiting("Needs attention");
-  if (input.agent.busy || input.agent.activeRuns > 0) return waiting("Working");
+  if (input.agent.busy || input.agent.activeRuns > 0) return waiting(WORKING);
   if (input.research || input.agent.readyRuns > 0) return waiting("Ready for your review");
   // A stopped task is never shown as "not started": the founder must see it.
   if (input.agent.failedRuns > 0) return waiting("Last task stopped");
-  if (input.readyPlans > 0) return waiting(`${input.readyPlans} queued on Home`);
+  if (input.readyPlans > 0) return waiting(`${input.readyPlans}${QUEUED_ON_HOME}`);
   if (input.agent.checking) return idle("Checking…");
   return idle("Not started");
 }
@@ -132,8 +134,8 @@ export function trialKitStatus(input: {
  * M29.1 where each tool row lives, derived once. Home keeps the three tools a
  * founder works by hand; the three the agent works sit on the Agent surface.
  * `ResultsView` renders both lists from here and keeps no list of its own.
- * Since M30.1 a row that waits for the founder is named in Home's "Agent
- * activity" (`deriveAgentActivity`), whichever surface it lives on.
+ * An Agent row that needs the founder is named in Home's "Agent activity"
+ * (`agentToolAttention` here, `withToolAttention` in `lib/agentInbox.ts`).
  */
 export type ToolId =
   | "weekly-task"
@@ -205,4 +207,39 @@ export function placeTools(availability: ToolAvailability): ToolPlacement {
     );
   const agentTools = !complete ? "needs-setup" : saved ? "ready" : "needs-save";
   return { today: rows("today"), agent: rows("agent"), agentTools };
+}
+
+/** An Agent-surface tool that needs the founder, as Home names it. */
+export interface ToolAttention {
+  id: ToolId;
+  title: string;
+  status: string;
+}
+
+/**
+ * The agent tools that wait for the founder: a row whose status asks for
+ * attention (not one that is only working, or whose trials already sit on
+ * Home), or the whole group when it cannot be used yet.
+ */
+export function agentToolAttention(
+  placement: ToolPlacement,
+  statuses: Record<ToolId, ToolStatus>
+): ToolAttention[] {
+  if (placement.agentTools !== "ready")
+    return [
+      {
+        id: "trial-kit",
+        title: "Agent tools",
+        status:
+          placement.agentTools === "needs-save"
+            ? "Save this project first"
+            : "Setup needed",
+      },
+    ];
+  return placement.agent.flatMap(({ id, title }) => {
+    const { text, attention } = statuses[id];
+    return attention && text !== WORKING && !text.endsWith(QUEUED_ON_HOME)
+      ? [{ id, title, status: text }]
+      : [];
+  });
 }
