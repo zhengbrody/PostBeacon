@@ -169,7 +169,12 @@ lib/
                         counts only sources whose quote was really found
   agentInbox.ts         M30.3 the Agent surface's four pure projections: objective,
                         what needs approval (the next-move order, filtered), what is
-                        really in progress, and dated activity; nothing stored
+                        really in progress, and dated activity; nothing stored.
+                        `agentCenterInput` builds their one input and
+                        `homeAgentSummary` is what Home's "Agent activity" prints
+  appLabels.ts          M30 the control wording the landing page quotes (URL field,
+                        best first test, truth check, the publish question, add
+                        results); /app renders the same constants
   agentIntent.ts        M30.3 fixed keyword router from the command box to ONE
                         existing place; shows the route first, never a model request
   agentPermissions.ts   M30.3 the printed permission list (on its own / needs you /
@@ -191,14 +196,16 @@ lib/
                         browser returned one (round card's Open X)
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations;
-                        M30.2 `checkWhen` and `watchFor` for a recorded post
+                        M30.2 `checkWhen` and `watchFor` for a recorded post; the
+                        bar's labels are Draft, Post, First signal, Decision
   publishHandoff.ts     C.2.1 pure Truth-Gate checked, user-initiated X single-post
                         composer shortcut; complete manual fallback, never publication;
                         M30.2 the session-only prepared/copied/opened stages
   draftVersions.ts      M30.2 a draft described from its own text (opening, length,
                         link, closing question), version names and "what changed";
                         no model, no score
-  draftHistory.ts       M30.2 the one-level Undo of the most recent draft replacement
+  draftHistory.ts       M30.2 the one-level Undo of the most recent draft replacement;
+                        `pickProposal`: a rewrite is a proposal until it is chosen
   bufferConfig/Crypto/Connections/Provider.ts C.5 fail-closed setup, AES-GCM vault,
                         browser-safe metadata and fixed OAuth/GraphQL transport
   bufferConnectionServer.ts C.5 staged PKCE/owner/browser binding, rotating refresh
@@ -220,8 +227,7 @@ lib/
   home.ts               M30.1 what Home says, derived: the one task's headline and
                         status line, the goal in one line, the week's figures from
                         founder-entered records only (absent is "Not recorded",
-                        never 0) and `deriveAgentActivity`, the one seam for real
-                        agent events, what waits and whether a request is in flight
+                        never 0); agent activity comes from `lib/agentInbox.ts`
   setupSummary.ts       M29.2 the short Diagnose page in words: fact counts, the closed
                         "More settings" line, why the one button cannot proceed, and
                         the status of the two closed review rows
@@ -332,9 +338,12 @@ components/
                         goal and New update, the one task, This week, Agent
                         activity, the rest closed) + InlinePostWorkbench
                         (M30.2: the draft and its actions first, Save/Cancel edit,
-                        one Undo, versions and Compare, Improve, the "Did you
-                        publish it?" handoff), DraftCompare, PublishedPostCard (M30.2
-                        the card after a recorded post), DraftDecisionSupport,
+                        one Undo, versions and Compare, Improve with a rewrite
+                        shown before it replaces anything, the "Did you publish
+                        it?" handoff and the quiet "I already posted this"),
+                        DraftCompare, PublishedPostCard (M30.2 the card after a
+                        recorded post; Home shows it while waiting),
+                        DraftDecisionSupport,
                         ExecutionProgress, PublishDialog (M30.2 short record,
                         "Advanced details" closed), OutcomePanel, TimelineTab,
                         ProgressSummary (M30.1 `WeekTiles`, the week's four figures

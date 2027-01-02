@@ -54,8 +54,9 @@ Footer.
 - **The workflow as it exists**, six steps in one column: paste your product URL → one
   concrete suggestion → an editable, truth-checked draft → post it yourself → record
   what happened → the next step. Five steps show the wording of the matching control in
-  the app ("Product URL", "Best first test", "Truth check passed", "I published it",
-  "Record results"). When the guest preview is configured the section says the first
+  the app ("Product URL", "Best first test", "Truth check passed", "Did you publish
+  it?", "Add 24h results"). Since the integration these are the constants the app
+  itself renders (`lib/appLabels.ts`), and `tests/appLabels.test.ts` ties the two. When the guest preview is configured the section says the first
   three steps work before sign-in, within a visitor limit; otherwise it does not.
 - **What PostBeacon does not do** (`Boundaries.tsx`, new): nothing is posted
   automatically; no promise of customers or income; results are what you record; the
