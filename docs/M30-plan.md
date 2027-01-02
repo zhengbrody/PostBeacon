@@ -1,6 +1,7 @@
 # M30 — from a marketing guide to a growth agent: the programme
 
-Written 2027-01-01 against the local branch `m30/integration` at `78d9768`. Nothing in
+Written 2027-01-01 against the local branch `m30/integration` at `78d9768`, and brought
+up to date with the M30.4 increment and its review (code at `6d799f8`). Nothing in
 M30 is merged to `main`, pushed as a pull request or deployed. Production still serves
 `main` at `72c4fdc` (M29.1).
 
@@ -13,8 +14,9 @@ How to read the markers in this page:
 - **[assumption]** a judgement, or something nobody has checked.
 
 Stage documents hold the detail: `M29.2-shorter-setup.md`, `M30.0-correctness.md`,
-`M30.1-home.md`, `M30.2-workbench.md`, `M30.3-agent-centre.md`, `M30-landing.md`. The
-later stages are planned in `M30.4-M30.7-plans.md`.
+`M30.1-home.md`, `M30.2-workbench.md`, `M30.3-agent-centre.md`, `M30-landing.md`,
+`M30.4-update-to-campaign.md` (the part of M30.4 built without a contract change). The
+rest of the later stages is planned in `M30.4-M30.7-plans.md`.
 
 ## 1. The goal, in the owner's terms
 
@@ -65,13 +67,13 @@ what M29.2 to M30.3 changed.
 
 | #   | Capability                                           | Label on this branch               | What changed since `72c4fdc`, and the evidence                                                                                                                                                                                                                                                |
 | --- | ---------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Read the product URL, build the profile and facts    | implemented and verified           | Engine unchanged. Production pass 2026-12-08 [historical]. The Diagnose page around it was rebuilt in M29.2 and measured in a browser on the example [measured]                                                                                                                               |
+| 1   | Read the product URL, build the profile and facts    | implemented, not fully verified    | Not verified on this branch: the cited pass predates the parse5 extractor of 2026-12-25, and real pages through it are listed as not verified. Engine unchanged. Production pass 2026-12-08 [historical]. The Diagnose page around it was rebuilt in M29.2 and measured in a browser on the example [measured] |
 | 2   | Confirm, correct or delete a fact                    | implemented, not fully verified    | Same controls, now inside a closed row on Diagnose (M29.2) [code]. The row was not exercised signed in                                                                                                                                                                                        |
 | 3   | Goal and success definition                          | implemented, not fully verified    | A new paying-customers goal is first read by replies, not "Revenue ≥ $1 within 72h" (M30.0) [executed, `tests/successContract.test.ts`]. Stored contracts are read as stored. Not seen in a browser                                                                                           |
 | 4   | Rank every channel, recommend one                    | implemented, not fully verified    | Unchanged. The agent run was never verified on production [historical]                                                                                                                                                                                                                        |
 | 5   | Write drafts and a schedule                          | implemented, not fully verified    | Unchanged engine. A regeneration now keeps a published draft in place (M30.0) [executed, `tests/m30Reducer.test.ts`]                                                                                                                                                                          |
 | 6   | Draft workbench                                      | implemented, not fully verified    | Rebuilt in M30.2: draft first, Save and Cancel, one-level Undo, whole versions with Compare, rewrite as a proposal [executed, `tests/workbenchUi.test.ts`]. Button positions measured on the example at six sizes [measured]; editing, Undo and Compare were not exercised in a real browser |
-| 7   | Truth check on every draft                           | implemented and verified           | The gate itself was verified in earlier milestones [historical]. M30.0 made it a reducer rule, bounded its cost and let honest disclaimers pass [executed]; those three changes are tests only                                                                                                |
+| 7   | Truth check on every draft                           | implemented, not fully verified    | Not verified on this branch: `lib/contentSafety.ts` changed in M30.0 (+209/-30) and was checked by tests only. Known and open: an access claim such as "It is free to try." passes when the price is unknown (`M30.4-update-to-campaign.md`). The gate itself was verified in earlier milestones [historical]. M30.0 made it a reducer rule, bounded its cost and let honest disclaimers pass [executed]; those three changes are tests only |
 | 8   | Open the platform, or X's composer                   | implemented, not fully verified    | Was "exists but hard to find" (inside "More"). Now the primary button, "Review & open X", at 599 px on a 1280×720 screen [measured]. A real tab opening on X was not checked                                                                                                                  |
 | 9   | Record a manual publish                              | implemented, not fully verified    | One path: "Did you publish it?" → the record dialog, 74 words at 1280×720 [measured]. Confirm creates one experiment whose snapshot is the saved text [executed, `tests/publishDialogUi.test.ts`]                                                                                             |
 | 10  | Enter 24h and 72h results                            | implemented, not fully verified    | One result per check; "Correct this result" replaces in place and keeps id and time (M30.0) [executed]. Not seen in a browser; the mirror table write is unverified                                                                                                                           |
@@ -80,7 +82,7 @@ what M29.2 to M30.3 changed.
 | 13  | Product task with a build brief                      | implemented, not fully verified    | Unchanged. A proposal waiting for review now counts on Home and in the Agent inbox [executed]. "Through to verified" is still unchecked on production [historical]                                                                                                                            |
 | 14  | Update → invitation (a round)                        | implemented, not fully verified    | Was the second of three tool rows below the fold. Home now has one field, "What changed since your last update?", that hands the sentence to the form (M30.1) [executed, `tests/homeUi.test.ts`]. The machine is unchanged                                                                    |
 | 15  | Invitation check-ins at 24h and 72h                  | implemented, not fully verified    | A due check-in is now a tier-2 move and counts on the Home badge (M30.0) [executed]                                                                                                                                                                                                           |
-| 16  | A verified product task announced as an invitation   | partial                            | The command accepts `originTaskId` and the form has a select; nothing is prefilled from the task [code, `lib/round.ts`, `RoundCard.tsx`]. The no-contract wiring is a separate M30.4 build (`M30.4-update-to-campaign.md`)                                                                    |
+| 16  | A verified product task announced as an invitation   | implemented, not fully verified    | M30.4: a verified task shows "Announce this"; the form opens through `originTaskId` with the founder's verification summary as a suggestion they must confirm, and no availability answer chosen [executed, `tests/updateFormUi.test.ts`, `tests/roundPrefill.test.ts`]. The round machine is unchanged apart from one exported check [code, `lib/round.ts`]. Not seen in a browser |
 | 17  | People to contact                                    | implemented, not fully verified    | Unchanged. Contact replies are their own line in the week's figures, never added to post replies (M30.1) [executed, `tests/home.test.ts`]                                                                                                                                                     |
 | 18  | Trial invitation from a source (was "trial kit")     | exists but hard to find            | Renamed. Still a row under "Agent tools" on the Agent surface; the command box can route to it [code, `lib/agentIntent.ts`]                                                                                                                                                                   |
 | 19  | Persistent agent tasks                               | implemented, not fully verified    | A stopped task is no longer shown as working; it is a tier-1 move (M30.0) [executed]. No real server task was run for M30                                                                                                                                                                     |
@@ -98,9 +100,9 @@ what M29.2 to M30.3 changed.
 | 31  | Share kit (three screenshot jobs)                    | exists but hard to find            | Still inside the closed "Why this move"; now built only while open [executed]                                                                                                                                                                                                                 |
 | 32  | Plan export                                          | exists but hard to find            | Unchanged place (inside the report) [code]                                                                                                                                                                                                                                                    |
 | 33  | Account export and deletion                          | implemented, not fully verified    | Unchanged [historical]                                                                                                                                                                                                                                                                        |
-| 34  | History archive on re-analysis                       | implemented and verified           | Unchanged archive, verified on production 2026-12-26 [historical]. New and untested in a browser: analysing another site inside a saved project asks first (M30.0) [executed]                                                                                                                 |
+| 34  | History archive on re-analysis                       | implemented, not fully verified    | Not verified on this branch: `lib/historyGuard.ts` changed in M30 (+66) and the new path was not tried in a browser. Unchanged archive, verified on production 2026-12-26 [historical]. New and untested in a browser: analysing another site inside a saved project asks first (M30.0) [executed] |
 | 35  | Save, switch project, reopen after reload            | implemented, not fully verified    | Verified on production before M30 [historical]. M30.0 changed four rules (the example never becomes a project, deleting the open project closes it, newer-schema data is read-only, a paid answer is discarded only when its own inputs changed) [executed]; none was run against Supabase    |
-| 36  | Signed-out preview                                   | implemented and verified           | Untouched by M30 [historical, 2026-07-25]. The landing page links to it                                                                                                                                                                                                                       |
+| 36  | Signed-out preview                                   | implemented, not fully verified    | Not verified on this branch: the preview engine is unchanged, but `AuthScreen.tsx`, the screen it is shown on, had its headline and labels changed in M30 and was not re-checked. Last accepted on production 2026-07-25 [historical]. The landing page links to it |
 | 37  | Example project walkthrough                          | implemented, not fully verified    | Was "partial" with three defects. All three fixed (M30.0) [executed, `tests/decisionUi.test.ts`]; the example was used for the orchestrator's browser measurements [measured], the walkthrough buttons themselves were not re-run there                                                       |
 | 38  | Growth memory                                        | partial                            | Unchanged: tone, banned claims, angle records and rewrite feedback, visible only in Copilot [code]. Planned as M30.7                                                                                                                                                                          |
 | 39  | Reply handling                                       | partial                            | Unchanged: one founder note per contact and Copilot's pasted-feedback action [code]. Planned as M30.5                                                                                                                                                                                         |
@@ -111,8 +113,8 @@ what M29.2 to M30.3 changed.
 | 44  | Home: one task, the week, agent activity (new, M30.1) | implemented, not fully verified   | First-screen positions measured on the example [measured]; every state except "draft ready" is jsdom only                                                                                                                                                                                     |
 | 45  | One next-move decision (new, M30.0)                  | implemented, not fully verified    | `decideNextMove` in `lib/nextMove.ts`; 60,000 generated states held exactly one primary in the reviewer's grid [executed, `review-m300.md`]                                                                                                                                                   |
 
-Counted by label: implemented and verified 4; implemented, not fully verified 24;
-deployed but switched off 3; partial 4; exists but hard to find 4; not implemented 2;
+Counted by label: implemented and verified 0; implemented, not fully verified 29;
+deployed but switched off 3; partial 3; exists but hard to find 4; not implemented 2;
 should merge or retire 4 (all four done on this branch).
 
 ## 3. The problems the owner reported, reproduced
@@ -160,15 +162,23 @@ under `/app`.
 | M30.2 | The move card as a workbench | Built locally, reviewed with M30.1 | Dialog and button positions measured; editing, Undo, Compare, a real rewrite and the soft keyboard were not |
 | M30.3 | Agent command centre | Built locally, reviewed with M30.1 | jsdom only; no real task or authorization |
 | Landing | One promise the first click can test | Built locally, reviewed with M30.1 | Not opened in a browser by its builder; no measurement of the page itself is recorded |
-| M30.4 | New update → campaign | The no-contract slice is a separate local build (`M30.4-update-to-campaign.md`, not on this branch when this page was written). The rest is planned | `M30.4-M30.7-plans.md` §1 |
+| M30.4 | New update → campaign | Wired without a contract change, built locally, reviewed (SHIP AFTER FIXES, one P1), findings fixed: suggested answers, the stranger question, Announce this, the no-response reading, the refusal route, the MindMarket acceptance walk. The rest needs approval | `M30.4-update-to-campaign.md`; `M30.4-M30.7-plans.md` §1. In a browser: the start and silence stages only, local and signed out. In the walk, brief §17 steps 2, 5, 10 and 12 are simulated or absent |
 | M30.5 | Customer conversations | Planned, not started | `M30.4-M30.7-plans.md` §2. Needs owner approval for new stored private data |
 | M30.6 | Results and revenue journey | Planned; one part shipped early (the paying-customers default, in M30.0) | `M30.4-M30.7-plans.md` §3 |
 | M30.7 | Growth memory | Planned, not started | `M30.4-M30.7-plans.md` §4 |
 
-Gates on `m30-docs` (this branch, documentation only on top of `78d9768`) [executed,
-2027-01-01]: `npm test` 2928 passed, 3 skipped, in 157 files with 2 more skipped. The
-other gates (typecheck, lint, build, dependency audit) were last run by the second
-review on `7d84155` [historical] and were not re-run for this page.
+Gates on `m30/integration` with the M30.4 increment and its review fixes (code at
+`6d799f8`) [executed, 2027-01-01]: typecheck, lint, format check and build clean;
+`npm test` twice, 3103 passed and 3 skipped, in 163 files with 2 more skipped, the same
+both times. The dependency audit was last run by the third review on `694fc77` (0
+vulnerabilities) [historical].
+
+A correction to the stage documents: M30's one-vocabulary commit (`e43cc3c`) changed
+user-facing strings, "Daily research" to "Daily search", in
+`app/api/agent-missions/route.ts`, `app/api/agent-missions/tick/route.ts` and
+`lib/agentMissionServer.ts`. No behaviour, status code or contract changed. Where
+`M30.0-correctness.md` and `M30.2-workbench.md` say "no route change", that is true of
+behaviour and of their own stage, not of every string in a route file across M30.
 
 ## 5. Decisions that wait for the owner
 

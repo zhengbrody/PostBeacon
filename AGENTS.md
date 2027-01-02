@@ -195,6 +195,13 @@ lib/
   guestDraftEdit.ts     M28.1 browser-only truth check for an edited guest draft
   openTab.ts            Opens a fixed destination in a new tab and reports whether the
                         browser returned one (round card's Open X)
+  roundPrefill.ts       M30.4 pure update-form suggestions from existing state (each
+                        marked "Suggested", none confirmed for the founder), the
+                        "Can a stranger open this today?" answers on the four stored
+                        values, the five situations and three screenshot ideas
+  silenceReadout.ts     M30.4 pure reading of a result nobody answered: what cannot
+                        be ruled out, one smallest adjustment, never a verdict on
+                        the product; silent beside any positive read or a pre-goal post
   execution.ts          M19 Prepare→Publish→Measure→Learn lifecycle projection,
                         countdowns and operator-controlled platform destinations;
                         M30.2 `checkWhen` and `watchFor` for a recorded post; the
@@ -376,7 +383,10 @@ components/
                         ToolDisclosure (M28.0 status row that opens a tool card;
                         `autoOpen` off on Diagnose, where rows stay closed),
                         RoundCard (M28.1 five answers, wording, checks, manual handoff,
-                        24h/72h check-ins)
+                        24h/72h check-ins; M30.4 suggested answers, the stranger
+                        question, situations, screenshot ideas),
+                        SilenceNote (M30.4 the no-response reading under a result
+                        and under an invitation's check-ins)
                         — plus the full report (PlanReport wrapping
                         the M14 per-tab modules: OverviewTab, ContentTab + ChannelBlock +
                         PostCard, CalendarTab, ExecuteTab, FailuresCard, PrintHeading)
@@ -415,6 +425,9 @@ scripts/release-smoke.mjs  Credential-free public release gates; never labels sm
                           as full production acceptance or invokes a model/deletion
 scripts/research-acceptance.ts  Explicit bounded provider acceptance, controlled scenario,
                                local continuity checks; not authenticated production QA
+scripts/mindmarket-fixture.mjs  M30.4 dev-only: prints a console snippet that loads the
+                               FICTIONAL MindMarket stage files as a signed-out local
+                               draft, times stamped from now; localhost only, no route
 docs/M26.C1-provider-acceptance.md Recovery fixes and the exact live-provider evidence boundary
 docs/M26.C1-cloud-boundary-audit.md Async ownership/save/export audit, regression fixes,
                                   remaining major dependency and real-account gates
@@ -457,6 +470,9 @@ docs/M30.2-workbench.md  The move card as a workbench: order, edit and Undo, ver
 docs/M30.3-agent-centre.md  The Agent command centre: what each section reads, what
                         the agent can do alone / with confirmation / never, and what
                         cannot be shown honestly today
+docs/M30.4-update-to-campaign.md  The no-contract part of M30.4: what is wired, the
+                        MindMarket walk-through (real, simulated, not built), the
+                        third review and its fixes, what needs the owner's approval
 docs/M28.1-update-to-invitation.md  One update → one invitation: the round contract,
                         the one request, the review and the first production pass
 docs/M30-landing.md     The landing page's two candidate promises, the pick and why,
@@ -488,9 +504,15 @@ tests/                  vitest suites: urlPolicy, safeFetch, billing, webhook ro
                         reducer and schema rules, Home, the workbench and record
                         dialog, the agent inbox, intent router and permission list,
                         campaigns, landing, one filled button per screen and the
-                        terminology pins; 159 files / 2928 offline tests on the local
-                        M30 branch as of 2027-01-01 (main: 130 / 2383); eval.live (gated)
+                        terminology pins; M30.4: update-form suggestions, the
+                        no-response reading, zero versus not measured, the refusal
+                        route, the MindMarket acceptance walk and its script;
+                        165 files / 3103 offline tests on the local M30 branch as of
+                        2027-01-01 (main: 130 / 2383); eval.live (gated)
 tests/golden/           fixtures.ts — 12 product-type golden fixtures with ground truth
+tests/fixtures/         mindmarket.ts — the FICTIONAL acceptance scenario (facts only as
+                        founder-confirmed, every reply and result labelled fictional) and
+                        five date-free stage files written and checked by the walk
 supabase/schema.sql     projects + entitlements + webhook_events + M15 campaigns/
                         experiments/outcomes (checkpoint verdict)/tasks tables
                         (owner-only RLS) + delete RPC
@@ -617,6 +639,53 @@ every Buffer OAuth credential. Nothing in M27 has been exercised on production y
 Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`.
 
 ## Status / changelog
+- **2027-01-01**: **M30.4, the part with no contract change — built locally, not
+  merged, not deployed.** On `m30/integration` (code at `6d799f8`, documentation commits
+  on top), schema still v14, no SQL, env or dependency change, no model request. Wired
+  without a contract change; the rest of M30.4 needs the owner's approval
+  (`docs/M30.4-M30.7-plans.md`). (1) The update form starts from what is known
+  (`lib/roundPrefill.ts`): the founder's sentence, a verified task's summary, the last
+  invitation or the profile, each marked "Suggested — edit or confirm" and never
+  confirmed for the founder; the question is never filled in. (2) Availability is asked
+  as "Can a stranger open this today?", four answers on the four stored values; "open by
+  invitation" and "announce before it is live" cannot be recorded and the form says so.
+  (3) A task the founder verified has **Announce this**, which opens the form through
+  the existing `originTaskId` with no answer chosen for availability. (4) Five situations
+  and three screenshot ideas, form-only and not stored. (5) `lib/silenceReadout.ts`: a
+  result nobody answered lists what cannot be ruled out and one smallest adjustment, and
+  never says the product failed; views not recorded is reach unknown, never low.
+  (6) The Agent box refuses what PostBeacon does not do (mass messages, automatic
+  replies, posting for the founder, looking people up, deleting elsewhere) in one
+  sentence and offers the nearest thing; before, "send DMs to everyone who liked my
+  post" led to "post to X". **MindMarket walk-through** (`tests/mindmarketAcceptance.test.ts`,
+  a fictional scenario, real reducer and libraries, zero requests, nothing saved as the
+  example): of the fourteen steps of the brief's section 17, ten bite; four are simulated
+  or absent — step 2 (the change is echoed, not understood), step 5 (the thread is
+  hand-written, nothing is generated), step 10 (reply suggestions do not exist) and step
+  12 (the next move is the generic follow-up choice and ignores what the feedback said).
+  **Third independent review: SHIP AFTER FIXES.** One P1: the no-response note appeared
+  under a reached target when the goal was clicks, visits or views (336 of 20,736
+  enumerated states) and said a number "was not entered" that was; it now returns nothing
+  when the judged number is above zero or the read is positive, and is hidden for posts
+  from before there was a goal. Also fixed: an observed zero with unknown reach was
+  headed "the main number was not measured" (now "zero recorded, reach unknown" in the
+  heading, the history line and the memory line); Results had no filled button when no
+  follow-up is recommended; the stage files held absolute dates (now none; the script
+  stamps them from the moment it runs); two surviving mutants pinned; the fixture's
+  invented score removed. Recorded, not changed: the truth check passes "It is free to
+  try." when price is unknown (it predates M30; the narrow rule and its false positives
+  are an owner decision in `docs/M30.4-update-to-campaign.md`). Correction to the entry
+  below: M30's one-vocabulary commit changed user-facing strings ("Daily research" →
+  "Daily search") in `app/api/agent-missions/route.ts`, its `tick/route.ts` and
+  `lib/agentMissionServer.ts`; no behaviour, status code or contract changed, but "no
+  route change" in the stage documents is true of behaviour only. 3103 offline tests in
+  165 files (was 2928 in 159). Checked by the orchestrator in a browser, local and signed
+  out:
+  the start stage (Home, the 555-character thread with the truth check passed, "New
+  update" opening the form with a suggested audience, the stranger question) and the
+  silence stage; only `/api/providers` and `/api/usage` requests, no console error. NOT
+  verified: the posted, after-72h and second-loop stages, "Announce this", 375 px,
+  anything signed in. See `docs/M30.4-update-to-campaign.md`.
 - **2027-01-01**: **M29.2 and M30.0–M30.3 — built locally, not merged, not deployed.**
   Production still serves `main` at `72c4fdc` (M29.1). M29.2 is open as PR #48; M30.0 to
   M30.3 and a new landing page are local commits on `m30/integration` (`78d9768`), never
@@ -626,7 +695,7 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   reproduction of the owner's list on the example project). Every reported problem
   reproduced except two: example data reaching real storage (no write found) and the
   speed-test timeouts as an algorithm failure (0 timeouts in 7 full runs; under 28 busy
-  processes 14 of 300 repeats passed the 100 ms bound, so the cause was a single
+  processes 14 of 300 repeats exceeded the 100 ms bound, so the cause was a single
   wall-clock sample). Measured on `main`: the action row at 765 px on 1280×720 and about
   1356–1408 px on 375×812, with 260 words and 14 controls above it; the Agent page as 9
   steps with 8 "Open this step"; the publish dialog at 217 words and 1033 px / 1266 px;
@@ -678,7 +747,7 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   with 0 sources reads "1 model request"; `OutcomePanel` and `HistoryGuardDialog` keep
   their own modal markup; a signed-in edit has no local copy and two tabs overwrite each
   other; `/api/metrics` still counts a loop at the first scheduled result. 2928 offline
-  tests in 159 files (was 2383 in 130). NOT verified: anything signed in, anything
+  tests in 159 files (was 2383 in 130) at `78d9768`, before the M30.4 entry above. NOT verified: anything signed in, anything
   against Supabase, any real model request, any real device; in a browser, every state
   but draft-ready, and editing, Undo, Compare, the correction form and the Agent
   surface. See `docs/M30-plan.md`, the stage documents and `docs/M30.4-M30.7-plans.md`.
@@ -1816,11 +1885,16 @@ Redeploy: `npx vercel --prod --yes`. Push env from `.env.local`: `~/push-env.sh`
   flow with one approved real request, what `/api/metrics` counts as a completed loop);
   and the current production switches for daily search, which the repository cannot
   tell (`docs/BETA-status.md`).
-- M30.4–M30.7 are planned, not built: a thread inside an invitation and "in beta" /
-  "not live yet" availability, customer conversations (founder-picked reply labels, a
-  reply becomes a product task), the results and revenue journey (activation per
-  product, a 7 or 14-day commercial follow-up that never rewrites a result), growth
-  memory. The no-contract part of M30.4 is its own local build.
+- M30.4: the part with no contract change is built locally (suggested answers, the
+  stranger question, Announce this, the no-response reading, the refusal route; see
+  `docs/M30.4-update-to-campaign.md`). The rest needs approval first: reply suggestions,
+  a thread inside an invitation, "in beta" / "not live yet" availability, a
+  paying-customer field, reach on an invitation's check-in, a stored kind of update,
+  and the access-claim rule for the truth check.
+- M30.5–M30.7 are planned, not built: customer conversations (founder-picked reply
+  labels, a reply becomes a product task), the results and revenue journey (activation
+  per product, a 7 or 14-day commercial follow-up that never rewrites a result), growth
+  memory.
 - Open in the M30 build, from its two reviews: Results offers "Open the X / Twitter
   draft" while the task is "Fix this draft"; an accepted rewrite and its Undo are tagged
   as the founder's own edit; a fully rewritten draft is still "Prepared by the agent";

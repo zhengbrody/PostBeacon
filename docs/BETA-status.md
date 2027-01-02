@@ -66,11 +66,11 @@ expiry and two-account isolation have no record of having been exercised. Treat 
 search as available to a signed-in founder and unproven, and confirm the values in Vercel
 before relying on either reading.
 
-## Built locally, not deployed (M29.2, M30.0–M30.3)
+## Built locally, not deployed (M29.2, M30.0–M30.3, part of M30.4)
 
-None of this is on production. M29.2 is an open pull request (#48). M30.0 to M30.3 and
-the new landing page exist only as local commits on the branch `m30/integration`
-(`78d9768`): not pushed, not merged, not deployed. No SQL, environment variable or
+None of this is on production. M29.2 is an open pull request (#48). M30.0 to M30.3, the
+new landing page and the part of M30.4 that needs no contract change exist only as local
+commits on the branch `m30/integration` (code at `6d799f8`): not pushed, not merged, not deployed. No SQL, environment variable or
 dependency changed, the draft schema is still v14, and no model request was made while
 building, testing or reviewing it. Programme and status: `M30-plan.md`.
 
@@ -84,6 +84,9 @@ building, testing or reviewing it. Programme and status: `M30-plan.md`.
 | M30.1 Home and navigation | Four destinations: Home, Agent, Campaigns, Results (Product is a link). Home: the product, one field for a new update, one task, the week's four figures, agent activity | Real browser, example project, draft-ready state, six sizes: the primary button at 599 px (1280×720 and 1440×900), 621 px (1024×768), 730 px (768×1024), floating above the bottom bar at 390×844 and 375×812; no horizontal overflow; no console error. Every other state: tests only |
 | M30.2 workbench | Draft first; Save and Cancel; one Undo; whole versions with Compare; a rewrite arrives as a proposal; "Did you publish it?" after a copy or an open; a short record dialog | Dialog measured: 74 words and 532 px at 1280×720 (was 217 words, 1033 px); 95 words with the confirm button inside the screen at 375×812. Editing, Undo, Compare and a real rewrite: tests only |
 | M30.3 Agent | A box for "what should we work on", the current objective, what needs approval, what is in progress, recent activity; the nine steps closed under "How the agent works" | Tests only |
+| M30.4 update form | "Announce an update" starts from what is known: the founder's sentence, a verified task's summary, the last invitation or the profile, each marked "Suggested — edit or confirm". "Can a stranger open this today?" replaces the availability choice. A verified task has "Announce this" | Tests; in a browser (local, signed out, fictional fixture): the form opening from "New update" with a suggested audience and the stranger question. "Announce this" not seen in a browser. See `M30.4-update-to-campaign.md` |
+| M30.4 no-response reading | Under a result nobody answered: what cannot be ruled out, one smallest thing to do, never a verdict on the product. An observed zero with unknown reach is no longer headed "not measured" | Tests (4,536 enumerated states) and a third review; in a browser: the silence stage on Home |
+| M30.4 refusals in the Agent box | "Send DMs to everyone who liked my post" and the like are answered with "PostBeacon doesn't do that", one sentence of why, and the nearest thing it does | Tests only |
 | Landing page | "You built it. Now get people to try it.", the six real steps, what PostBeacon does not do | Tests only; not measured in a browser by its builder |
 
 The example project made only `/api/providers` and `/api/usage` requests during the
@@ -93,7 +96,12 @@ Not verified for any row above: anything signed in; anything against Supabase; a
 model request; a real device; the agent tools, daily search and scheduled posting with
 server state; the read-only state on a real newer-schema project.
 
-Known and open in this build, from the two independent reviews: Results offers "Open the
+Not built, and waiting for the owner's approval (M30.4): reply suggestions, a thread
+inside an invitation, "in beta" and "not live yet" availability, a paying-customer
+field, reach on an invitation's check-in, a stored kind of update, and a rule for access
+claims in the truth check ("It is free to try." passes today when the price is unknown).
+
+Known and open in this build, from the three independent reviews: Results offers "Open the
 X / Twitter draft" while the task is "Fix this draft"; an accepted rewrite and its Undo
 are tagged as the founder's own edit; a fully rewritten draft is still "Prepared by the
 agent"; research with 0 sources reads "1 model request · Waits for your decision"; the
