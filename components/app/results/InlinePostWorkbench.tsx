@@ -559,21 +559,25 @@ export function InlinePostWorkbench({
       </div>
 
       <Disclosure label="Why this move" open={whyOpen} onOpenChange={setWhyOpen}>
-        <div className="p-3 sm:p-4">
-          <DraftDecisionSupport
-            content={content}
-            facts={facts}
-            post={post}
-            profile={profile}
-            recommendation={recommendation}
-            successContract={activePlan?.successContract ?? successContract}
-            productUrl={productUrl}
-            variable={activePlan?.variable}
-            heldConstant={activePlan?.heldConstant}
-            externalIssues={trialIssues}
-            disableShareCopy={Boolean(activePlan?.opportunity)}
-          />
-        </div>
+        {/* Built only while open: its share kit is three more texts to
+            truth-check on every keystroke. Closing resets its share mode. */}
+        {whyOpen && (
+          <div className="p-3 sm:p-4">
+            <DraftDecisionSupport
+              content={content}
+              facts={facts}
+              post={post}
+              profile={profile}
+              recommendation={recommendation}
+              successContract={activePlan?.successContract ?? successContract}
+              productUrl={productUrl}
+              variable={activePlan?.variable}
+              heldConstant={activePlan?.heldConstant}
+              externalIssues={trialIssues}
+              disableShareCopy={Boolean(activePlan?.opportunity)}
+            />
+          </div>
+        )}
       </Disclosure>
     </div>
   );

@@ -512,7 +512,11 @@ export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
       events.push({
         at: o.recordedAt,
         icon: "📊",
-        text: `Recorded ${o.checkpoint} results for ${exp.platformName}${
+        text: `${
+          o.checkpoint === "manual"
+            ? "Saved a note before the check"
+            : `Recorded ${o.checkpoint} results`
+        } for ${exp.platformName}${
           o.verdict
             ? ` → ${o.verdict.assessment?.replaceAll("-", " ") ?? o.verdict.call}`
             : ""

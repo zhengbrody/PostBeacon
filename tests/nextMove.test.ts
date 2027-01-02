@@ -678,7 +678,7 @@ describe("a corrected result in the timeline", () => {
     const result = events.find((event) => event.text.startsWith("Recorded 24h"))!;
     expect(result.result).toEqual({ experimentId: "e1", checkpoint: "24h" });
     expect(result.correctedFrom).toBe(ago(5));
-    const early = events.find((event) => event.text.startsWith("Recorded manual"))!;
+    const early = events.find((event) => event.text.startsWith("Saved a note"))!;
     expect(early.result).toBeUndefined();
     expect(early.correctedFrom).toBeUndefined();
   });

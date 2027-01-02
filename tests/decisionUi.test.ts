@@ -369,6 +369,47 @@ describe("a check that is already recorded", () => {
   });
 });
 
+describe("a draft the truth check blocks", () => {
+  it("is 'fix this draft' on Today, with no way to record it as posted", async () => {
+    const blocked: GenerateResult = {
+      ...DEMO_PROJECT.result,
+      content: DEMO_PROJECT.result.content.map((item) =>
+        item.platformId === "twitter"
+          ? {
+              ...item,
+              posts: [
+                {
+                  ...item.posts[0],
+                  hookVariants: [],
+                  body: "Already trusted by 10k users. Guaranteed results.",
+                },
+              ],
+            }
+          : item
+      ),
+    };
+    const ui = await mount({ result: blocked });
+    expect(ui.visibleText()).toContain("Fix this draft before you post it");
+    expect(ui.visibleText()).not.toContain("Truth check passed");
+    const publish = ui.buttons("I published it");
+    expect(publish.length).toBeGreaterThan(0);
+    for (const item of publish) expect(item.disabled).toBe(true);
+    await ui.click("Copy draft");
+    expect(ui.visibleText()).toContain("Truth check blocked copying");
+  });
+});
+
+describe("the explanation under 'Why this move'", () => {
+  it("is built only while it is open", async () => {
+    const ui = await mount();
+    expect(ui.container.textContent).not.toContain("Share kit");
+    await ui.click("Why this move");
+    expect(ui.container.textContent).toContain("Share kit");
+    await ui.click("Why this move");
+    expect(ui.container.textContent).not.toContain("Share kit");
+  });
+});
+
 describe("correcting a recorded check", () => {
   const setInput = async (input: HTMLInputElement, value: string) => {
     await act(async () => {
