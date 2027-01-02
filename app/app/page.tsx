@@ -719,6 +719,7 @@ function AppFlow({
           launchDate={f.launchDate}
           setLaunchDate={f.setLaunchDate}
           loading={f.loading}
+          loadingMessage={f.loadingMsg}
           demo={f.demo}
           onReset={f.reset}
           onAskCopilot={openCopilot}
