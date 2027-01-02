@@ -12,7 +12,7 @@ import {
   type NextMoveInput,
 } from "@/lib/nextMove";
 import { memorySentence, verdictLabel } from "@/lib/resultLabels";
-import { verdictFor } from "@/lib/today";
+import { timelineEvents, verdictFor } from "@/lib/today";
 import { trialKitStatus } from "@/lib/toolStatus";
 import type {
   Experiment,
@@ -658,5 +658,28 @@ describe("a posted draft's frozen text", () => {
     expect(state.workspace.experiments[0].snapshot?.draft.hook).toBe(frozen);
     expect(state.workspace.experiments[0].snapshot?.draft.body).toBe("Body of B");
     expect(state.result?.content[0].posts[1].hook).toBe("edited after posting");
+  });
+});
+
+describe("a corrected result in the timeline", () => {
+  it("is marked, keeps when it was first entered, and points at its read", () => {
+    const first = out("o1", "24h", { signups: 5 });
+    const corrected: Outcome = {
+      ...out("o1b", "24h", { signups: 2 }),
+      correction: {
+        replacedAt: ago(1),
+        previousRecordedAt: ago(5),
+        previousCall: first.verdict!.call,
+        count: 1,
+      },
+    };
+    const note = { id: "n", checkpoint: "manual", recordedAt: ago(20) } as Outcome;
+    const events = timelineEvents(ws({ experiments: [exp("e1", 30, [note, corrected])] }));
+    const result = events.find((event) => event.text.startsWith("Recorded 24h"))!;
+    expect(result.result).toEqual({ experimentId: "e1", checkpoint: "24h" });
+    expect(result.correctedFrom).toBe(ago(5));
+    const early = events.find((event) => event.text.startsWith("Recorded manual"))!;
+    expect(early.result).toBeUndefined();
+    expect(early.correctedFrom).toBeUndefined();
   });
 });

@@ -479,6 +479,10 @@ export interface TimelineEvent {
   at: string; // ISO
   icon: string;
   text: string;
+  /** A recorded 24h/72h result: where its read (and its correction) opens. */
+  result?: { experimentId: string; checkpoint: OutcomeCheckpoint };
+  /** Set when that result replaced an earlier entry: when the first was made. */
+  correctedFrom?: string;
 }
 
 export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
@@ -513,6 +517,10 @@ export function timelineEvents(workspace: WorkspaceState): TimelineEvent[] {
             ? ` → ${o.verdict.assessment?.replaceAll("-", " ") ?? o.verdict.call}`
             : ""
         }`,
+        ...(o.checkpoint !== "manual"
+          ? { result: { experimentId: exp.id, checkpoint: o.checkpoint } }
+          : {}),
+        ...(o.correction ? { correctedFrom: o.correction.previousRecordedAt } : {}),
       });
     }
     if (exp.verdict && !exp.outcomes.some((outcome) => outcome.verdict)) {

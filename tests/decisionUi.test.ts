@@ -369,6 +369,152 @@ describe("a check that is already recorded", () => {
   });
 });
 
+describe("correcting a recorded check", () => {
+  const setInput = async (input: HTMLInputElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        value
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  it("reopens the form with the saved values and saves as an explicit correction", async () => {
+    const recorded = experiment(30, [outcome("24h", 5)]);
+    const onSave = vi.fn();
+    const ui = await mountNode(() =>
+      createElement(OutcomePanel, {
+        experiment: recorded,
+        checkpoint: "24h",
+        strategy: DEMO_PROJECT.strategy,
+        loading: false,
+        onSave,
+        onGenerateVariant: vi.fn(),
+        onStop: vi.fn(),
+        onClose: vi.fn(),
+        mode: "inline",
+      })
+    );
+    await ui.click("Correct this result");
+    expect(ui.visibleText()).toContain("Correct the 24h first signal — X / Twitter");
+    expect(ui.visibleText()).toContain("Saving replaces that entry");
+    const numbers = ui.all('input[type="number"]') as HTMLInputElement[];
+    // The saved values are there to edit; nothing else is invented.
+    expect(numbers.map((input) => input.value).filter(Boolean).sort()).toEqual(["400", "5"]);
+    await setInput(numbers.find((input) => input.value === "5")!, "2");
+    await ui.click("Save the correction");
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const [saved, correcting] = onSave.mock.calls[0];
+    expect(correcting).toBe(true);
+    expect(saved.checkpoint).toBe("24h");
+    expect(saved.signups).toBe(2);
+    expect(saved.impressions).toBe(400);
+    expect(saved.id).not.toBe(recorded.outcomes[0].id);
+  });
+
+  it("can be abandoned without saving anything", async () => {
+    const recorded = experiment(30, [outcome("24h", 5)]);
+    const onSave = vi.fn();
+    const ui = await mountNode(() =>
+      createElement(OutcomePanel, {
+        experiment: recorded,
+        checkpoint: "24h",
+        strategy: DEMO_PROJECT.strategy,
+        loading: false,
+        onSave,
+        onGenerateVariant: vi.fn(),
+        onStop: vi.fn(),
+        onClose: vi.fn(),
+        mode: "inline",
+      })
+    );
+    await ui.click("Correct this result");
+    await ui.click("Keep the saved result");
+    expect(ui.visibleText()).toContain("24h first signal — what it says");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("a first entry is not a correction, and a note never offers one", async () => {
+    const fresh = experiment(30);
+    const onSave = vi.fn();
+    const ui = await mountNode(() =>
+      createElement(OutcomePanel, {
+        experiment: fresh,
+        checkpoint: "24h",
+        strategy: DEMO_PROJECT.strategy,
+        loading: false,
+        onSave,
+        onGenerateVariant: vi.fn(),
+        onStop: vi.fn(),
+        onClose: vi.fn(),
+        mode: "inline",
+      })
+    );
+    expect(ui.buttons("Correct this result")).toEqual([]);
+    await ui.click("I observed zero replies");
+    await ui.click("Save & get the read");
+    expect(onSave.mock.calls[0][1]).toBe(false);
+  });
+
+  it("shows that a result was corrected, with the first entry under a closed detail", async () => {
+    const corrected = outcome("24h", 2);
+    corrected.correction = {
+      replacedAt: ago(1),
+      previousRecordedAt: ago(5),
+      previousCall: "supported",
+      count: 1,
+    };
+    const ui = await mountNode(() =>
+      createElement(OutcomePanel, {
+        experiment: experiment(30, [corrected]),
+        checkpoint: "24h",
+        strategy: DEMO_PROJECT.strategy,
+        loading: false,
+        onSave: vi.fn(),
+        onGenerateVariant: vi.fn(),
+        onStop: vi.fn(),
+        onClose: vi.fn(),
+        mode: "inline",
+      })
+    );
+    expect(ui.visibleText()).toContain("Corrected ");
+    expect(ui.visibleText()).not.toContain("First entered");
+    const detail = ui.container.querySelector("details")!;
+    expect(detail.textContent).toContain("when it read “it converted”");
+    expect(detail.textContent).toContain("Corrected once");
+  });
+
+  it("is reachable from Progress for any recorded check, and goes through the correction path", async () => {
+    const earlier = experiment(100, [outcome("24h", 1), outcome("72h", 4)]);
+    const newer = { ...experiment(1), id: "e2", postIdx: 1, variant: "Second draft hook" };
+    const ui = await mount({ workspace: workspace([earlier, newer]), surface: "plan" });
+    await ui.set({ surface: "timeline" });
+    const open = ui.buttons("Open this result");
+    expect(open).toHaveLength(2);
+    await act(async () => open[open.length - 1].click());
+    expect(ui.props.onSurface).toHaveBeenCalledWith("today");
+    await ui.set({ surface: "today" });
+    expect(ui.visibleText()).toContain("what it says");
+    // Opened on its read: no form, and nothing is recorded by opening it.
+    expect(ui.all('input[type="number"]')).toEqual([]);
+    await ui.click("Correct this result");
+    const numbers = ui.all('input[type="number"]') as HTMLInputElement[];
+    await setInput(numbers.find((input) => input.value !== "")!, "9");
+    await ui.click("Save the correction");
+    expect(ui.props.onRecordOutcome).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ui.props.onRecordOutcome).mock.calls[0][0]).toBe("e1");
+  });
+
+  it("the example cannot add a second result for a recorded check", async () => {
+    // The walkthrough's own record button is the only other writer; with the
+    // 24h result in, it has moved on to the next step.
+    const ui = await mount({ workspace: workspace([experiment(25, [outcome("24h", 5)])]) });
+    expect(ui.buttons("Record the example result")).toEqual([]);
+    expect(ui.props.onRecordOutcome).not.toHaveBeenCalled();
+  });
+});
+
 describe("an agent task whose worker stopped", () => {
   it("is not shown as working on the trial-kit row", async () => {
     const run: Props["growthAgent"]["runs"][number] = {

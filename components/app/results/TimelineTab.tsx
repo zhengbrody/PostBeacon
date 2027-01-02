@@ -2,15 +2,18 @@ import { Card } from "@/components/ui/Card";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { timelineEvents } from "@/lib/today";
 import { experimentLifecycle } from "@/lib/execution";
-import type { Experiment, WorkspaceState } from "@/lib/types";
+import type { Experiment, OutcomeCheckpoint, WorkspaceState } from "@/lib/types";
 
 /** Everything that happened, newest first — a projection, not new storage. */
 export function TimelineTab({
   workspace,
   activeExperiment,
+  onOpenResult,
 }: {
   workspace: WorkspaceState;
   activeExperiment?: Experiment;
+  /** Opens a recorded 24h/72h result on its read, where it can be corrected. */
+  onOpenResult?: (experimentId: string, checkpoint: OutcomeCheckpoint) => void;
 }) {
   const events = timelineEvents(workspace);
   const archived = workspace.archivedExperiments ?? [];
@@ -84,13 +87,32 @@ export function TimelineTab({
                 <span className="mr-1.5">{e.icon}</span>
                 {e.text}
               </div>
-              <div className="text-[11px] text-neutral-600">
+              <div className="text-xs text-neutral-500">
                 {new Date(e.at).toLocaleString([], {
                   month: "short",
                   day: "numeric",
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
+                {e.correctedFrom &&
+                  ` · corrected; first entered ${new Date(e.correctedFrom).toLocaleString(
+                    [],
+                    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
+                  )}`}
+                {e.result && onOpenResult && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className="underline underline-offset-2 hover:text-neutral-200 max-sm:min-h-11"
+                      onClick={() =>
+                        onOpenResult(e.result!.experimentId, e.result!.checkpoint)
+                      }
+                    >
+                      Open this result
+                    </button>
+                  </>
+                )}
               </div>
             </li>
           ))}

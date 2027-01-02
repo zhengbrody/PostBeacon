@@ -7,13 +7,14 @@ import { ExecutionProgress } from "./ExecutionProgress";
 import { parseMetric } from "@/lib/coerce";
 import { checkpointExplainer, experimentLifecycle } from "@/lib/execution";
 import type { AfterResult } from "@/lib/nextMove";
-import { checkpointLabel, verdictLabel } from "@/lib/resultLabels";
+import { callLabel, checkpointLabel, verdictLabel } from "@/lib/resultLabels";
 import { effectiveExperimentVerdict, outcomeVerdict } from "@/lib/experimentHistory";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import {
   OUTCOME_METRICS,
   SIGNAL_LABELS,
   channelMetrics,
+  outcomeSignal,
   signalLabel,
   successContractSummary,
 } from "@/lib/successContract";
@@ -31,8 +32,18 @@ import type {
  * Record a check-in's results, then get the read back IMMEDIATELY: the
  * verdict (rule-based, in code) and the one next step for this experiment,
  * which is the next-move decision's (`step`), not a second opinion. A
- * scheduled check is recorded once: opened again, the panel shows its read.
+ * scheduled check is recorded once: opened again, the panel shows its read,
+ * and "Correct this result" reopens the form with the saved values. A
+ * correction replaces the entry and is recorded as one, never silently.
  */
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 const CALL_STYLE: Record<VerdictCall, string> = {
   supported: "bg-emerald-500/15 text-emerald-300",
@@ -82,7 +93,8 @@ export function OutcomePanel({
   checkpoint: OutcomeCheckpoint;
   strategy: MarketingStrategy | null;
   loading: boolean;
-  onSave: (outcome: Outcome) => void;
+  /** `correcting` is true only after the founder chose "Correct this result". */
+  onSave: (outcome: Outcome, correcting: boolean) => void;
   onGenerateVariant: () => void;
   onStop: () => void;
   onClose: () => void;
@@ -92,7 +104,8 @@ export function OutcomePanel({
   mode?: "modal" | "inline";
 }) {
   // One result per scheduled check: a check that is already recorded opens on
-  // its read, so a second entry cannot silently replace the first.
+  // its read; only an explicit correction reopens the form.
+  const [correcting, setCorrecting] = useState(false);
   const [phase, setPhase] = useState<"form" | "feedback">(() =>
     checkpoint !== "manual" &&
     experiment.outcomes.some((outcome) => outcome.checkpoint === checkpoint)
@@ -118,18 +131,40 @@ export function OutcomePanel({
         unavailable.includes(metric) ? undefined : parseMetric(inputs[metric] ?? ""),
       ])
     );
-    onSave({
-      id: crypto.randomUUID(),
-      checkpoint,
-      recordedAt: new Date().toISOString(),
-      // Absent means "not measured" — never coerced to 0 (parseMetric also
-      // rejects NaN/Infinity from pasted values like "12,000" or "1e999").
-      ...values,
-      unavailableMetrics: unavailable,
-      invalidatedReason,
-      qualitativeFeedback: qualitative.trim() || undefined,
-    });
+    onSave(
+      {
+        id: crypto.randomUUID(),
+        checkpoint,
+        recordedAt: new Date().toISOString(),
+        // Absent means "not measured" — never coerced to 0 (parseMetric also
+        // rejects NaN/Infinity from pasted values like "12,000" or "1e999").
+        ...values,
+        unavailableMetrics: unavailable,
+        invalidatedReason,
+        qualitativeFeedback: qualitative.trim() || undefined,
+      },
+      correcting
+    );
+    setCorrecting(false);
     setPhase("feedback");
+  }
+
+  /** Reopens the form with what was saved, so a correction changes only what was wrong. */
+  function startCorrection(saved: Outcome) {
+    setInputs(
+      Object.fromEntries(
+        OUTCOME_METRICS.flatMap((metric) => {
+          const value = outcomeSignal(saved, metric);
+          return value === undefined ? [] : [[metric, String(value)]];
+        })
+      )
+    );
+    setUnavailable(saved.unavailableMetrics ?? []);
+    setInvalidatedReason(saved.invalidatedReason);
+    setQualitative(saved.qualitativeFeedback ?? "");
+    setInputNotice("");
+    setCorrecting(true);
+    setPhase("form");
   }
 
   const verdict =
@@ -192,8 +227,18 @@ export function OutcomePanel({
       {phase === "form" ? (
         <>
           <h2 className="text-lg font-semibold">
-            {checkpointLabel(checkpoint, window)} — {experiment.platformName}
+            {correcting ? "Correct the " : ""}
+            {correcting
+              ? checkpointLabel(checkpoint, window).toLowerCase()
+              : checkpointLabel(checkpoint, window)}{" "}
+            — {experiment.platformName}
           </h2>
+          {correcting && (
+            <p className="mt-1 text-xs text-amber-300" role="status">
+              These are the values you saved. Saving replaces that entry and marks this
+              result as corrected; the earlier numbers are not kept.
+            </p>
+          )}
           <p className="mt-1 text-xs text-neutral-400">{checkpointExplainer(window)}</p>
           <p className="mb-4 mt-1 text-xs text-neutral-500">
             {checkpoint === "manual"
@@ -326,11 +371,23 @@ export function OutcomePanel({
           </label>
           <div className="mt-5 flex gap-2">
             <Button disabled={!anyFilled || loading} onClick={() => save()}>
-              Save & get the read
+              {correcting ? "Save the correction" : "Save & get the read"}
             </Button>
-            <Button variant="outline" onClick={onClose}>
-              Not yet
-            </Button>
+            {correcting ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCorrecting(false);
+                  setPhase("feedback");
+                }}
+              >
+                Keep the saved result
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={onClose}>
+                Not yet
+              </Button>
+            )}
           </div>
         </>
       ) : (
@@ -348,6 +405,24 @@ export function OutcomePanel({
                 </span>
               </p>
               <p className="mt-3 text-sm text-neutral-200">{verdict.reason}</p>
+              {latestOutcome?.correction && (
+                <details className="mt-2 text-xs text-neutral-400">
+                  <summary className="min-h-11 cursor-pointer py-1 sm:min-h-0">
+                    Corrected {when(latestOutcome.correction.replacedAt)}
+                  </summary>
+                  <p className="mt-1">
+                    First entered {when(latestOutcome.correction.previousRecordedAt)}
+                    {latestOutcome.correction.previousCall
+                      ? `, when it read “${callLabel(latestOutcome.correction.previousCall)}”`
+                      : ""}
+                    . Corrected{" "}
+                    {latestOutcome.correction.count === 1
+                      ? "once"
+                      : `${latestOutcome.correction.count} times`}
+                    ; the earlier numbers were replaced and are not kept.
+                  </p>
+                </details>
+              )}
               {deltas.length > 0 && (
                 <div className="mt-3 rounded-lg border border-line p-3 text-xs text-neutral-300">
                   <p>72h cumulative result minus 24h</p>
@@ -376,6 +451,15 @@ export function OutcomePanel({
                     ? `${step.title}. ${verdict.advice}`
                     : verdict.advice}
               </p>
+              {checkpoint !== "manual" && latestOutcome && (
+                <button
+                  type="button"
+                  className="mt-3 min-h-11 text-xs text-neutral-400 underline underline-offset-2 hover:text-neutral-200 sm:min-h-0"
+                  onClick={() => startCorrection(latestOutcome)}
+                >
+                  Correct this result
+                </button>
+              )}
               {nextExperimentControls ?? (
                 <div className="mt-5 flex flex-wrap gap-2">
                   {verdict.assessment !== "insufficient" &&

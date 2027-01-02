@@ -545,10 +545,14 @@ export function ResultsView({
     setPendingPublish({ id: experiment.id, platformName: publishContent.platformName });
   }
 
-  /** A scheduled check is recorded once; there is no way here to correct one. */
-  function recordOutcome(experimentId: string, outcome: Outcome) {
+  /**
+   * A scheduled check is recorded once. A second entry is accepted only as the
+   * founder's explicit correction, which the reducer records as one.
+   */
+  function recordOutcome(experimentId: string, outcome: Outcome, correcting = false) {
     const experiment = workspace.experiments.find((item) => item.id === experimentId);
     if (
+      !correcting &&
       outcome.checkpoint !== "manual" &&
       experiment?.outcomes.some((item) => item.checkpoint === outcome.checkpoint)
     )
@@ -704,13 +708,16 @@ export function ResultsView({
   const recordEditor =
     outcomeExperiment && outcomeFor ? (
       <OutcomePanel
+        key={`${outcomeExperiment.id}:${outcomeFor.checkpoint}`}
         mode="inline"
         experiment={outcomeExperiment}
         checkpoint={outcomeFor.checkpoint}
         strategy={strategy}
         loading={loading}
         step={afterResult(outcomeExperiment, workspace, new Date())}
-        onSave={(outcome) => recordOutcome(outcomeExperiment.id, outcome)}
+        onSave={(outcome, correcting) =>
+          recordOutcome(outcomeExperiment.id, outcome, correcting)
+        }
         onGenerateVariant={() =>
           demo ? demoOnlyNotice("Variant generation") : onGenerateVariant(outcomeExperiment)
         }
@@ -1089,7 +1096,14 @@ export function ResultsView({
               )
             }
           />
-          <TimelineTab workspace={workspace} activeExperiment={activeExperiment} />
+          <TimelineTab
+            workspace={workspace}
+            activeExperiment={activeExperiment}
+            onOpenResult={(experimentId, checkpoint) => {
+              setOutcomeFor({ experimentId, checkpoint });
+              setSurface("today");
+            }}
+          />
         </>
       )}
 
