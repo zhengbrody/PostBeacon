@@ -236,6 +236,8 @@ lib/
   toolStatus.ts         M28.0 one-line status for a tool row; M29.1 `placeTools`: THE
                         list of tool rows per surface (three on Home, three on
                         Agent), with the M30.1 row titles
+  campaigns.ts          M30 Campaigns as a projection: current, past and updates,
+                        each row with its status and where it opens; nothing stored
   home.ts               M30.1 what Home says, derived: the one task's headline and
                         status line, the goal in one line, the week's figures from
                         founder-entered records only (absent is "Not recorded",
@@ -303,6 +305,12 @@ hooks/
                         explicit review into the reducer; no localStorage job ledger
   useBufferPublishing.ts C.5 account/project-scoped reads and explicit publishing
                         commands; aborts stale work, no connect/send on focus or refresh
+  useToolJumps.ts       M30 landing on a tool's own row, on Home or Agent: open,
+                        scroll, focus
+  useHomeAgentActivity.ts M30 Home's "Agent activity", memoized over its records
+  usePrinting.ts        True while the browser prints, set before the snapshot
+  usePrefillOffer.ts    M30 a sentence offered to a form: taken when the field is
+                        empty, asked about when the founder already typed
   useNow.ts             M30.0 the current time on a local minute timer, so a check
                         that becomes due in an open tab changes the next move
   useAgentRun.ts        M27 runs the plan's agent steps in a row after one explicit
@@ -315,7 +323,10 @@ hooks/
   useGuestDraftEdit.ts  M28.1 the guest's edit of the preview draft; browser only
 components/
   ui/                   Button, Card, Badge, Spinner, Field, Tabs, Disclosure, Dialog
-                        (M30.2 opaque, focus-trapped modal) — design system primitives
+                        (M30.2 opaque, focus-trapped modal that locks the page behind),
+                        PrimaryScope (M30 one filled button per screen: outside the
+                        screen's task a primary Button renders outlined) — design
+                        system primitives
   app/                  Stepper, UrlStep, FactLedger (provenance UI + questions),
                         DiagnoseStep (M29.2 Diagnose as one short page: summary,
                         pending questions, goal, ONE primary button, then closed
@@ -341,7 +352,9 @@ components/
                         it, Product link in the header; renders lib/appNav.ts),
                         agent/ (M30.3 AgentCenter: command box, objective,
                         approvals, in progress, activity, and the plan plus
-                        PermissionMatrix closed under "How the agent works"),
+                        PermissionMatrix closed under "How the agent works";
+                        AgentSetupCard and AgentToolCard are the Agent-surface
+                        tool rows' contents),
                         WeeklyTaskCard (M27.1),
                         OutreachCard (M27.2 — Today, and a closed row on Diagnose),
                         HistoryGuardDialog (M28.0 confirm-and-archive), Paywall,
@@ -353,6 +366,8 @@ components/
                         one Undo, versions and Compare, Improve with a rewrite
                         shown before it replaces anything, the "Did you publish
                         it?" handoff and the quiet "I already posted this"),
+                        CampaignsList (M30 Campaigns' first read: Now, Up next,
+                        Past posts, Updates), PrefillChoice (M30 replace-or-keep),
                         DraftCompare, PublishedPostCard (M30.2 the card after a
                         recorded post; Home shows it while waiting),
                         DraftDecisionSupport,
