@@ -6,14 +6,15 @@ import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { ExecutionProgress } from "./ExecutionProgress";
 import { InlinePostWorkbench } from "./InlinePostWorkbench";
+import { PublishedPostCard } from "./PublishedPostCard";
 import { WEEK_SOURCE_NOTE, WeekTiles } from "./ProgressSummary";
 import { experimentLifecycle } from "@/lib/execution";
-import { goalLine, homeHeadline, type AgentActivity, type WeekFigures } from "@/lib/home";
+import { NOTHING_RUNNING, type HomeAgentSummary } from "@/lib/agentInbox";
+import { goalLine, homeHeadline, type WeekFigures } from "@/lib/home";
 import { ROUND_LIMITS } from "@/lib/round";
 import { normalizeTrackedUrl } from "@/lib/trackedUrl";
 import type { TodayAction } from "@/lib/today";
 import type { NextMove } from "@/lib/nextMove";
-import type { ToolId } from "@/lib/toolStatus";
 import type {
   Experiment,
   Fact,
@@ -44,7 +45,8 @@ interface TodayActions {
   /** Opens a move that is not a Today action: a tool, Results, or another draft. */
   onOpenMove: (move: NextMove) => void;
   onAskCopilot: (move: NextMove, direction?: string, postIdx?: number) => void;
-  onRegenerate: (platformId: string) => void;
+  /** One request for a rewrite of a channel's drafts; nothing is replaced by it. */
+  onProposeRewrite: (platformId: string) => Promise<PlatformPost[] | null | undefined>;
   onUpdatePost: (platformId: string, idx: number, patch: Partial<PlatformPost>) => void;
   onPreparePlanned: (id: string) => void;
 }
@@ -338,11 +340,9 @@ export function TodayTab({
   moveScope,
   draftFocusSignal,
   onSelectDraft,
-  onAskExperiment,
   onRecordEarly,
   week,
   activity,
-  onOpenTool,
   update,
   exampleStrip,
   ...handlers
@@ -379,13 +379,11 @@ export function TodayTab({
   notice?: { title: string; detail: string } | null;
   onDismissNotice: () => void;
   recordEditor?: ReactNode;
-  onAskExperiment: (experiment: Experiment) => void;
   onRecordEarly: (experiment: Experiment) => void;
   /** The last seven days, from the founder's own records. */
   week: WeekFigures;
-  activity: AgentActivity;
-  /** Opens a tool where it lives: its row on Home or on Agent. No id: the Agent surface. */
-  onOpenTool: (id?: ToolId) => void;
+  /** The Agent surface's own records, cut down for Home. */
+  activity: HomeAgentSummary;
   /** The update form's entry; absent when no update can be started here. */
   update?: {
     inProgress: boolean;
@@ -509,40 +507,41 @@ export function TodayTab({
                 defaultPostIdx={action.postIdx}
                 loading={handlers.loading}
                 onUpdatePost={handlers.onUpdatePost}
-                onRegenerate={handlers.onRegenerate}
+                onProposeRewrite={handlers.onProposeRewrite}
                 onPublish={(platformId, postIdx) => handlers.onPublish(platformId, postIdx)}
                 onAskCopilot={(direction, postIdx) =>
                   handlers.onAskCopilot(move, direction, postIdx)
                 }
-                onOpenLibrary={() => handlers.onOpenContent(move.platformId)}
+                onOpenCampaigns={() => handlers.onOpenContent(move.platformId)}
               />
               {!reasonFirst && <div className="mt-4">{reason}</div>}
             </>
           ) : (
             <div className="mt-4 space-y-4">
-              {moveExperiment && (
-                <ExecutionProgress steps={experimentLifecycle(moveExperiment, now).steps} />
-              )}
+              {/* A recorded post: where it went and what to watch. The one way
+                  to add an early result is on this card. */}
+              {moveExperiment &&
+                (move.kind === "wait" ? (
+                  <PublishedPostCard
+                    experiment={moveExperiment}
+                    now={now}
+                    early={
+                      note
+                        ? { label: note.title, onOpen: () => handlers.onOpenMove(note) }
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <ExecutionProgress
+                    steps={experimentLifecycle(moveExperiment, now).steps}
+                  />
+                ))}
               <div className="flex flex-wrap gap-2">
                 <MoveButtons move={move} primary handlers={handlers} />
-                {note && (
-                  <Button variant="outline" touch onClick={() => handlers.onOpenMove(note)}>
-                    {note.title}
+                {move.kind === "wait" && (
+                  <Button variant="ghost" touch onClick={handlers.onOpenResults}>
+                    See results
                   </Button>
-                )}
-                {move.kind === "wait" && moveExperiment && (
-                  <>
-                    <Button
-                      variant="outline"
-                      touch
-                      onClick={() => onAskExperiment(moveExperiment)}
-                    >
-                      What should I look for?
-                    </Button>
-                    <Button variant="ghost" touch onClick={handlers.onOpenResults}>
-                      See results
-                    </Button>
-                  </>
                 )}
               </div>
             </div>
@@ -589,20 +588,20 @@ export function TodayTab({
           </div>
           {activity.working && (
             <p className="mt-2 text-sm text-accent-200" role="status">
-              Working on a request now.
+              Running now: {activity.working}
             </p>
           )}
           {activity.waiting.length > 0 && (
-            <ul className="mt-2 space-y-1" aria-label="Waiting for you">
+            <ul className="mt-2 space-y-1" aria-label="Waiting for your decision">
               {activity.waiting.map((item) => (
-                <li key={item.id ?? "agent-setup"}>
+                <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => onOpenTool(item.id)}
+                    onClick={handlers.onOpenAgent}
                     className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-lg px-2 text-left text-sm hover:bg-white/5"
                   >
                     <span className="font-medium text-neutral-100">{item.title}</span>
-                    <span className="text-accent-200">{item.status}</span>
+                    <span className="text-accent-200">Waiting for you</span>
                   </button>
                 </li>
               ))}
@@ -612,10 +611,15 @@ export function TodayTab({
             <ul className="mt-2 space-y-1.5" aria-label="Recent">
               {activity.events.map((event) => (
                 <li
-                  key={`${event.at}:${event.text}`}
+                  key={event.id}
                   className="flex flex-wrap justify-between gap-x-4 text-sm text-neutral-300"
                 >
-                  <span>{event.text}</span>
+                  <span>
+                    {event.what}
+                    {event.example && (
+                      <span className="text-neutral-400"> · fictional example</span>
+                    )}
+                  </span>
                   <time dateTime={event.at} className="text-[13px] text-neutral-400">
                     {new Date(event.at).toLocaleDateString([], {
                       month: "short",
@@ -628,9 +632,7 @@ export function TodayTab({
           ) : (
             !activity.working &&
             activity.waiting.length === 0 && (
-              <p className="mt-2 text-sm text-neutral-400">
-                Nothing yet. The agent works only when you start it.
-              </p>
+              <p className="mt-2 text-sm text-neutral-400">{NOTHING_RUNNING}</p>
             )
           )}
         </section>

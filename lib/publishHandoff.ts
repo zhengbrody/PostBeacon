@@ -109,7 +109,7 @@ export function buildPublishHandoff({
     href: url.href,
     text,
     privacyNotice:
-      "Opening X sends this draft to X in the URL, which may remain in browser history. You press Post there yourself; opening it does not publish it.",
+      "Opening X sends this draft to X in the URL, which may remain in browser history. PostBeacon does not add account tokens. You press Post there yourself; opening it does not publish it.",
     reason: "Review this draft in X's composer. It is not published automatically.",
   };
 }

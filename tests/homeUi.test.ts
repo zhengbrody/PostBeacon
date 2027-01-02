@@ -92,6 +92,7 @@ const baseProps = (): Props => ({
   onToggleEmailReminders: vi.fn(),
   onTogglePosted: vi.fn(),
   onRegenerate: vi.fn(),
+  onProposeRewrite: vi.fn(),
   onUpdatePost: vi.fn(),
   onUpdateStrategy: vi.fn(),
   onUpdateRecommendation: vi.fn(),

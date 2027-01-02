@@ -691,6 +691,7 @@ function AppFlow({
           posted={f.posted}
           onTogglePosted={f.togglePosted}
           onRegenerate={f.regeneratePost}
+          onProposeRewrite={f.proposeRewrite}
           onUpdatePost={f.updatePost}
           onUpdateStrategy={f.updateStrategy}
           onUpdateRecommendation={f.updateRecommendation}

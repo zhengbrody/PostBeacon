@@ -42,6 +42,7 @@ const baseProps = (): Props => ({
   onToggleEmailReminders: vi.fn(),
   onTogglePosted: vi.fn(),
   onRegenerate: vi.fn(),
+  onProposeRewrite: vi.fn(),
   onUpdatePost: vi.fn(),
   onUpdateStrategy: vi.fn(),
   onUpdateRecommendation: vi.fn(),
@@ -131,23 +132,28 @@ describe("Today in the prepare state", () => {
     const ui = await mount();
     // The draft and its actions come first; the lifecycle bar, the improve
     // actions and the explanation follow them.
-    const actions = ["Review & open X", "Copy draft", "Edit draft", "I published it →"];
+    const actions = [
+      "Review & open X",
+      "Copy draft",
+      "Edit draft",
+      "I already posted this",
+    ];
     for (const label of actions) expect(ui.shown(ui.button(label))).toBe(true);
     const draft = ui.all('[role="group"][aria-label^="Draft for"]')[0];
     const follows = (node: Element) =>
       Boolean(draft.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
     for (const label of [...actions, "Improve", "Why this move"])
       expect(follows(ui.button(label))).toBe(true);
-    expect(follows(ui.all('ol[aria-label="Experiment progress"]')[0])).toBe(true);
+    expect(follows(ui.all('ol[aria-label="Progress of this post"]')[0])).toBe(true);
     expect(
-      ui.button("I published it →").compareDocumentPosition(ui.button("Improve")) &
+      ui.button("I already posted this").compareDocumentPosition(ui.button("Improve")) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     for (const label of [
       "Make it sound more natural",
       "Change the opening",
       "Rewrite this draft",
-      "Open in Library",
+      "Open in Campaigns",
     ])
       expect(ui.shown(ui.button(label))).toBe(false);
     const text = ui.visibleText();
@@ -215,7 +221,7 @@ describe("what Today never folds", () => {
     expect(alert.textContent).toContain("Fix 1 truth issue");
     expect(alert.textContent).toContain("Already trusted by 10k users.");
     expect(ui.button("Copy draft").disabled).toBe(true);
-    expect(ui.button("I published it →").disabled).toBe(true);
+    expect(ui.button("I already posted this").disabled).toBe(true);
     expect(ui.shown(ui.button("Repair issues with Copilot"))).toBe(true);
     expect(ui.shown(ui.button("Fix this draft"))).toBe(true);
     expect(ui.visibleText()).not.toContain("Truth check passed");

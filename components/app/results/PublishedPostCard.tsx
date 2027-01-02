@@ -11,11 +11,12 @@ import type { Experiment } from "@/lib/types";
 export function PublishedPostCard({
   experiment,
   now,
-  onRecordEarly,
+  early,
 }: {
   experiment: Experiment;
   now: Date;
-  onRecordEarly: () => void;
+  /** The one way to add what the founder already sees, before the check opens. */
+  early?: { label: string; onOpen: () => void };
 }) {
   const lifecycle = experimentLifecycle(experiment, now);
   const href = normalizeTrackedUrl(experiment.trackedUrl);
@@ -34,9 +35,9 @@ export function PublishedPostCard({
             {lifecycle.complete
               ? lifecycle.headline
               : lifecycle.due
-                ? `Your ${first ? "first" : "72h"} results check is ready.`
+                ? `Your ${first ? "24h" : "72h"} check is open.`
                 : lifecycle.dueAt
-                  ? `We’ll check the ${first ? "first" : "72h"} results ${checkWhen(lifecycle.dueAt, now)}.`
+                  ? `The ${first ? "24h" : "72h"} check opens ${checkWhen(lifecycle.dueAt, now)}. You enter what you see; nothing is measured for you.`
                   : lifecycle.headline}
           </p>
         </div>
@@ -65,9 +66,9 @@ export function PublishedPostCard({
         </div>
       )}
 
-      {!lifecycle.complete && !lifecycle.due && (
-        <Button size="sm" variant="ghost" touch onClick={onRecordEarly}>
-          Add an early result
+      {early && !lifecycle.complete && !lifecycle.due && (
+        <Button size="sm" variant="outline" touch onClick={early.onOpen}>
+          {early.label}
         </Button>
       )}
     </div>

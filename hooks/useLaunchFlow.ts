@@ -428,7 +428,34 @@ export function useLaunchFlow(accountId?: string | null) {
       channelInputs(platformId)
     );
 
-  // Write content for one more channel after generation (add), or retry one
+  /**
+   * One request for a rewrite of a channel's drafts, handed back and not
+   * applied: the founder compares it with the draft first. Empty when the
+   * request brought nothing (the reason is in `error`).
+   */
+  const proposeRewrite = async (platformId: string): Promise<PlatformPost[]> => {
+    let proposed: PlatformPost[] = [];
+    await run(
+      async (check, signal) => {
+        if (!profile) return;
+        const { posts, meta } = await api.regenerate(
+          profile,
+          platformId,
+          provider,
+          facts,
+          state.workspace.successContract,
+          signal
+        );
+        check();
+        adoptFallback(meta);
+        proposed = posts;
+      },
+      "Writing another version…",
+      channelInputs(platformId)
+    );
+    return proposed;
+  };
+
   // that failed — the reducer slots it into content/calendar/selection and
   // clears any failure entry, all in one transition.
   const upsertChannel = (platformId: string, msg: string) => {
@@ -862,6 +889,7 @@ export function useLaunchFlow(accountId?: string | null) {
     posted: state.posted,
     togglePosted: (id: string) => dispatch({ type: "POSTED_TOGGLED", id }),
     regeneratePost,
+    proposeRewrite,
     updatePost: (platformId: string, idx: number, patch: Partial<PlatformPost>) =>
       dispatch({ type: "POST_PATCHED", platformId, idx, patch }),
     updateStrategy: (patch: Partial<MarketingStrategy>) =>

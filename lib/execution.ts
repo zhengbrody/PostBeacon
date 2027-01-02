@@ -27,19 +27,29 @@ export interface ExperimentLifecycle {
   countdown?: string;
 }
 
-const stepsFor = (
-  measure: boolean,
-  learn: boolean,
-  active: ExecutionStepId
+/**
+ * The four steps in the founder's words. The third is done with any recorded
+ * check (the 24h one is a first signal); the fourth with the deciding one.
+ */
+export const STEP_LABELS: Record<ExecutionStepId, string> = {
+  prepare: "Draft",
+  publish: "Post",
+  measure: "First signal",
+  learn: "Decision",
+};
+
+export const stepsFor = (
+  active: ExecutionStepId,
+  done: { published?: boolean; measure?: boolean; learn?: boolean } = {}
 ): ExecutionStep[] =>
   (["prepare", "publish", "measure", "learn"] as const).map((id) => ({
     id,
-    label: id[0].toUpperCase() + id.slice(1),
+    label: STEP_LABELS[id],
     done:
       id === "prepare" ||
-      id === "publish" ||
-      (id === "measure" && measure) ||
-      (id === "learn" && learn),
+      (id === "publish" && done.published !== false) ||
+      (id === "measure" && Boolean(done.measure)) ||
+      (id === "learn" && Boolean(done.learn)),
     active: id === active,
   }));
 
@@ -84,7 +94,7 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
 
   if (exp.status === "stopped") {
     return {
-      steps: stepsFor(measured, learned, "learn"),
+      steps: stepsFor("learn", { measure: measured, learn: learned }),
       headline:
         verdict?.assessment === "invalidated"
           ? "Experiment invalidated"
@@ -97,7 +107,7 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
 
   if (has72) {
     return {
-      steps: stepsFor(true, learned, "learn"),
+      steps: stepsFor("learn", { measure: true, learn: learned }),
       headline:
         verdict?.assessment === "insufficient"
           ? "72h recorded, but the main number was not measured"
@@ -114,7 +124,10 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
   const due = remaining <= 0;
 
   return {
-    steps: stepsFor(measured, learned, due ? "measure" : learned ? "learn" : "measure"),
+    steps: stepsFor(due ? "measure" : learned ? "learn" : "measure", {
+      measure: measured,
+      learn: learned,
+    }),
     headline: due
       ? `${checkpoint} result check is ready`
       : hasEarly && !has24

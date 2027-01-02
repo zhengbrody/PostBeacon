@@ -19,10 +19,10 @@ describe("draft feedback follows actual content, not unrelated loading", () => {
       posted: {},
       loading: false,
       onUpdatePost: vi.fn(),
-      onRegenerate: vi.fn(),
+      onProposeRewrite: vi.fn(),
       onPublish: vi.fn(),
       onAskCopilot: vi.fn(),
-      onOpenLibrary: vi.fn(),
+      onOpenCampaigns: vi.fn(),
     };
     const render = async (patch: Partial<typeof props>) =>
       act(async () =>

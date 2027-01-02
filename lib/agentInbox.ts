@@ -71,6 +71,46 @@ export interface AgentCenterInput extends NextMoveInput {
   mission?: StandingMission | null;
 }
 
+/** The flags and server tasks a page holds, before they become an input. */
+export interface AgentCenterSource extends Omit<AgentCenterInput, "remote" | "inFlight"> {
+  runs: AgentRun[];
+  /** The server tasks were read, without an error. */
+  runsChecked: boolean;
+  planLoading: boolean;
+  planMessage?: string;
+  roundDrafting: boolean;
+  contactsDrafting: boolean;
+  taskPlanning: boolean;
+  researchBusy: boolean;
+}
+
+/** THE input of every projection here: the Agent surface and Home build it once each. */
+export function agentCenterInput(source: AgentCenterSource): AgentCenterInput {
+  const {
+    runs,
+    runsChecked,
+    planLoading,
+    planMessage,
+    roundDrafting,
+    contactsDrafting,
+    taskPlanning,
+    researchBusy,
+    ...state
+  } = source;
+  return {
+    ...state,
+    remote: { runs, checked: runsChecked },
+    inFlight: {
+      plan: planLoading,
+      planMessage,
+      round: roundDrafting,
+      contacts: contactsDrafting,
+      weeklyTask: taskPlanning,
+      research: researchBusy,
+    },
+  };
+}
+
 /**
  * What a button does, as data. Every command is an existing handler or state
  * transition; `components/app/agent/AgentCenter.tsx` runs them and adds none.
@@ -1128,4 +1168,41 @@ export function agentActivity(
     .sort((a, b) => Date.parse(b.event.at) - Date.parse(a.event.at) || a.index - b.index)
     .slice(0, Math.max(0, max))
     .map(({ event }) => event);
+}
+
+/* ---------------------------------- Home --------------------------------- */
+
+/** Home's short read of the Agent surface: the same records, fewer of them. */
+export interface HomeAgentSummary {
+  /** What is running now, in its own words. Absent: nothing is in flight. */
+  working?: string;
+  /** Work the agent prepared that waits for the founder's decision. */
+  waiting: Pick<AgentInboxItem, "id" | "title">[];
+  /** The agent's own newest records, at most three. */
+  events: AgentActivityEvent[];
+}
+
+export const HOME_ACTIVITY = 3;
+
+/**
+ * `taskId` is the move Home already shows as its one task: it is not listed a
+ * second time as waiting.
+ */
+export function homeAgentSummary(
+  input: AgentCenterInput,
+  now: Date,
+  taskId?: string
+): HomeAgentSummary {
+  const running = agentInProgress(input, now).find(
+    (row) => row.kind === "request" || row.kind === "agent-task"
+  );
+  return {
+    ...(running ? { working: running.title } : {}),
+    waiting: agentInbox(input, now)
+      .filter((item) => item.preparedBy === "agent" && item.id !== taskId)
+      .map(({ id, title }) => ({ id, title })),
+    events: agentActivity(input, now, Number.MAX_SAFE_INTEGER)
+      .filter((event) => event.actor === "agent")
+      .slice(0, HOME_ACTIVITY),
+  };
 }

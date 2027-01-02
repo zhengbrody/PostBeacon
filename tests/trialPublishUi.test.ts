@@ -69,10 +69,10 @@ const inlineProps = (): ComponentProps<typeof InlinePostWorkbench> => ({
   posted: {},
   loading: false,
   onUpdatePost: vi.fn(),
-  onRegenerate: vi.fn(),
+  onProposeRewrite: vi.fn(),
   onPublish: vi.fn(),
   onAskCopilot: vi.fn(),
-  onOpenLibrary: vi.fn(),
+  onOpenCampaigns: vi.fn(),
   productUrl: DEMO_PROJECT.url,
   plan,
   trialPlans: [plan],
@@ -134,7 +134,7 @@ describe("reviewed product-trial draft exits", () => {
       expect(ui.container.textContent).toContain("Internal evidence IDs");
       expect(ui.container.textContent).not.toContain("Truth check passed");
       expect(ui.button("Copy draft").disabled).toBe(true);
-      expect(ui.button("I published it →").disabled).toBe(true);
+      expect(ui.button("I already posted this").disabled).toBe(true);
     } finally {
       await ui.close();
     }
@@ -155,7 +155,7 @@ describe("reviewed product-trial draft exits", () => {
       expect(ui.container.textContent).toContain(appended.body);
       expect(ui.container.textContent).not.toContain("Variable changed · Hook");
       expect(ui.container.textContent).not.toContain("New variant selected");
-      await act(async () => ui.button("I published it →").click());
+      await act(async () => ui.button("I already posted this").click());
       expect(ui.props.onPublish).toHaveBeenCalledWith("twitter", 1);
     } finally {
       await ui.close();
@@ -217,7 +217,7 @@ describe("reviewed product-trial draft exits", () => {
       for (const label of [
         "Copy draft",
         "Review & open X ↗",
-        "I published it →",
+        "I already posted this",
         "Copy X thread",
         "Copy LinkedIn version",
       ]) {
@@ -253,7 +253,7 @@ describe("reviewed product-trial draft exits", () => {
       });
       expect(ui.button("Copy draft").disabled).toBe(true);
       expect(ui.button("Review & open X ↗").disabled).toBe(true);
-      expect(ui.button("I published it →").disabled).toBe(true);
+      expect(ui.button("I already posted this").disabled).toBe(true);
       expect(ui.container.textContent).toContain("entry link that you did not approve");
       await act(async () => ui.button("Review & open X ↗").click());
       expect(open).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe("reviewed product-trial draft exits", () => {
       expect(ui.container.textContent).not.toContain("Primary comparison boundary");
       expect(ui.button("Copy draft").disabled).toBe(false);
       expect(ui.button("Review & open X ↗").disabled).toBe(false);
-      await act(async () => ui.button("I published it →").click());
+      await act(async () => ui.button("I already posted this").click());
       expect(ui.props.onPublish).toHaveBeenCalledWith("twitter", 1);
       await pickVariant(0);
       expect(ui.button("Copy draft").disabled).toBe(true);
@@ -490,6 +490,7 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
       onToggleEmailReminders: vi.fn(),
       onTogglePosted: vi.fn(),
       onRegenerate: vi.fn(),
+      onProposeRewrite: vi.fn(),
       onUpdatePost: vi.fn(),
       onUpdateStrategy: vi.fn(),
       onUpdateRecommendation: vi.fn(),
@@ -542,7 +543,7 @@ describe("publish receipt waits for canonical workspace acceptance", () => {
     };
     try {
       await render();
-      await act(async () => button("I published it →").click());
+      await act(async () => button("I already posted this").click());
       await act(async () => button("Record this post").click());
       expect(onPublishExperiment).toHaveBeenCalledTimes(1);
       expect(container.textContent).not.toContain("Post on X / Twitter recorded");

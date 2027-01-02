@@ -7,9 +7,9 @@ import { ExecutionProgress } from "./ExecutionProgress";
 import { DraftSafetyNotice, TRUTH_CHECK_PASSED } from "./DraftSafetyNotice";
 import { VoiceHint } from "./VoiceHint";
 import { DraftDecisionSupport } from "./DraftDecisionSupport";
-import type { ExecutionStep } from "@/lib/execution";
 import { DraftCompare } from "./DraftCompare";
-import { publishDestination } from "@/lib/execution";
+import { ALREADY_POSTED_LABEL, PUBLISH_QUESTION, RECORD_POST_LABEL } from "@/lib/appLabels";
+import { publishDestination, stepsFor } from "@/lib/execution";
 import {
   asksIfPublished,
   buildPublishHandoff,
@@ -20,6 +20,7 @@ import {
 import {
   draftText,
   overwrittenDrafts,
+  pickProposal,
   replacementLabel,
   undoPlan,
   type DraftReplacement,
@@ -36,16 +37,13 @@ import type {
   SuccessContract,
 } from "@/lib/types";
 
-const PREPARE_STEPS: ExecutionStep[] = [
-  { id: "prepare", label: "Prepare", done: true, active: false },
-  { id: "publish", label: "Publish", done: false, active: true },
-  { id: "measure", label: "Measure", done: false, active: false },
-  { id: "learn", label: "Learn", done: false, active: false },
-];
+/** A draft that is not posted yet: written, and waiting for the founder to post it. */
+const DRAFT_STEPS = stepsFor("publish", { published: false });
 
 const DRAFT_READY = "You post it by hand; nothing is published automatically.";
 
 const MODEL_COST = "1 model request";
+const NO_REWRITE = "No new draft arrived. Your draft is unchanged.";
 
 /**
  * Below `sm` the move's primary button leaves the row and stays above the
@@ -75,10 +73,10 @@ export function InlinePostWorkbench({
   defaultPostIdx,
   loading,
   onUpdatePost,
-  onRegenerate,
+  onProposeRewrite,
   onPublish,
   onAskCopilot,
-  onOpenLibrary,
+  onOpenCampaigns,
   productUrl,
   plan,
   currentTrialContextKey,
@@ -97,10 +95,15 @@ export function InlinePostWorkbench({
   defaultPostIdx?: number;
   loading: boolean;
   onUpdatePost: (platformId: string, idx: number, patch: Partial<PlatformPost>) => void;
-  onRegenerate: (platformId: string) => void;
+  /**
+   * One request for a rewrite of this channel's drafts. It replaces nothing:
+   * the drafts come back to be compared. Not a list: the request was refused
+   * and whoever refused it says why. An empty list: nothing arrived.
+   */
+  onProposeRewrite: (platformId: string) => Promise<PlatformPost[] | null | undefined>;
   onPublish: (platformId: string, postIdx: number) => void;
   onAskCopilot: (direction: string, postIdx?: number) => void;
-  onOpenLibrary: () => void;
+  onOpenCampaigns: () => void;
   productUrl?: string;
   plan?: import("@/lib/types").PlannedExperiment;
   currentTrialContextKey?: string;
@@ -134,10 +137,12 @@ export function InlinePostWorkbench({
   const [stage, setStage] = useState<HandoffStage>("prepared");
   const [copying, setCopying] = useState(false);
   const [rewrite, setRewrite] = useState<"idle" | "running" | "failed">("idle");
+  /** A rewrite that arrived. It is not in the plan until the founder uses it. */
+  const [proposal, setProposal] = useState<Pick<PlatformPost, "hook" | "body">>();
   const rewriteAsked = useRef(false);
+  /** Bumps when the draft on screen changes: an answer for an older one is dropped. */
+  const draftEpoch = useRef(0);
   const handoffNoticeId = useId();
-  const wasLoading = useRef(false);
-  const postsBeforeLoading = useRef(content.posts);
   const previousPosts = useRef(content.posts);
   const previousPlatform = useRef(content.platformId);
   const draftRef = useRef<HTMLDivElement>(null);
@@ -171,40 +176,11 @@ export function InlinePostWorkbench({
     setEdit(undefined);
     setReplacement(undefined);
     setCompareIdx(undefined);
-    setRewrite("idle");
-    rewriteAsked.current = false;
     setFeedback(DRAFT_READY);
     // A new move opens as the last one did: with its extras closed.
     setImproveOpen(false);
     setWhyOpen(false);
   }, [content.platformId, firstAvailable, moveScope]);
-
-  useEffect(() => {
-    if (!wasLoading.current && loading) postsBeforeLoading.current = content.posts;
-    if (wasLoading.current && !loading) {
-      const before = postsBeforeLoading.current;
-      const changed = JSON.stringify(before) !== JSON.stringify(content.posts);
-      if (changed) {
-        const overwritten = overwrittenDrafts(before, content.posts);
-        if (overwritten.length) {
-          setEdit(undefined);
-          setReplacement({ cause: "rewrite", postIdx, before: overwritten });
-        }
-        setFeedback("Fresh draft generated ✓");
-        setRewrite("idle");
-      } else if (rewriteAsked.current) {
-        setRewrite("failed");
-        setFeedback("No new draft arrived. Your draft is unchanged.");
-      }
-      rewriteAsked.current = false;
-    } else if (!loading && rewriteAsked.current) {
-      // The request was refused before it started (the example, a read-only
-      // project): whoever refused it says why.
-      rewriteAsked.current = false;
-      setRewrite("idle");
-    }
-    wasLoading.current = loading;
-  }, [loading, content.posts, postIdx, rewrite]);
 
   useEffect(() => {
     const earlier = previousPosts.current;
@@ -243,7 +219,11 @@ export function InlinePostWorkbench({
   // or opened before is no longer this draft.
   useEffect(() => {
     setStage((current) => nextHandoffStage(current, "draft-changed"));
-  }, [content.platformId, postIdx, post?.hook, post?.body]);
+    // A rewrite was written against the earlier text: it is not offered for this one.
+    draftEpoch.current += 1;
+    setProposal(undefined);
+    setRewrite("idle");
+  }, [content.platformId, postIdx, post?.hook, post?.body, moveScope]);
   useEffect(() => {
     if (edit) hookInput.current?.focus({ preventScroll: true });
     // Only when the editor opens, not on each keystroke.
@@ -287,13 +267,18 @@ export function InlinePostWorkbench({
   const budget = limit ? charBudget(shown, limit) : undefined;
   const descriptor = describeDraft(shown, limit);
   const blocked = !safety.ready || trialStale;
+  // The truth check reads the rewrite before it can be chosen, and the saved
+  // draft again once it is.
+  const proposalSafety = proposal
+    ? auditDraftSafety({ ...post, ...proposal }, facts, profile, content.platformId)
+    : undefined;
   const isPosted = (index: number) => Boolean(posted[`${content.platformId}-${index}`]);
 
   const update = (patch: Partial<PlatformPost>) =>
     onUpdatePost(content.platformId, postIdx, patch);
 
   const TRIAL_CHANGED =
-    "Product facts or the success goal changed. Prepare and review a fresh trial kit first.";
+    "Product facts or the goal changed. Prepare and review a fresh trial invitation first.";
 
   function startEdit() {
     if (edit) return;
@@ -407,13 +392,55 @@ export function InlinePostWorkbench({
     }
   }
 
-  function startRewrite() {
+  async function startRewrite() {
     // The ref refuses a second press before the first has reached the page.
     if (rewriteAsked.current || loading) return;
     rewriteAsked.current = true;
+    const epoch = draftEpoch.current;
+    setProposal(undefined);
     setRewrite("running");
-    setFeedback("Writing a fresh draft…");
-    onRegenerate(content.platformId);
+    setFeedback("Writing another version. Your draft stays as it is.");
+    let posts: PlatformPost[] | null | undefined;
+    try {
+      posts = await onProposeRewrite(content.platformId);
+    } catch {
+      posts = [];
+    } finally {
+      rewriteAsked.current = false;
+    }
+    // The draft changed while the request ran: the answer is for an older text.
+    if (epoch !== draftEpoch.current) return;
+    if (!Array.isArray(posts)) {
+      setRewrite("idle");
+      setFeedback(DRAFT_READY);
+      return;
+    }
+    const next = pickProposal(posts, postIdx, post);
+    if (!next) {
+      setRewrite("failed");
+      setFeedback(NO_REWRITE);
+      return;
+    }
+    setRewrite("idle");
+    setProposal(next);
+    setFeedback("Another version is ready to compare. Your draft is unchanged.");
+  }
+
+  function acceptProposal() {
+    if (!proposal) return;
+    setReplacement({
+      cause: "rewrite",
+      postIdx,
+      before: [{ idx: postIdx, text: draftText(post) }],
+    });
+    // The rewrite's opening replaces this draft's; its stored openings stay.
+    update({ hook: proposal.hook, body: proposal.body });
+    setFeedback("You are using the rewrite ✓ The truth check ran again.");
+  }
+
+  function keepMine() {
+    setProposal(undefined);
+    setFeedback("Kept yours. The rewrite was discarded.");
   }
 
   const counter = budget
@@ -430,18 +457,28 @@ export function InlinePostWorkbench({
           }
     : undefined;
 
-  const publishButton = (label: string, primary: boolean) => (
-    <Button
-      variant={primary ? "primary" : "outline"}
-      touch
-      className={primary ? "max-sm:w-full" : ""}
-      disabled={loading || blocked}
-      title={!safety.ready ? "Fix the truth-check issues before publishing" : undefined}
-      onClick={() => onPublish(content.platformId, postIdx)}
-    >
-      {label}
-    </Button>
-  );
+  const publishButton = (label: string, kind: "primary" | "quiet") =>
+    kind === "primary" ? (
+      <Button
+        touch
+        className="max-sm:w-full"
+        disabled={loading || blocked}
+        title={!safety.ready ? "Fix the truth-check issues before publishing" : undefined}
+        onClick={() => onPublish(content.platformId, postIdx)}
+      >
+        {label}
+      </Button>
+    ) : (
+      <button
+        type="button"
+        disabled={loading || blocked}
+        title={!safety.ready ? "Fix the truth-check issues before publishing" : undefined}
+        onClick={() => onPublish(content.platformId, postIdx)}
+        className="font-medium text-accent-300 hover:text-accent-200 hover:underline disabled:cursor-not-allowed disabled:opacity-40 max-sm:min-h-11"
+      >
+        {label}
+      </button>
+    );
   const copyButton = (primary: boolean) => (
     <Button
       variant={primary ? "primary" : "outline"}
@@ -502,7 +539,7 @@ export function InlinePostWorkbench({
         role="group"
         aria-label={`Draft for ${content.platformName}`}
       >
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[13px]">
           <span className="text-neutral-400">
             {content.posts.length > 1
               ? versionLabel(postIdx, descriptor)
@@ -512,7 +549,7 @@ export function InlinePostWorkbench({
         </div>
         {edit ? (
           <div className="space-y-3">
-            <label className="block text-xs text-neutral-400">
+            <label className="block text-[13px] text-neutral-400">
               Opening
               <textarea
                 ref={hookInput}
@@ -522,7 +559,7 @@ export function InlinePostWorkbench({
                 className={TEXTAREA}
               />
             </label>
-            <label className="block text-xs text-neutral-400">
+            <label className="block text-[13px] text-neutral-400">
               Body
               <textarea
                 value={edit.body}
@@ -560,12 +597,12 @@ export function InlinePostWorkbench({
           className="rounded-lg border border-amber-900/50 p-3 text-sm text-amber-200"
         >
           Trial blocked: {trialIssues.join("; ")}. Restore the reviewed draft or prepare and
-          confirm a fresh trial kit. This draft and its history are preserved.
+          confirm a fresh trial invitation. This draft and its history are preserved.
         </p>
       )}
 
       {/* One status line: the truth check and what just happened. */}
-      <p className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
+      <p className="flex flex-wrap gap-x-2 gap-y-0.5 text-[13px]">
         {!blocked && <span className="text-emerald-300">{TRUTH_CHECK_PASSED}</span>}
         <span className="text-neutral-200" role="status" aria-live="polite">
           {feedback}
@@ -584,15 +621,15 @@ export function InlinePostWorkbench({
       ) : asksIfPublished(stage) ? (
         <div
           role="group"
-          aria-label="Did you publish it?"
+          aria-label={PUBLISH_QUESTION}
           className="rounded-lg border border-accent-700/50 bg-accent-600/10 p-3"
         >
-          <p className="text-sm font-medium text-neutral-50">Did you publish it?</p>
-          <p className="mt-0.5 text-xs text-neutral-300">
+          <p className="text-sm font-medium text-neutral-50">{PUBLISH_QUESTION}</p>
+          <p className="mt-0.5 text-[13px] text-neutral-300">
             {handoffStageLabel(stage, content.platformName)}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {sticky(publishButton("Yes, record this post", true))}
+            {sticky(publishButton(RECORD_POST_LABEL, "primary"))}
             <Button
               variant="outline"
               touch
@@ -609,12 +646,17 @@ export function InlinePostWorkbench({
       ) : (
         <>
           {composer && (
-            <p id={handoffNoticeId} className="text-xs leading-relaxed text-neutral-400">
+            <p
+              id={handoffNoticeId}
+              className="text-[13px] leading-relaxed text-neutral-400"
+            >
               {handoff.privacyNotice}
             </p>
           )}
           {handoff.kind === "copy-and-open" && handoff.whyManual && (
-            <p className="text-xs leading-relaxed text-neutral-400">{handoff.whyManual}</p>
+            <p className="text-[13px] leading-relaxed text-neutral-400">
+              {handoff.whyManual}
+            </p>
           )}
           <div className="flex flex-wrap gap-2">
             {!safety.ready
@@ -631,8 +673,12 @@ export function InlinePostWorkbench({
                 Edit draft
               </Button>
             )}
-            {publishButton("I published it →", false)}
           </div>
+          {/* The quiet route for a post made some other way. The question above
+              a copy or an open is the main one. */}
+          <p className="text-[13px] text-neutral-400">
+            Posted it some other way? {publishButton(ALREADY_POSTED_LABEL, "quiet")}
+          </p>
         </>
       )}
 
@@ -655,10 +701,44 @@ export function InlinePostWorkbench({
           >
             Repair issues with Copilot →
           </Button>
-          <p className="text-xs text-neutral-400">
+          <p className="text-[13px] text-neutral-400">
             {MODEL_COST}, sent from Copilot. You see the before and after and choose Apply
             or Dismiss; the truth check runs again.
           </p>
+        </div>
+      )}
+
+      {proposal && !edit && (
+        <div
+          className="space-y-3 rounded-lg border border-accent-700/50 p-3"
+          role="group"
+          aria-label="Proposed rewrite"
+        >
+          <p className="text-sm text-neutral-100">
+            Another version of this draft. Nothing is replaced until you choose it.
+          </p>
+          <DraftCompare
+            from={{ name: "Yours", text: post }}
+            to={{ name: "Rewrite", text: proposal }}
+            limit={limit}
+          />
+          {proposalSafety && !proposalSafety.ready && (
+            <>
+              <DraftSafetyNotice report={proposalSafety} />
+              <p className="text-[13px] text-amber-200">
+                The rewrite does not pass the truth check. If you use it, copying and
+                recording stay locked until you fix it.
+              </p>
+            </>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" touch onClick={acceptProposal}>
+              Use this version
+            </Button>
+            <Button size="sm" variant="ghost" touch onClick={keepMine}>
+              Keep mine
+            </Button>
+          </div>
         </div>
       )}
 
@@ -672,11 +752,7 @@ export function InlinePostWorkbench({
             <p className="text-sm text-neutral-100">{replacementLabel(replacement)}</p>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" touch onClick={undo}>
-                {replacement.cause === "rewrite"
-                  ? "Restore the previous draft"
-                  : replacement.cause === "discarded-edit"
-                    ? "Reopen my edit"
-                    : "Undo"}
+                {replacement.cause === "discarded-edit" ? "Reopen my edit" : "Undo"}
               </Button>
               <Button
                 size="sm"
@@ -684,7 +760,7 @@ export function InlinePostWorkbench({
                 touch
                 onClick={() => setReplacement(undefined)}
               >
-                {replacement.cause === "rewrite" ? "Keep the new draft" : "Keep"}
+                Keep
               </Button>
             </div>
           </div>
@@ -743,7 +819,7 @@ export function InlinePostWorkbench({
             <div className="space-y-3 rounded-lg border border-line p-3">
               {others.length > 1 && (
                 <div
-                  className="flex flex-wrap items-center gap-2 text-xs text-neutral-400"
+                  className="flex flex-wrap items-center gap-2 text-[13px] text-neutral-400"
                   role="group"
                   aria-label="Compare with"
                 >
@@ -788,7 +864,7 @@ export function InlinePostWorkbench({
       )}
 
       {!edit && (post.bestTime || post.imageSuggestion) && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-400">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-neutral-400">
           {post.bestTime && <span>Best time: {post.bestTime}</span>}
           {post.imageSuggestion && <span>Visual: {post.imageSuggestion}</span>}
         </div>
@@ -835,7 +911,7 @@ export function InlinePostWorkbench({
                 >
                   {action.label}
                 </Button>
-                <span className="text-xs text-neutral-400">{MODEL_COST}</span>
+                <span className="text-[13px] text-neutral-400">{MODEL_COST}</span>
               </li>
             ))}
           </ul>
@@ -844,20 +920,20 @@ export function InlinePostWorkbench({
               role="alert"
               className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-amber-200"
             >
-              No new draft arrived. Your draft is unchanged.
+              {NO_REWRITE}
               <Button size="sm" variant="outline" touch onClick={startRewrite}>
                 Retry
               </Button>
             </p>
           )}
-          <p className="text-xs leading-relaxed text-neutral-400">
+          <p className="text-[13px] leading-relaxed text-neutral-400">
             The first two open Copilot with the request written; nothing is spent until you
-            send it, and you see a before and after before anything changes. A rewrite
-            replaces this channel’s unposted drafts, and you can restore the previous one.
+            send it, and you see a before and after before anything changes. A rewrite is
+            shown beside your draft first; it replaces nothing until you choose it.
           </p>
           {hooks.length > 1 && (
             <div role="group" aria-label="Openings already written">
-              <p className="text-xs font-medium text-neutral-300">
+              <p className="text-[13px] font-medium text-neutral-300">
                 Openings already written (no model request)
               </p>
               <ul className="mt-2 space-y-2">
@@ -885,13 +961,13 @@ export function InlinePostWorkbench({
               </ul>
             </div>
           )}
-          <Button size="sm" variant="ghost" touch onClick={onOpenLibrary}>
-            Open in Library
+          <Button size="sm" variant="ghost" touch onClick={onOpenCampaigns}>
+            Open in Campaigns
           </Button>
         </div>
       </Disclosure>
 
-      <ExecutionProgress steps={PREPARE_STEPS} />
+      <ExecutionProgress steps={DRAFT_STEPS} />
 
       <Disclosure label="Why this move" open={whyOpen} onOpenChange={setWhyOpen}>
         {/* Built only while open: its share kit is three more texts to

@@ -1,14 +1,10 @@
-import type { AgentRun } from "./agentRuns";
 import { HOUR } from "./checkpoints";
 import { formatCountdown } from "./execution";
 import type { NextMove } from "./nextMove";
 import { roundHandedOverAt } from "./round";
 import { signalLabel } from "./successContract";
-import type { ToolId, ToolStatus } from "./toolStatus";
 import type {
   Experiment,
-  GenerateResult,
-  MarketingStrategy,
   Outcome,
   Round,
   RoundCheckIn,
@@ -17,10 +13,10 @@ import type {
 } from "./types";
 
 /**
- * M30.1 what Home says, derived. Three projections over records that already
- * exist: the one task's headline, the week in the founder's own numbers, and
- * what the agent really did. Nothing here is stored, and nothing is counted
- * that the founder did not enter.
+ * M30.1 what Home says, derived. Two projections over records that already
+ * exist: the one task's headline and the week in the founder's own numbers
+ * (what the agent did is `homeAgentSummary` in `lib/agentInbox.ts`). Nothing
+ * here is stored, and nothing is counted that the founder did not enter.
  */
 
 // ---------------------------------------------------------------------------
@@ -263,119 +259,4 @@ export function deriveWeekFigures(
 /** A figure as the founder reads it: the number, or "Not recorded". */
 export function figureText(figure: WeekFigure): string {
   return figure.value === null ? "Not recorded" : String(figure.value);
-}
-
-// ---------------------------------------------------------------------------
-// Agent activity, from real records only
-
-export interface AgentActivityEvent {
-  at: string;
-  text: string;
-}
-
-export interface AgentActivity {
-  /** Newest first, at most three. Each is a record that exists. */
-  events: AgentActivityEvent[];
-  /** Work that waits for the founder's yes or a look, with where it opens. */
-  waiting: { id?: ToolId; title: string; status: string }[];
-  /** True only while a request of the agent's is really in flight. */
-  working: boolean;
-}
-
-export interface AgentActivityInput {
-  strategy: MarketingStrategy | null;
-  result: GenerateResult | null;
-  workspace: Pick<
-    WorkspaceState,
-    "weeklyTask" | "rounds" | "outreach" | "opportunityResearch"
-  >;
-  runs: AgentRun[];
-  /** A model request of this page is in flight. */
-  loading: boolean;
-  /** The agent's server-side task is being started or is running. */
-  agentBusy: boolean;
-  /**
-   * Each tool's one-line state, with its row title. An entry without an id is
-   * the agent tools as a whole (not set up, or the project is not saved).
-   */
-  tools: { id?: ToolId; title: string; status: ToolStatus }[];
-}
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-/**
- * THE seam for Home's "Agent activity". One function, so another source of
- * agent records can replace it without touching the page.
- */
-export function deriveAgentActivity(input: AgentActivityInput): AgentActivity {
-  const { strategy, result, workspace, runs } = input;
-  const events: AgentActivityEvent[] = [];
-  const add = (at: string | undefined, text: string) => {
-    if (at && Number.isFinite(Date.parse(at))) events.push({ at, text });
-  };
-
-  add(
-    strategy?.meta?.generatedAt,
-    `Ranked ${plural(strategy?.recommendations.length ?? 0, "channel")} for your product`
-  );
-  const written = (result?.content ?? []).filter((item) => item.meta?.generatedAt);
-  add(
-    written
-      .map((item) => item.meta!.generatedAt)
-      .sort()
-      .at(-1),
-    `Wrote drafts for ${plural(written.length, "channel")}`
-  );
-  const task = workspace.weeklyTask;
-  if (task?.proposalSource === "model" && task.proposal)
-    add(
-      task.status === "proposed" ? task.updatedAt : (task.confirmedAt ?? task.createdAt),
-      "Proposed one product task for your review"
-    );
-  for (const round of workspace.rounds ?? [])
-    if (round.invitation?.source === "agent")
-      add(round.updatedAt, "Drafted the wording for your update");
-  const drafted = (workspace.outreach ?? []).filter(
-    (contact) => contact.messageSource === "agent" && contact.message
-  );
-  if (drafted.length)
-    add(
-      drafted
-        .map((contact) => contact.updatedAt)
-        .sort()
-        .at(-1),
-      `Drafted ${plural(drafted.length, "contact message")} for you to send`
-    );
-  const research = workspace.opportunityResearch;
-  if (research && !research.example)
-    add(
-      research.completedAt,
-      `Read ${plural(research.sources.length, "source")} and prepared a trial invitation`
-    );
-  for (const run of runs) {
-    if (run.status === "ready")
-      add(run.updatedAt, "Finished a research task; it waits for your review");
-    else if (run.status === "failed" || run.interrupted)
-      add(run.updatedAt, "A research task stopped before it finished");
-  }
-
-  const working =
-    input.loading ||
-    input.agentBusy ||
-    runs.some(
-      (run) => (run.status === "queued" || run.status === "running") && !run.interrupted
-    );
-
-  return {
-    events: events.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 3),
-    // A tool that is itself working is said once, by `working`.
-    waiting: input.tools
-      .filter((tool) => tool.status.attention && tool.status.text !== "Working")
-      .map((tool) => ({
-        ...(tool.id ? { id: tool.id } : {}),
-        title: tool.title,
-        status: tool.status.text,
-      })),
-    working,
-  };
 }

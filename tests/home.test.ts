@@ -1,19 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRun } from "@/lib/agentRuns";
-import {
-  deriveAgentActivity,
-  deriveWeekFigures,
-  figureText,
-  goalLine,
-  homeHeadline,
-  type AgentActivityInput,
-} from "@/lib/home";
+import { deriveWeekFigures, figureText, goalLine, homeHeadline } from "@/lib/home";
 import type { NextMove } from "@/lib/nextMove";
 import { defaultSuccessContract } from "@/lib/successContract";
 import type { TodayAction } from "@/lib/today";
 import type {
   Experiment,
-  MarketingStrategy,
   Outcome,
   OutreachContact,
   Round,
@@ -307,146 +298,5 @@ describe("the one task's headline", () => {
       headline: "Nothing is waiting for you",
       status: "You are up to date",
     });
-  });
-});
-
-describe("agent activity: real records only", () => {
-  const input = (patch: Partial<AgentActivityInput> = {}): AgentActivityInput => ({
-    strategy: null,
-    result: null,
-    workspace: {},
-    runs: [],
-    loading: false,
-    agentBusy: false,
-    tools: [],
-    ...patch,
-  });
-  const run = (patch: Partial<AgentRun>) =>
-    ({
-      id: "r",
-      status: "ready",
-      updatedAt: ago(1),
-      interrupted: false,
-      ...patch,
-    }) as AgentRun;
-
-  it("is empty, and not working, when nothing happened", () => {
-    expect(deriveAgentActivity(input())).toEqual({
-      events: [],
-      waiting: [],
-      working: false,
-    });
-  });
-
-  it("lists what exists, newest first, at most three", () => {
-    const activity = deriveAgentActivity(
-      input({
-        strategy: {
-          recommendations: [{}, {}],
-          meta: { generatedAt: ago(40) },
-        } as unknown as MarketingStrategy,
-        result: {
-          content: [
-            { meta: { generatedAt: ago(30) } },
-            { meta: { generatedAt: ago(29) } },
-            {},
-          ],
-          schedule: [],
-        } as never,
-        workspace: {
-          rounds: [
-            {
-              ...round("r1", undefined),
-              updatedAt: ago(3),
-              invitation: { source: "agent" },
-            } as Round,
-            {
-              ...round("r2", undefined),
-              updatedAt: ago(2),
-              invitation: { source: "founder" },
-            } as Round,
-          ],
-          outreach: [
-            { message: "m", messageSource: "agent", updatedAt: ago(5) },
-            { message: "m", messageSource: "founder", updatedAt: ago(1) },
-          ] as OutreachContact[],
-        },
-      })
-    );
-    expect(activity.events.map((event) => event.text)).toEqual([
-      "Drafted the wording for your update",
-      "Drafted 1 contact message for you to send",
-      "Wrote drafts for 2 channels",
-    ]);
-  });
-
-  it("an example trial invitation is not something the agent did", () => {
-    const research = { completedAt: ago(1), sources: [{}], example: true };
-    const events = (example: boolean) =>
-      deriveAgentActivity(
-        input({ workspace: { opportunityResearch: { ...research, example } as never } })
-      ).events;
-    expect(events(true)).toEqual([]);
-    expect(events(false)[0].text).toBe("Read 1 source and prepared a trial invitation");
-  });
-
-  it("says 'working' only while something is in flight", () => {
-    const working = (patch: Partial<AgentActivityInput>) =>
-      deriveAgentActivity(input(patch)).working;
-    expect(working({ loading: true })).toBe(true);
-    expect(working({ agentBusy: true })).toBe(true);
-    expect(working({ runs: [run({ status: "running" })] })).toBe(true);
-    expect(working({ runs: [run({ status: "queued" })] })).toBe(true);
-    // A task whose worker stopped, and finished or failed tasks, are not work.
-    expect(working({ runs: [run({ status: "running", interrupted: true })] })).toBe(false);
-    expect(working({ runs: [run({ status: "ready" }), run({ status: "failed" })] })).toBe(
-      false
-    );
-  });
-
-  it("a stopped task is reported as stopped, a finished one as waiting for review", () => {
-    const texts = deriveAgentActivity(
-      input({
-        runs: [
-          run({ status: "ready", updatedAt: ago(1) }),
-          run({ status: "running", interrupted: true, updatedAt: ago(2) }),
-        ],
-      })
-    ).events.map((event) => event.text);
-    expect(texts).toEqual([
-      "Finished a research task; it waits for your review",
-      "A research task stopped before it finished",
-    ]);
-  });
-
-  it("waiting is every tool that needs the founder, and a working tool is said once", () => {
-    const activity = deriveAgentActivity(
-      input({
-        agentBusy: true,
-        tools: [
-          {
-            id: "trial-kit",
-            title: "Trial invitation",
-            status: { text: "Working", attention: true },
-          },
-          {
-            id: "daily-research",
-            title: "Daily search",
-            status: { text: "Ready for your review", attention: true },
-          },
-          {
-            id: "scheduled-publishing",
-            title: "Scheduled posting",
-            status: { text: "Not connected", attention: false },
-          },
-          { title: "Agent tools", status: { text: "Setup needed", attention: true } },
-        ],
-      })
-    );
-    expect(activity.working).toBe(true);
-    expect(activity.waiting).toEqual([
-      { id: "daily-research", title: "Daily search", status: "Ready for your review" },
-      { title: "Agent tools", status: "Setup needed" },
-    ]);
   });
 });

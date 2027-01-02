@@ -6,7 +6,11 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import type { GrowthAgentControls } from "@/hooks/useGrowthAgent";
 import { AgentCenter } from "@/components/app/agent/AgentCenter";
-import type { StandingMissionHandle } from "@/lib/agentInbox";
+import {
+  agentCenterInput,
+  homeAgentSummary,
+  type StandingMissionHandle,
+} from "@/lib/agentInbox";
 import { FailuresCard } from "@/components/app/results/FailuresCard";
 import { TodayTab } from "@/components/app/results/TodayTab";
 import { WeeklyTaskCard } from "@/components/app/results/WeeklyTaskCard";
@@ -48,7 +52,7 @@ import {
   type NextMove,
 } from "@/lib/nextMove";
 import { toSurface, type LegacySurface, type Surface } from "@/lib/appNav";
-import { deriveAgentActivity, deriveWeekFigures } from "@/lib/home";
+import { deriveWeekFigures } from "@/lib/home";
 import { activeRound } from "@/lib/round";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { checkpointExplainer, latestRelevantExperiment } from "@/lib/execution";
@@ -101,6 +105,7 @@ function ResultsWorkspace({
   posted,
   onTogglePosted,
   onRegenerate,
+  onProposeRewrite,
   onUpdatePost,
   onUpdateStrategy,
   onUpdateRecommendation,
@@ -158,6 +163,11 @@ function ResultsWorkspace({
   posted: Record<string, boolean>;
   onTogglePosted: (id: string) => void;
   onRegenerate: (platformId: string) => void;
+  /**
+   * One request for a rewrite of a channel's drafts. It changes nothing: the
+   * drafts come back for the founder to compare. Null: refused, said elsewhere.
+   */
+  onProposeRewrite: (platformId: string) => Promise<PlatformPost[] | null | undefined>;
   onUpdatePost: (platformId: string, idx: number, patch: Partial<PlatformPost>) => void;
   onUpdateStrategy: (patch: Partial<MarketingStrategy>) => void;
   onUpdateRecommendation: (
@@ -323,6 +333,60 @@ function ResultsWorkspace({
     ? allMoves(decision).find((item) => item.id === focusedMoveId)
     : undefined;
   const move = focusedMove ?? decision.primary;
+  // Home's "Agent activity" reads the Agent surface's own projections.
+  const activity = useMemo(
+    () =>
+      homeAgentSummary(
+        agentCenterInput({
+          decision,
+          launchDate,
+          strategy,
+          result,
+          workspace,
+          profile,
+          facts,
+          memory,
+          productUrl,
+          analysisReceipt,
+          demo,
+          runs: agentRuns,
+          runsChecked: agentChecked,
+          planLoading: loading,
+          planMessage: loadingMessage,
+          roundDrafting: round.drafting,
+          contactsDrafting: outreach.drafting,
+          taskPlanning: weeklyTask.planning,
+          researchBusy: growthAgent.busy,
+          mission: standingMission,
+        }),
+        now,
+        move.id
+      ),
+    [
+      decision,
+      launchDate,
+      strategy,
+      result,
+      workspace,
+      profile,
+      facts,
+      memory,
+      productUrl,
+      analysisReceipt,
+      demo,
+      agentRuns,
+      agentChecked,
+      loading,
+      loadingMessage,
+      round.drafting,
+      outreach.drafting,
+      weeklyTask.planning,
+      growthAgent.busy,
+      standingMission,
+      now,
+      move.id,
+    ]
+  );
   const moveAction =
     move.target.surface === "today" && "action" in move.target
       ? move.target.action
@@ -374,34 +438,6 @@ function ResultsWorkspace({
     saved: demo || Boolean(projectId),
   });
   const week = useMemo(() => deriveWeekFigures(workspace, now), [workspace, now]);
-  // Home's "Agent activity": real records and what waits, nothing else.
-  const activity = deriveAgentActivity({
-    strategy,
-    result,
-    workspace,
-    runs: growthAgent.runs,
-    loading,
-    agentBusy: growthAgent.busy,
-    tools:
-      tools.agentTools === "ready"
-        ? [...tools.today, ...tools.agent].map((row) => ({
-            ...row,
-            status: toolStatuses[row.id],
-          }))
-        : [
-            ...tools.today.map((row) => ({ ...row, status: toolStatuses[row.id] })),
-            {
-              title: "Agent tools",
-              status: {
-                text:
-                  tools.agentTools === "needs-setup"
-                    ? "Setup needed"
-                    : "Save the project first",
-                attention: true,
-              },
-            },
-          ],
-  });
   /**
    * Opens the Agent surface and lands on what was asked for: a tool row
    * (opened), or the setup card when the agent tools are not set up yet.
@@ -1038,7 +1074,6 @@ function ResultsWorkspace({
           exampleStrip={exampleStrip}
           week={week}
           activity={activity}
-          onOpenTool={openTool}
           update={
             // Read-only: there is nothing to start, so the entry is not offered.
             !onRefused && tools.today.some((row) => row.id === "round")
@@ -1101,7 +1136,14 @@ function ResultsWorkspace({
               postIdx
             );
           }}
-          onRegenerate={demo ? () => demoOnlyNotice("Regeneration") : onRegenerate}
+          onProposeRewrite={
+            demo
+              ? () => {
+                  demoOnlyNotice("A rewrite");
+                  return Promise.resolve(null);
+                }
+              : onProposeRewrite
+          }
           onUpdatePost={onUpdatePost}
           primaryContent={primaryContent}
           primaryRecommendation={
@@ -1120,13 +1162,6 @@ function ResultsWorkspace({
           notice={notice}
           onDismissNotice={() => setNotice(null)}
           recordEditor={recordEditor}
-          onAskExperiment={(experiment) => {
-            if (demo) return demoOnlyNotice("Copilot");
-            onAskCopilot(
-              `For my live ${experiment.platformName} post, tell me exactly what to look for at the next check and how each number changes what I do next. Do not invent results.`,
-              experiment.platformId
-            );
-          }}
           onRecordEarly={(experiment) =>
             setOutcomeFor({ experimentId: experiment.id, checkpoint: "manual" })
           }

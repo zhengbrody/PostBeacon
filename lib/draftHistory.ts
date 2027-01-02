@@ -27,7 +27,7 @@ export interface UndoPlan {
 const REPLACEMENT_LABEL: Record<DraftReplacement["cause"], string> = {
   edit: "Edit saved.",
   opening: "Opening changed.",
-  rewrite: "This draft was rewritten.",
+  rewrite: "You are using the rewrite.",
   "new-version": "A new version was added and selected.",
   "discarded-edit": "Your unsaved edit was closed.",
 };
@@ -71,4 +71,22 @@ export function undoPlan(replacement: DraftReplacement): UndoPlan {
     })),
     ...(replacement.unsaved ? { reopenEdit: replacement.unsaved } : {}),
   };
+}
+
+/**
+ * The rewrite offered for the draft on screen: the answer's draft at the same
+ * place, or its first one. Undefined when nothing usable arrived or the text
+ * is the draft's own.
+ */
+export function pickProposal(
+  posts: PlatformPost[],
+  postIdx: number,
+  current: Pick<PlatformPost, "hook" | "body">
+): Pick<PlatformPost, "hook" | "body"> | undefined {
+  const next = posts[postIdx] ?? posts[0];
+  if (!next || typeof next.hook !== "string" || typeof next.body !== "string")
+    return undefined;
+  if (!`${next.hook}${next.body}`.trim()) return undefined;
+  if (next.hook === current.hook && next.body === current.body) return undefined;
+  return { hook: next.hook, body: next.body };
 }

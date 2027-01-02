@@ -93,6 +93,7 @@ const baseProps = (): Props => ({
   onToggleEmailReminders: vi.fn(),
   onTogglePosted: vi.fn(),
   onRegenerate: vi.fn(),
+  onProposeRewrite: vi.fn(),
   onUpdatePost: vi.fn(),
   onUpdateStrategy: vi.fn(),
   onUpdateRecommendation: vi.fn(),
@@ -266,7 +267,7 @@ describe("one next move on every surface (X posted 30h ago, 24h target reached)"
     expect(text).toContain(
       "The 24h check is a first signal; the 72h check is the one that decides what to do next."
     );
-    expect(ui.buttons("I published it")).toEqual([]);
+    expect(ui.buttons("I already posted this")).toEqual([]);
     // The one optional action while waiting is on the card, not in a list.
     expect(ui.buttons("Add a note before the 72h check")).toHaveLength(1);
     await ui.click("Add a note before the 72h check");
@@ -394,7 +395,7 @@ describe("a draft the truth check blocks", () => {
     const ui = await mount({ result: blocked });
     expect(ui.visibleText()).toContain("Fix this draft before you post it");
     expect(ui.visibleText()).not.toContain("Truth check passed");
-    const publish = ui.buttons("I published it");
+    const publish = ui.buttons("I already posted this");
     expect(publish.length).toBeGreaterThan(0);
     for (const item of publish) expect(item.disabled).toBe(true);
     expect(ui.button("Copy draft").disabled).toBe(true);
@@ -418,7 +419,7 @@ describe("a project saved by a newer build (read-only)", () => {
     expect(ui.container.querySelector('h3[id="home-task"]')?.textContent).toBe(
       "Your next post is ready"
     );
-    await ui.click("I published it");
+    await ui.click("I already posted this");
     // The publish dialog does not open at all.
     expect(ui.buttons("Record this post")).toEqual([]);
     expect(ui.container.querySelector('[role="dialog"]')).toBeNull();
@@ -449,7 +450,7 @@ describe("a project saved by a newer build (read-only)", () => {
 
   it("is an ordinary workspace without the flag", async () => {
     const ui = await mount({ demo: false });
-    await ui.click("I published it");
+    await ui.click("I already posted this");
     await ui.click("Record this post");
     expect(ui.props.onPublishExperiment).toHaveBeenCalledTimes(1);
     expect(ui.visibleText()).not.toContain("read-only");

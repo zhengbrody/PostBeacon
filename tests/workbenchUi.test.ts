@@ -29,6 +29,7 @@ const B: PlatformPost = {
   body: "Review one sample job.",
 };
 const BLOCKED = "Trusted by 90000 users. Try [insert URL].";
+const FRESH = { ...A, hook: "Cron jobs fail silently.", body: "Review a job." };
 
 let cleanup: (() => Promise<void>) | undefined;
 afterEach(async () => {
@@ -37,7 +38,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function mount(patch: Partial<Props> = {}, refuseRewrite = false) {
+/** What the page answers a rewrite request with; the test settles it by hand. */
+type Rewrite = PlatformPost[] | null | undefined;
+
+async function mount(patch: Partial<Props> = {}) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
   document.body.append(container);
@@ -49,10 +53,10 @@ async function mount(patch: Partial<Props> = {}, refuseRewrite = false) {
     posted: {},
     loading: false,
     onUpdatePost: vi.fn(),
-    onRegenerate: vi.fn(),
+    onProposeRewrite: vi.fn(),
     onPublish: vi.fn(),
     onAskCopilot: vi.fn(),
-    onOpenLibrary: vi.fn(),
+    onOpenCampaigns: vi.fn(),
     ...patch,
   };
   const render = async (next: Partial<Props> = {}) => {
@@ -60,13 +64,13 @@ async function mount(patch: Partial<Props> = {}, refuseRewrite = false) {
     await act(async () => root.render(createElement(InlinePostWorkbench, props)));
   };
   await render();
-  // The page sets `loading` in the same turn as the press, as the real hook does.
-  vi.mocked(props.onRegenerate).mockImplementation(() => {
-    if (!refuseRewrite) {
-      Object.assign(props, { loading: true });
-      root.render(createElement(InlinePostWorkbench, props));
-    }
-  });
+  let settle: (posts: Rewrite) => void = () => undefined;
+  vi.mocked(props.onProposeRewrite).mockImplementation(
+    () => new Promise<Rewrite>((resolve) => (settle = resolve))
+  );
+  const answer = async (posts: Rewrite) => {
+    await act(async () => settle(posts));
+  };
   cleanup = async () => {
     await act(async () => root.unmount());
     container.remove();
@@ -105,7 +109,18 @@ async function mount(patch: Partial<Props> = {}, refuseRewrite = false) {
     vi.mocked(props.onUpdatePost).mockClear();
     await render({ content: { ...props.content, posts } });
   };
-  return { container, props, render, buttons, button, click, type, text, applyUpdates };
+  return {
+    container,
+    props,
+    render,
+    buttons,
+    button,
+    click,
+    type,
+    text,
+    applyUpdates,
+    answer,
+  };
 }
 
 describe("card order", () => {
@@ -114,10 +129,10 @@ describe("card order", () => {
     const order = [
       ui.container.querySelector('[aria-label^="Draft for"]')!,
       ui.button("Review & open X ↗"),
-      ui.button("I published it →"),
+      ui.button("I already posted this"),
       ui.container.querySelector('[aria-label="Versions"]')!,
       ui.button("Improve⌄"),
-      ui.container.querySelector('ol[aria-label="Experiment progress"]')!,
+      ui.container.querySelector('ol[aria-label="Progress of this post"]')!,
       ui.button("Why this move⌄"),
     ];
     for (let index = 1; index < order.length; index += 1)
@@ -199,7 +214,7 @@ describe("editing in place", () => {
     await ui.click("Save");
     await ui.applyUpdates();
     expect(ui.button("Copy draft").disabled).toBe(true);
-    expect(ui.button("I published it →").disabled).toBe(true);
+    expect(ui.button("I already posted this").disabled).toBe(true);
     expect(ui.button("Open X / Twitter").disabled).toBe(true);
     expect(ui.buttons("Review & open X ↗")).toHaveLength(0);
     expect(ui.button("Repair issues with Copilot →")).toBeTruthy();
@@ -224,7 +239,7 @@ describe("versions", () => {
     await ui.click("Version B — Direct question");
     expect(ui.text()).toContain(B.body);
     expect(onSelectDraft).toHaveBeenLastCalledWith("twitter", 1);
-    await ui.click("I published it →");
+    await ui.click("I already posted this");
     expect(ui.props.onPublish).toHaveBeenCalledWith("twitter", 1);
   });
 
@@ -297,11 +312,11 @@ describe("improve", () => {
       "Remove AI tells from draft 1 without changing any factual claim.",
       0
     );
-    expect(ui.props.onRegenerate).not.toHaveBeenCalled();
+    expect(ui.props.onProposeRewrite).not.toHaveBeenCalled();
     expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
   });
 
-  it("two presses of Rewrite spend one request; a rewrite can be restored", async () => {
+  it("two presses of Rewrite spend one request, and the answer replaces nothing", async () => {
     const ui = await mount();
     await ui.click("Improve⌄");
     const rewrite = ui.button("Rewrite this draft");
@@ -311,45 +326,106 @@ describe("improve", () => {
     });
     expect(ui.button("Rewriting…").disabled).toBe(true);
     await act(async () => ui.button("Rewriting…").click());
-    expect(ui.props.onRegenerate).toHaveBeenCalledTimes(1);
+    expect(ui.props.onProposeRewrite).toHaveBeenCalledTimes(1);
 
-    const fresh = { ...A, hook: "Cron jobs fail silently.", body: "Review a job." };
-    await ui.render({
-      loading: false,
-      content: { ...ui.props.content, posts: [fresh, B] },
-    });
-    expect(ui.text()).toContain("This draft was rewritten.");
-    expect(ui.text()).toContain(
+    await ui.answer([FRESH, B]);
+    const proposed = ui.container.querySelector('[aria-label="Proposed rewrite"]')!;
+    expect(proposed.textContent).toContain("Nothing is replaced until you choose it.");
+    expect(proposed.textContent).toContain(
       "Opening changed from a first-person story to a direct problem statement."
     );
-    expect(ui.text()).toContain(A.body);
-    await ui.click("Restore the previous draft");
+    // Both texts are on screen, and the plan still holds the founder's own.
+    expect(proposed.textContent).toContain(A.body);
+    expect(proposed.textContent).toContain(FRESH.body);
+    expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
+    const draft = ui.container.querySelector('[aria-label^="Draft for"]')!;
+    expect(draft.textContent).toContain(A.hook);
+  });
+
+  it("'Use this version' writes the rewrite, and one Undo brings the draft back", async () => {
+    const ui = await mount();
+    await ui.click("Improve⌄");
+    await ui.click("Rewrite this draft");
+    await ui.answer([FRESH, B]);
+    await ui.click("Use this version");
     expect(ui.props.onUpdatePost).toHaveBeenCalledTimes(1);
     expect(ui.props.onUpdatePost).toHaveBeenCalledWith("twitter", 0, {
+      hook: FRESH.hook,
+      body: FRESH.body,
+    });
+    // The page hands the changed plan back: the proposal is gone, Undo is offered.
+    await ui.render({ content: { ...ui.props.content, posts: [{ ...A, ...FRESH }, B] } });
+    expect(ui.container.querySelector('[aria-label="Proposed rewrite"]')).toBeNull();
+    expect(ui.text()).toContain("You are using the rewrite.");
+    await ui.click("Undo");
+    expect(ui.props.onUpdatePost).toHaveBeenLastCalledWith("twitter", 0, {
       hook: A.hook,
       body: A.body,
       hookVariants: A.hookVariants,
     });
+    expect(ui.props.onProposeRewrite).toHaveBeenCalledTimes(1);
+  });
+
+  it("'Keep mine' discards the rewrite and writes nothing", async () => {
+    const ui = await mount();
+    await ui.click("Improve⌄");
+    await ui.click("Rewrite this draft");
+    await ui.answer([FRESH, B]);
+    await ui.click("Keep mine");
+    expect(ui.container.querySelector('[aria-label="Proposed rewrite"]')).toBeNull();
+    expect(ui.text()).toContain("Kept yours. The rewrite was discarded.");
+    expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
+    expect(ui.text()).not.toContain("Undo");
+  });
+
+  it("the truth check reads the rewrite before it can be chosen", async () => {
+    const ui = await mount();
+    await ui.click("Improve⌄");
+    await ui.click("Rewrite this draft");
+    await ui.answer([{ ...A, hook: "A new way.", body: BLOCKED }, B]);
+    const proposed = ui.container.querySelector('[aria-label="Proposed rewrite"]')!;
+    expect(proposed.querySelector('[role="alert"]')).not.toBeNull();
+    expect(proposed.textContent).toContain("The rewrite does not pass the truth check.");
+    // The founder's own draft is still the one that can be copied.
+    expect(ui.button("Copy draft").disabled).toBe(false);
+    expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
+  });
+
+  it("a rewrite for a draft that changed meanwhile is dropped", async () => {
+    const ui = await mount();
+    await ui.click("Improve⌄");
+    await ui.click("Rewrite this draft");
+    await ui.render({
+      content: { ...ui.props.content, posts: [{ ...A, body: "Edited elsewhere." }, B] },
+    });
+    await ui.answer([FRESH, B]);
+    expect(ui.container.querySelector('[aria-label="Proposed rewrite"]')).toBeNull();
+    expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
   });
 
   it("a rewrite that brings nothing keeps the draft and offers Retry", async () => {
     const ui = await mount();
     await ui.click("Improve⌄");
     await ui.click("Rewrite this draft");
-    await ui.render({ loading: false });
+    await ui.answer([]);
     expect(ui.text()).toContain("No new draft arrived. Your draft is unchanged.");
     expect(ui.text()).toContain(A.body);
     expect(ui.props.onUpdatePost).not.toHaveBeenCalled();
     await ui.click("Retry");
-    expect(ui.props.onRegenerate).toHaveBeenCalledTimes(2);
+    expect(ui.props.onProposeRewrite).toHaveBeenCalledTimes(2);
+    // The same text back is not a new draft either.
+    await ui.answer([A, B]);
+    expect(ui.text()).toContain("No new draft arrived. Your draft is unchanged.");
   });
 
   it("a rewrite the page refuses (the example) leaves the button ready", async () => {
-    const ui = await mount({}, true);
+    const ui = await mount();
     await ui.click("Improve⌄");
     await ui.click("Rewrite this draft");
+    await ui.answer(null);
     expect(ui.button("Rewrite this draft").disabled).toBe(false);
     expect(ui.text()).not.toContain("No new draft arrived");
+    expect(ui.container.querySelector('[aria-label="Proposed rewrite"]')).toBeNull();
   });
 
   it("an opening already written is swapped without a request, and undone", async () => {
@@ -461,24 +537,31 @@ describe("after the founder recorded the post", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
-    const onRecordEarly = vi.fn();
+    const onOpen = vi.fn();
     await act(async () =>
       root.render(
-        createElement(PublishedPostCard, { experiment: value, now: at, onRecordEarly })
+        createElement(PublishedPostCard, {
+          experiment: value,
+          now: at,
+          early: { label: "Add a note before the 24h check", onOpen },
+        })
       )
     );
     cleanup = async () => {
       await act(async () => root.unmount());
       container.remove();
     };
-    return { container, onRecordEarly };
+    return { container, onOpen };
   };
 
   it("says where, when the first check comes and what to watch for; no second publish", async () => {
     const ui = await show(experiment());
     const text = ui.container.textContent ?? "";
     expect(text).toContain("Published on X / Twitter");
-    expect(text).toContain("We’ll check the first results tomorrow at");
+    expect(text).toContain("The 24h check opens tomorrow at");
+    // PostBeacon measures nothing: the card does not say it will check anything.
+    expect(text).toContain("You enter what you see; nothing is measured for you.");
+    expect(text).not.toMatch(/we.ll check/i);
     expect(text).toContain("What to watch for");
     expect(text).toContain("Replies from solo developers who run cron jobs");
     expect(text).toContain("Signups / installs: the number your goal is read by");
@@ -486,9 +569,11 @@ describe("after the founder recorded the post", () => {
     expect(text).not.toMatch(/publish(ed)? it|Copy draft|post it again/i);
     expect(ui.container.querySelector("a")).toBeNull();
     const buttons = [...ui.container.querySelectorAll("button")];
-    expect(buttons.map((node) => node.textContent)).toEqual(["Add an early result"]);
+    expect(buttons.map((node) => node.textContent)).toEqual([
+      "Add a note before the 24h check",
+    ]);
     await act(async () => buttons[0].click());
-    expect(ui.onRecordEarly).toHaveBeenCalledTimes(1);
+    expect(ui.onOpen).toHaveBeenCalledTimes(1);
   });
 
   it("links the post only through the safe tracked-URL rule", async () => {
