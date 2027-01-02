@@ -27,7 +27,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@0h"
     },
     {
       "id": "audience",
@@ -36,7 +36,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@0h"
     },
     {
       "id": "f-stress",
@@ -44,7 +44,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@0h"
     },
     {
       "id": "conversionGoal",
@@ -53,7 +53,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@0h"
     },
     {
       "id": "f-pricing",
@@ -62,7 +62,7 @@
       "sourceType": "model",
       "status": "unknown",
       "confidence": 0,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@0h"
     },
     {
       "id": "f-account",
@@ -71,7 +71,7 @@
       "sourceType": "model",
       "status": "unknown",
       "confidence": 0,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@0h"
     }
   ],
   "analysisReceipt": null,
@@ -82,9 +82,9 @@
       {
         "platformId": "twitter",
         "platformName": "X / Twitter",
-        "score": 60,
-        "priority": "medium",
-        "rationale": "Chosen by the test scenario, not by a ranking. No audience size or reach is claimed.",
+        "score": 0,
+        "priority": "low",
+        "rationale": "Chosen by the test scenario, not by a ranking. No score was computed (it shows as 0), and no audience size or reach is claimed.",
         "angle": "Run one scenario on a sample portfolio and say what was missing.",
         "bestMove": "Post the three-part thread, then message people you already know.",
         "provenance": "inferred",
@@ -138,7 +138,7 @@
         "angle": "Run one scenario on a sample portfolio and say what was missing.",
         "variant": "What would a steep market decline do to a portfolio?\nMindMarket now has an interactive portfolio stress test: choose a sample portfolio, adjust the market decline scenario, and run it.",
         "hypothesis": "Fictional test data: people who think about portfolio risk will run one scenario.",
-        "publishedAt": "2027-01-04T09:00:00.000Z",
+        "publishedAt": "@0h",
         "status": "live",
         "postIdx": 0,
         "outcomes": [],
@@ -161,7 +161,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@0h"
             },
             {
               "id": "audience",
@@ -171,7 +171,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@0h"
             },
             {
               "id": "f-stress",
@@ -181,7 +181,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@0h"
             },
             {
               "id": "conversionGoal",
@@ -191,7 +191,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@0h"
             },
             {
               "id": "f-pricing",
@@ -201,7 +201,7 @@
               "status": "unknown",
               "sourceType": "model",
               "confidence": 0,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@0h"
             },
             {
               "id": "f-account",
@@ -211,7 +211,7 @@
               "status": "unknown",
               "sourceType": "model",
               "confidence": 0,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@0h"
             }
           ],
           "draft": {
@@ -249,18 +249,18 @@
         "audience": "Individual investors who want to understand portfolio risk",
         "tryAction": "Choose a sample portfolio, adjust the market decline scenario and run it",
         "question": "Which scenario did you want to set that the demo did not offer?",
-        "createdAt": "2027-01-04T09:00:00.000Z",
-        "updatedAt": "2027-01-04T09:00:00.000Z",
+        "createdAt": "@0h",
+        "updatedAt": "@0h",
         "invitation": {
           "directMessage": "I added an interactive portfolio stress test to MindMarket (https://mindmarket.app). You choose a sample portfolio and adjust the market decline scenario. If you have a few minutes, would you run one scenario? Which scenario did you want to set that the demo did not offer?",
           "source": "founder",
           "factIds": [],
           "followUp": "No rush on this. The stress test demo is still there if you want a look, and it is fine to skip it."
         },
-        "confirmedAt": "2027-01-04T09:00:00.000Z",
+        "confirmedAt": "@0h",
         "frozenFacts": [],
         "handoff": {
-          "sentAt": "2027-01-04T09:00:00.000Z"
+          "sentAt": "@0h"
         }
       }
     ],
@@ -273,15 +273,15 @@
         "need": "Fictional test data: said they want to see how a portfolio behaves when markets fall.",
         "origin": "founder",
         "status": "sent",
-        "createdAt": "2027-01-04T09:00:00.000Z",
-        "updatedAt": "2027-01-04T09:00:00.000Z",
+        "createdAt": "@0h",
+        "updatedAt": "@0h",
         "message": "I added an interactive portfolio stress test to MindMarket (https://mindmarket.app). You choose a sample portfolio and adjust the market decline scenario. If you have a few minutes, would you run one scenario? Which scenario did you want to set that the demo did not offer?",
         "messageSource": "founder",
-        "sentAt": "2027-01-04T09:00:00.000Z",
+        "sentAt": "@0h",
         "invitedRound": {
           "roundId": "round-1",
           "change": "Interactive portfolio stress testing with selectable sample portfolios and adjustable market decline scenarios.",
-          "at": "2027-01-04T09:00:00.000Z"
+          "at": "@0h"
         }
       }
     ]

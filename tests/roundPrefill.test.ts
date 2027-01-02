@@ -1,5 +1,6 @@
 // M30.4 — what the update form fills in from existing state, and what it asks.
 import { describe, expect, it } from "vitest";
+import { deriveWeekFigures } from "@/lib/home";
 import { ROUND_AVAILABILITY_LABEL, ROUND_LIMITS, applyRoundCommand } from "@/lib/round";
 import {
   ROUND_SITUATIONS,
@@ -381,6 +382,59 @@ describe("built is not public", () => {
       ok: false,
       refusal: "This change is not public yet, so it cannot be posted about.",
     });
+  });
+});
+
+describe("what the machine itself refuses and counts (M30.4 review)", () => {
+  const start = (workspace: Partial<WorkspaceState>, originTaskId: string) =>
+    applyRoundCommand(
+      ws(workspace),
+      {
+        type: "start",
+        id: "r",
+        at: AT,
+        change: "The dashboard shows failed jobs.",
+        availability: "public",
+        audience: "Developers",
+        tryAction: "Open it",
+        question: "Was it clear?",
+        originTaskId,
+      },
+      { facts: [], profile, contextKey: "k" }
+    );
+
+  it.each(["proposed", "building", "verifying"] as const)(
+    "a round cannot announce the current task while it is only %s",
+    (status) => {
+      const task = verified({ status, evidence: undefined, verifiedAt: undefined });
+      expect(start({ weeklyTask: task }, "task-1")).toEqual({
+        ok: false,
+        refusal: "Only a task you marked verified can be announced from here.",
+      });
+    }
+  );
+
+  it("the same task, once verified, is accepted as the origin", () => {
+    const result = start({ weeklyTask: verified() }, "task-1");
+    if (!result.ok) throw new Error(result.refusal);
+    expect(result.next.rounds?.[0].origin).toMatchObject({
+      kind: "weekly-task",
+      taskId: "task-1",
+    });
+  });
+
+  it("a confirmed invitation nobody has posted or sent is not counted as published", () => {
+    const now = new Date(Date.parse(AT) + 3_600_000);
+    const confirmed = round({ status: "confirmed", archivedAt: undefined });
+    expect(deriveWeekFigures(ws({ rounds: [confirmed] }), now).published).toBe(0);
+    expect(
+      deriveWeekFigures(ws({ rounds: [{ ...confirmed, handoff: { sentAt: AT } }] }), now)
+        .published
+    ).toBe(1);
+    expect(
+      deriveWeekFigures(ws({ rounds: [{ ...confirmed, handoff: { postedAt: AT } }] }), now)
+        .published
+    ).toBe(1);
   });
 });
 

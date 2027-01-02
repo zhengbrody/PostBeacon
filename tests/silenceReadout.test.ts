@@ -8,6 +8,7 @@ import {
   silenceReadout,
   type SilenceReadout,
 } from "@/lib/silenceReadout";
+import { outcomeSignal } from "@/lib/successContract";
 import { verdictFor } from "@/lib/today";
 import type {
   Experiment,
@@ -144,7 +145,7 @@ describe("silenceReadout: a post", () => {
     );
     expect(readout.cannotRuleOut).toEqual(["call-to-action", "entry", "evidence"]);
     expect(readout.recorded).toBe(
-      "You recorded zero signups / installs. 12 people followed the link."
+      "You recorded zero signups / installs. 12 clicks or visits were recorded."
     );
     expect(readout.causes.find((item) => item.cause === "reach")?.state).toBe(
       "less-likely"
@@ -248,10 +249,124 @@ describe("silenceReadout: a post", () => {
     ).toBe("wait-for-check");
   });
 
-  it("works without a goal: the judged numbers are named generally", () => {
-    const readout = read(silenceReadout(post([outcome("72h", { replies: 0 })], false)));
-    expect(readout.recorded).toBe("You recorded zero qualified replies / conversations.");
-    expect(readout.reach).toBe("unknown");
+  it("is silent for an experiment from before there was a goal: its old advice stands alone", () => {
+    const legacy = post([outcome("72h", { replies: 0 })], false);
+    expect(legacy.outcomes[0].verdict?.advice).toContain("Consider stopping this channel");
+    expect(silenceReadout(legacy)).toBeUndefined();
+    expect(
+      silenceReadout(post([outcome("24h", { replies: 0, impressions: 900 })], false))
+    ).toBeUndefined();
+  });
+
+  describe("the number the founder is judged by is a response, whatever its kind", () => {
+    const goal = (primarySignal: SuccessContract["primarySignal"]): SuccessContract => ({
+      primaryGoal: "goal",
+      primarySignal,
+      minimumResult: 5,
+      evaluationWindow: "72h",
+    });
+    const judgedBy = (
+      primarySignal: SuccessContract["primarySignal"],
+      values: Partial<Outcome>
+    ) => {
+      const successContract = goal(primarySignal);
+      const item = outcome("72h", values);
+      const verdict = verdictFor(item, {
+        platformName: "X / Twitter",
+        angle: "a",
+        successContract,
+      });
+      return { ...post([]), successContract, outcomes: [{ ...item, verdict }] };
+    };
+
+    it.each([
+      ["clicks", { clicks: 12, signups: 0 }],
+      ["impressions", { impressions: 900, replies: 0 }],
+      ["visits", { visits: 6 }],
+    ] as const)("a reached %s target has no silence note", (signal, values) => {
+      const experiment = judgedBy(signal, values);
+      expect(experiment.outcomes[0].verdict).toMatchObject({
+        assessment: "target-reached",
+      });
+      expect(silenceReadout(experiment)).toBeUndefined();
+    });
+
+    it("a positive number below the target is still a response", () => {
+      expect(silenceReadout(judgedBy("clicks", { clicks: 2, signups: 0 }))).toBeUndefined();
+    });
+
+    it("a zero entered for a views or clicks goal is an observed zero, not an absent number", () => {
+      const views = read(silenceReadout(judgedBy("impressions", { impressions: 0 })));
+      expect(views.observation).toBe("observed-zero");
+      expect(views.recorded).toContain("You recorded zero qualified impressions.");
+      expect(everySentence(views)).not.toContain("not entered");
+      const clicks = read(silenceReadout(judgedBy("clicks", { clicks: 0 })));
+      expect(clicks.recorded).toContain("You recorded zero qualified visits / clicks.");
+    });
+
+    it("no state pairs a positive read with a note, or calls an entered number absent", () => {
+      const signals = [
+        "impressions",
+        "replies",
+        "clicks",
+        "signups",
+        "visits",
+        "repoVisits",
+        "custom",
+      ] as const;
+      const pick = <T>(items: readonly T[]) => items;
+      let states = 0;
+      let notes = 0;
+      for (const signal of signals)
+        for (const checkpoint of ["24h", "72h"] as const)
+          for (const impressions of pick([undefined, 0, 50, 5000]))
+            for (const clicks of pick([undefined, 0, 7]))
+              for (const replies of pick([undefined, 0, 4]))
+                for (const signups of pick([undefined, 0, 2]))
+                  for (const own of pick([undefined, 0, 6])) {
+                    states += 1;
+                    const values: Partial<Outcome> = {
+                      ...(impressions === undefined ? {} : { impressions }),
+                      ...(clicks === undefined ? {} : { clicks }),
+                      ...(replies === undefined ? {} : { replies }),
+                      ...(signups === undefined ? {} : { signups }),
+                      ...(own === undefined
+                        ? {}
+                        : signal === "visits" ||
+                            signal === "repoVisits" ||
+                            signal === "custom"
+                          ? { [signal]: own }
+                          : {}),
+                    };
+                    const successContract = goal(signal);
+                    const item = outcome(checkpoint, values);
+                    const verdict = verdictFor(item, {
+                      platformName: "X",
+                      angle: "a",
+                      successContract,
+                    });
+                    const experiment = {
+                      ...post([]),
+                      successContract,
+                      outcomes: [{ ...item, verdict }],
+                    };
+                    const readout = silenceReadout(experiment);
+                    if (!readout) continue;
+                    notes += 1;
+                    expect(["supported", "promising"]).not.toContain(verdict.call);
+                    expect(["target-reached", "improved"]).not.toContain(
+                      verdict.assessment
+                    );
+                    const primary = outcomeSignal(item, signal);
+                    expect(primary === undefined || primary === 0).toBe(true);
+                    if (primary !== undefined)
+                      expect(everySentence(readout)).not.toContain("not entered");
+                    if (readout.observation === "not-measured")
+                      expect(primary).toBeUndefined();
+                  }
+      expect(states).toBe(4536);
+      expect(notes).toBeGreaterThan(500);
+    });
   });
 
   it("never calls the product, the post or the founder a failure", () => {

@@ -97,10 +97,42 @@ const draftOf = (s: FlowState) => ({
   workspace: s.workspace,
   memory: s.memory,
 });
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const RELATIVE = /^@(-?\d+)h$/;
+const HOUR_MS = 3_600_000;
+const mapStrings = (value: unknown, change: (text: string) => string): unknown =>
+  typeof value === "string"
+    ? change(value)
+    : Array.isArray(value)
+      ? value.map((item) => mapStrings(item, change))
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, mapStrings(item, change)])
+          )
+        : value;
+/**
+ * A stage file holds no date: every time is written as whole hours before the
+ * stage's own moment ("@-73h"), so a stage is coherent whenever it is loaded.
+ * scripts/mindmarket-fixture.mjs turns them into real times; a raw file pasted
+ * by hand has no valid date to be subtly wrong about.
+ */
+const relative = (draft: unknown, nowMs: number) =>
+  mapStrings(draft, (text) => {
+    if (!ISO.test(text)) return text;
+    const hours = (Date.parse(text) - nowMs) / HOUR_MS;
+    if (!Number.isInteger(hours) || hours > 0)
+      throw new Error(`Not a whole past hour: ${text}`);
+    return `@${hours}h`;
+  });
+const absolute = (draft: unknown, nowMs: number) =>
+  mapStrings(draft, (text) => {
+    const match = RELATIVE.exec(text);
+    return match ? new Date(nowMs + Number(match[1]) * HOUR_MS).toISOString() : text;
+  });
 const stage = (name: string, s: FlowState) =>
-  expect(`${JSON.stringify(draftOf(s), null, 2)}\n`).toMatchFileSnapshot(
-    `./fixtures/mindmarket-${name}.json`
-  );
+  expect(
+    `${JSON.stringify(relative(draftOf(s), Date.now()), null, 2)}\n`
+  ).toMatchFileSnapshot(`./fixtures/mindmarket-${name}.json`);
 
 /** One walk of the loop, as the example (nothing saved) or as a local draft. */
 function walk(demo: boolean) {
@@ -289,11 +321,16 @@ describe("the fixture itself", () => {
       ).toEqual([]);
   });
 
-  it("every stage file is a v14 draft the app loads as it is", () => {
+  it("every stage file holds no date, and becomes a v14 draft the app loads as it is", () => {
+    const now = Date.parse(at(500));
     for (const name of ["start", "posted", "after-72h", "second-loop", "silence"]) {
-      const raw = JSON.parse(
-        readFileSync(new URL(`./fixtures/mindmarket-${name}.json`, import.meta.url), "utf8")
+      const text = readFileSync(
+        new URL(`./fixtures/mindmarket-${name}.json`, import.meta.url),
+        "utf8"
       );
+      expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(text).not.toContain('"observed"');
+      const raw = absolute(JSON.parse(text), now) as Parameters<typeof migrateDraft>[0];
       const draft = migrateDraft(raw)!;
       expect(draft.schemaVersion).toBe(DRAFT_SCHEMA_VERSION);
       const loaded = flowReducer(initialFlowState, {
@@ -303,8 +340,12 @@ describe("the fixture itself", () => {
       });
       expect(loaded.step).toBe("results");
       // Nothing is dropped or repaired on the way in.
-      expect(loaded.workspace).toEqual(raw.workspace);
-      expect(JSON.stringify(raw)).not.toContain('"observed"');
+      expect(loaded.workspace).toEqual((raw as { workspace: unknown }).workspace);
+      // Loaded at any moment, what was posted counts in the week it is shown in.
+      const week = deriveWeekFigures(loaded.workspace, new Date(now));
+      expect(week.published).toBe(
+        { start: 0, posted: 2, "after-72h": 2, "second-loop": 2, silence: 1 }[name]
+      );
     }
   });
 

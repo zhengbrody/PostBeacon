@@ -1,4 +1,5 @@
 import { checkpointDueMs } from "./checkpoints";
+import { zeroWithUnknownReach } from "./resultLabels";
 import { signalLabel } from "./successContract";
 import type { Experiment, OutcomeCheckpoint, WorkspaceState } from "./types";
 import {
@@ -108,8 +109,9 @@ export function experimentLifecycle(exp: Experiment, now: Date): ExperimentLifec
   if (has72) {
     return {
       steps: stepsFor("learn", { measure: true, learn: learned }),
-      headline:
-        verdict?.assessment === "insufficient"
+      headline: zeroWithUnknownReach(verdict)
+        ? "72h recorded: zero, and reach is unknown"
+        : verdict?.assessment === "insufficient"
           ? "72h recorded, but the main number was not measured"
           : "The deciding result is in",
       detail: verdictDetail ?? "The final 72h result is recorded.",

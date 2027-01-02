@@ -501,6 +501,9 @@ function ResultsWorkspace({
     : activeExperiment && activeExperiment.outcomes.length > 0
       ? activeExperiment
       : undefined;
+  const followUpStep = followUpExperiment
+    ? afterResult(followUpExperiment, workspace, new Date())
+    : undefined;
 
   function requestPublish(platformId: string, requestedPostIdx?: number) {
     // A read-only project records nothing, so the dialog never opens.
@@ -1271,7 +1274,7 @@ function ResultsWorkspace({
                   memory.angles.find((item) => item.experimentId === followUpExperiment.id)
                     ?.evidenceState
                 }
-                step={afterResult(followUpExperiment, workspace, new Date())}
+                step={followUpStep}
                 openSignal={followUpOpen}
                 explain
                 strategy={strategy}
@@ -1294,6 +1297,9 @@ function ResultsWorkspace({
               workspace={workspace}
               strategy={strategy}
               decision={decision}
+              choiceFilled={
+                followUpStep?.stage === "decide" && followUpStep.recommended === "hook"
+              }
               onOpenMove={openMove}
             />
           </>

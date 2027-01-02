@@ -15,7 +15,7 @@ import {
   signalLabel,
 } from "./successContract";
 import { deriveAngleEvidence, measuredOutcome } from "./learningEvidence";
-import { callLabel, verdictLabel } from "./resultLabels";
+import { ZERO_UNSEEN_MARK, callLabel, verdictLabel } from "./resultLabels";
 import {
   draftExecutionKey,
   draftKeyFromPostTaskId,
@@ -406,7 +406,7 @@ export function verdictFor(
       return {
         call: "no-signal",
         assessment: "insufficient",
-        reason: `Zero ${label.toLowerCase()} at ${contract.evaluationWindow}, and nothing recorded shows that anyone saw the post. That says nothing about the angle or about demand.`,
+        reason: `Zero ${label.toLowerCase()} at ${contract.evaluationWindow}, and ${ZERO_UNSEEN_MARK}. That says nothing about the angle or about demand.`,
         advice: `Record what you can see on ${ctx.platformName} (views, upvotes, clicks or visits). If the reach cannot be known, send the same message to people you can reach directly before changing the angle.`,
         decidedAt: outcome.recordedAt,
       };

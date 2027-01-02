@@ -135,6 +135,12 @@ const states: Record<string, any> = {
   due: { workspace: ws([exp(25)]) },
   waiting: { workspace: ws([exp(30, [outcome("24h")])]) },
   recorded: { workspace: ws([exp(80, [outcome("24h"), outcome("72h")])]) },
+  // The deciding check recorded zero with no views: no follow-up is recommended.
+  silent: {
+    workspace: ws([
+      exp(80, [outcome("24h", { signups: 0 }), outcome("72h", { signups: 0 })]),
+    ]),
+  },
   round: { workspace: ws([], { rounds: [round] }), round: { ...idleRound(), round } },
   readonly: { readOnly: true },
   example: { demo: true },
@@ -198,6 +204,21 @@ describe("one filled button per screen", () => {
   it("on Results the follow-up choice is filled, the pointer to it is not", async () => {
     const { filled } = await show(states.recorded, "results");
     expect(filled).toEqual(["Same place, new opening · recommended"]);
+  });
+
+  it("with no recommended follow-up, Results' What next holds the filled button", async () => {
+    const home = await show(states.silent, "today");
+    expect(home.filled).toHaveLength(1);
+    await unmount?.();
+    const { container, filled } = await show(states.silent, "results");
+    expect(filled).toHaveLength(1);
+    const next = [...container.querySelectorAll("h2")].find(
+      (heading) => heading.textContent === "What next"
+    )!;
+    const button = next.parentElement!.querySelector("button")!;
+    expect(button.className).toContain("bg-accent-600 text-white");
+    expect(filled[0]).toBe(button.textContent);
+    expect(container.textContent).not.toContain("· recommended");
   });
 });
 

@@ -39,7 +39,23 @@ export function callLabel(call: ExperimentVerdict["call"]): string {
   return CALL_LABEL[call];
 }
 
+/**
+ * The words that mark one kind of "not enough to judge": a zero the founder
+ * saw, with no reach recorded beside it. The verdict's reason is built with
+ * them (lib/today.ts), so a stored verdict can be told apart from a number
+ * that was never measured without a new stored value.
+ */
+export const ZERO_UNSEEN_MARK = "nothing recorded shows that anyone saw the post";
+
+/** An observed zero with unknown reach: not the same as "not measured". */
+export function zeroWithUnknownReach(verdict: ExperimentVerdict | undefined): boolean {
+  return (
+    verdict?.assessment === "insufficient" && verdict.reason.includes(ZERO_UNSEEN_MARK)
+  );
+}
+
 export function verdictLabel(verdict: ExperimentVerdict): string {
+  if (zeroWithUnknownReach(verdict)) return "zero recorded, reach unknown";
   return verdict.assessment
     ? ASSESSMENT_LABEL[verdict.assessment]
     : CALL_LABEL[verdict.call];
@@ -66,6 +82,8 @@ export function memorySentence(input: {
     return "Counted as one result for this angle. One result is not proof.";
   if (input.verdict?.assessment === "invalidated")
     return "Not counted for or against this angle: you marked the test as not usable.";
+  if (zeroWithUnknownReach(input.verdict))
+    return "Not counted for or against this angle: zero was recorded, and nothing shows that anyone saw the post.";
   if (input.verdict?.assessment === "insufficient")
     return "Not counted for or against this angle: the main number was not measured.";
   if (!input.deciding)

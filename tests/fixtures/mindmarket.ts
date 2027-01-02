@@ -146,11 +146,12 @@ export const strategy: MarketingStrategy = {
     {
       platformId: X.id,
       platformName: X.name,
-      // Not scored by a model: the test scenario names X as the channel.
-      score: 60,
-      priority: "medium",
+      // The type needs a number. No score was computed, so it is 0 and the
+      // rationale says so: an invented figure would read as a ranking.
+      score: 0,
+      priority: "low",
       rationale:
-        "Chosen by the test scenario, not by a ranking. No audience size or reach is claimed.",
+        "Chosen by the test scenario, not by a ranking. No score was computed (it shows as 0), and no audience size or reach is claimed.",
       angle: "Run one scenario on a sample portfolio and say what was missing.",
       bestMove: "Post the three-part thread, then message people you already know.",
       provenance: "inferred",

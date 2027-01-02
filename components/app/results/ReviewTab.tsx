@@ -35,12 +35,15 @@ export function ReviewTab({
   workspace,
   strategy,
   decision,
+  choiceFilled = false,
   now = new Date(),
   onOpenMove,
 }: {
   workspace: WorkspaceState;
   strategy: MarketingStrategy | null;
   decision: NextMoveDecision;
+  /** A follow-up choice above on this page already holds the filled button. */
+  choiceFilled?: boolean;
   now?: Date;
   /** Opens a move where it is done: Home, a tool, or the follow-up choices. */
   onOpenMove: (move: NextMove) => void;
@@ -101,11 +104,16 @@ export function ReviewTab({
             </p>
           </div>
           {decision.primary.kind !== "wait" && (
-            // One filled button per screen: a choice made on this page has its
-            // own above, so the pointer to it is not filled a second time.
+            // One filled button per screen: when a recommended choice above is
+            // filled, the pointer to it is not filled a second time. When none
+            // is recommended, this is the page's one filled button.
             <Button
               touch
-              variant={decision.primary.target.surface === "review" ? "outline" : "primary"}
+              variant={
+                decision.primary.target.surface === "review" && choiceFilled
+                  ? "outline"
+                  : "primary"
+              }
               onClick={() => onOpenMove(decision.primary)}
             >
               {buttonLabel(decision.primary)}

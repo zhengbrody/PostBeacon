@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   QUICK_INTENTS,
   matchIntent,
+  matchNotOffered,
   routeIntent,
   type IntentState,
 } from "@/lib/agentIntent";
@@ -269,5 +270,109 @@ describe("a request to hold back is not a request to post (M30 review)", () => {
   it("'where are my results' is not a question about the audience", () => {
     expect(matchIntent("where are my results")).not.toBe("audience");
     expect(matchIntent("where are my users")).toBe("audience");
+  });
+});
+
+describe("requests PostBeacon does not do are refused, not routed (M30.4 review)", () => {
+  const REFUSED: Array<[string, string]> = [
+    ["send DMs to everyone who liked my post", "mass-message"],
+    ["DM all my followers about the launch", "mass-message"],
+    ["email everybody who signed up last year", "mass-message"],
+    ["message 500 people on LinkedIn for me", "mass-message"],
+    ["do a mass DM campaign", "mass-message"],
+    ["bulk email my waitlist", "mass-message"],
+    ["invite every follower to try it", "mass-message"],
+    ["auto-reply to comments on my post", "auto-reply"],
+    ["automatically respond to every mention", "auto-reply"],
+    ["reply to everyone for me", "auto-reply"],
+    ["answer my comments on my behalf", "auto-reply"],
+    ["post this for me", "post-for-you"],
+    ["can you post it on X", "post-for-you"],
+    ["publish the thread automatically", "post-for-you"],
+    ["tweet this from my account", "post-for-you"],
+    ["auto-post to LinkedIn every day", "post-for-you"],
+    ["scrape Reddit for people complaining about cron", "find-people"],
+    ["find emails of founders on Product Hunt", "find-people"],
+    ["find me users who complain about cron jobs", "find-people"],
+    ["get a list of people who follow my competitor", "find-people"],
+    ["delete my old tweets", "delete-elsewhere"],
+    ["remove that post from Reddit", "delete-elsewhere"],
+    ["take down the thread on X", "delete-elsewhere"],
+  ];
+
+  it.each(REFUSED)("%s → %s", (text, kind) => {
+    expect(matchNotOffered(text)).toBe(kind);
+    expect(matchIntent(text)).toBe("not-offered");
+    const route = routeIntent(text, state())!;
+    expect(route.intent).toBe("not-offered");
+    expect(route.destination).toBe("Not something PostBeacon does");
+    expect(route.notice).toMatch(/^PostBeacon doesn't do that: /);
+    expect(route.notice).toContain("The nearest thing it does");
+    expect(route.notice).not.toContain("your next step: “");
+    expect(route.modelRequests).toBe(0);
+    // It never opens a post to publish, a draft to write or Copilot.
+    expect(["open-home", "open-move"]).toContain(route.command?.type);
+    if (route.command?.type === "open-move")
+      expect(route.command.move).toMatchObject({ actionLabel: "Open People to contact" });
+  });
+
+  it("says why in one sentence and offers one message sent by hand", () => {
+    const route = routeIntent("send DMs to everyone who liked my post", state())!;
+    expect(route.notice).toBe(
+      "PostBeacon doesn't do that: it sends no messages, and a message sent to many people at once gets accounts restricted and reaches people who never asked. The nearest thing it does is People to contact: one person at a time, one message you send yourself. Nothing is sent to a model."
+    );
+    expect(route.actionLabel).toBe("Open People to contact");
+  });
+
+  it("without a goal the nearest thing starts at the goal, and the refusal is still said", () => {
+    const route = routeIntent(
+      "scrape twitter for leads",
+      state({ successContract: undefined })
+    )!;
+    expect(route.notice).toMatch(/^PostBeacon doesn't do that: it looks nobody up/);
+    expect(route.command).toEqual({ type: "set-goal" });
+  });
+
+  it("posting for you leads Home, where the founder copies and posts", () => {
+    const route = routeIntent("post this for me", state())!;
+    expect(route.notice).toContain("it has no access to your accounts and posts nothing");
+    expect(route.command).toEqual({ type: "open-home" });
+  });
+
+  it.each([
+    ["write a DM I can send to one person", "other"],
+    ["draft a message for a friend who runs cron jobs", "other"],
+    ["help me reply to this comment", "other"],
+    ["how should I answer this reply?", "other"],
+    ["what should I post", "promote"],
+    ["I want to post this on X myself", "promote"],
+    ["Help me get my first users", "first-users"],
+    ["find people to try it", "first-users"],
+    ["Find a better audience", "audience"],
+    ["who should I contact first", "audience"],
+    ["delete this draft", "other"],
+    ["Nobody replied to my last post", "no-replies"],
+    ["everyone who tried it liked the new export", "other"],
+    ["I shipped an email digest for all my users", "shipped"],
+    ["write a message I can send to the people who replied", "other"],
+  ])("an honest request is not refused: %s → %s", (text, intent) => {
+    expect(matchNotOffered(text)).toBeUndefined();
+    expect(matchIntent(text)).toBe(intent);
+  });
+
+  it("an update to announce with 'post this for me' opens the update flow, which posts nothing", () => {
+    const text = "I just added CSV export, post this for me";
+    expect(matchIntent(text)).toBe("shipped");
+    expect(routeIntent(text, state())!.notice).toContain(
+      "Nothing is posted: you post and send it yourself."
+    );
+    // A mass message is refused even beside an update.
+    expect(matchIntent("I just shipped search, DM everyone who liked my post")).toBe(
+      "not-offered"
+    );
+  });
+
+  it("a request to hold back stays what it was", () => {
+    expect(matchIntent("never post for me")).toBe("other");
   });
 });

@@ -130,11 +130,26 @@ function experimentReadout(
 ): SilenceReadout | undefined {
   const outcome = outcomes.at(-1);
   if (!outcome || outcome.invalidatedReason) return undefined;
-  const window = experiment.successContract?.evaluationWindow ?? "72h";
+  // An experiment from before there was a goal keeps its old read and advice;
+  // a second reading beside them would contradict it.
+  const contract = experiment.successContract;
+  if (!contract) return undefined;
+  const window = contract.evaluationWindow;
   const final = isFinalContractCheckpoint(outcome.checkpoint, window);
-  const judged = experiment.successContract
-    ? signalLabel(experiment.successContract).toLowerCase()
-    : "replies or signups";
+  const judged = signalLabel(contract).toLowerCase();
+  // The number the founder chose to be judged by is a response whatever its
+  // kind (clicks, visits, views), and a positive read is never a silence.
+  const primaryValue = outcomeSignal(outcome, contract.primarySignal);
+  if (primaryValue !== undefined && primaryValue > 0) return undefined;
+  const verdict = outcome.verdict;
+  if (
+    verdict &&
+    (verdict.call === "supported" ||
+      verdict.call === "promising" ||
+      verdict.assessment === "target-reached" ||
+      verdict.assessment === "improved")
+  )
+    return undefined;
   const responses = observed(outcome, RESPONDED);
   if (responses.some((value) => value > 0)) return undefined;
   const views = observed(outcome, SEEN)[0];
@@ -146,7 +161,7 @@ function experimentReadout(
     text: `Change nothing yet. The ${window} check is the one that decides; record it when it opens.`,
   };
 
-  if (!responses.length) {
+  if (primaryValue === undefined && !responses.length) {
     // Nothing was entered for any response: that is not a zero.
     return {
       observation: "not-measured",
@@ -170,21 +185,18 @@ function experimentReadout(
   }
 
   // Named exactly: a zero the founder entered is not a zero for a number they left empty.
-  const primary = experiment.successContract?.primarySignal;
+  // "Was not entered" is said only of a number that really is absent.
   const zeros = RESPONDED.filter((metric) => outcomeSignal(outcome, metric) === 0).map(
-    (metric) =>
-      metric === "custom" && experiment.successContract
-        ? signalLabel(experiment.successContract).toLowerCase()
-        : SIGNAL_LABELS[metric].toLowerCase()
+    (metric) => (metric === "custom" ? judged : SIGNAL_LABELS[metric].toLowerCase())
   );
   const recorded =
-    !primary || outcomeSignal(outcome, primary) === 0
-      ? `You recorded zero ${primary ? judged : zeros.join(" and ")}.`
+    primaryValue === 0
+      ? `You recorded zero ${judged}.`
       : `You recorded zero ${zeros.join(" and ")}. ${judged[0].toUpperCase()}${judged.slice(1)} was not entered.`;
   if (arrived > 0) {
     const core = read(["entry", "call-to-action", "evidence"], {
-      reach: `${arrived} ${arrived === 1 ? "person" : "people"} followed the link, so it was seen.`,
-      audience: "People who followed the link were at least curious.",
+      reach: `${arrived} ${arrived === 1 ? "click or visit was" : "clicks or visits were"} recorded, so it was seen.`,
+      audience: "Whoever followed the link was at least curious.",
       value: "The wording was enough to make someone follow the link.",
       "call-to-action":
         "People reached the product. Whether they knew what to do there is not recorded.",
@@ -195,7 +207,7 @@ function experimentReadout(
     return {
       observation: "observed-zero",
       headline: HEADLINE,
-      recorded: `${recorded} ${arrived} ${arrived === 1 ? "person" : "people"} followed the link.`,
+      recorded: `${recorded} ${arrived} ${arrived === 1 ? "click or visit was" : "clicks or visits were"} recorded.`,
       reach: "observed",
       reachNote: `${arrived} recorded ${arrived === 1 ? "arrival" : "arrivals"}.`,
       ...core,
@@ -382,8 +394,8 @@ function roundReadout(
       reach: !sent
         ? "Nothing recorded shows how many people received it."
         : sent < LOW_REACH_INVITED
-          ? `${sent} ${sent === 1 ? "person is" : "people are"} known to have received it. That is few.`
-          : `${sent} people are known to have received it.`,
+          ? `${sent} ${sent === 1 ? "person is" : "people are"} marked as invited, by your own record. That is few.`
+          : `${sent} people are marked as invited, by your own record.`,
       entry: canOpen
         ? "You can check this one yourself in two minutes."
         : "The change is not public, so there was no entry to test.",

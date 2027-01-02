@@ -27,7 +27,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@-73h"
     },
     {
       "id": "audience",
@@ -36,7 +36,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@-73h"
     },
     {
       "id": "f-stress",
@@ -44,7 +44,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@-73h"
     },
     {
       "id": "conversionGoal",
@@ -53,7 +53,7 @@
       "sourceType": "user",
       "status": "user-confirmed",
       "confidence": 1,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@-73h"
     },
     {
       "id": "f-pricing",
@@ -62,7 +62,7 @@
       "sourceType": "model",
       "status": "unknown",
       "confidence": 0,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@-73h"
     },
     {
       "id": "f-account",
@@ -71,7 +71,7 @@
       "sourceType": "model",
       "status": "unknown",
       "confidence": 0,
-      "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+      "lastVerifiedAt": "@-73h"
     }
   ],
   "analysisReceipt": null,
@@ -82,9 +82,9 @@
       {
         "platformId": "twitter",
         "platformName": "X / Twitter",
-        "score": 60,
-        "priority": "medium",
-        "rationale": "Chosen by the test scenario, not by a ranking. No audience size or reach is claimed.",
+        "score": 0,
+        "priority": "low",
+        "rationale": "Chosen by the test scenario, not by a ranking. No score was computed (it shows as 0), and no audience size or reach is claimed.",
         "angle": "Run one scenario on a sample portfolio and say what was missing.",
         "bestMove": "Post the three-part thread, then message people you already know.",
         "provenance": "inferred",
@@ -138,14 +138,14 @@
         "angle": "Run one scenario on a sample portfolio and say what was missing.",
         "variant": "What would a sharp market decline do to a portfolio?\nMindMarket now has an interactive portfolio stress test: choose a sample portfolio, adjust the market decline scenario, and run it.",
         "hypothesis": "Fictional test data: people who think about portfolio risk will run one scenario.",
-        "publishedAt": "2027-01-04T09:00:00.000Z",
+        "publishedAt": "@-73h",
         "status": "analyzed",
         "postIdx": 0,
         "outcomes": [
           {
             "id": "exp-silent-72h",
             "checkpoint": "72h",
-            "recordedAt": "2027-01-07T10:00:00.000Z",
+            "recordedAt": "@0h",
             "replies": 0,
             "custom": 0,
             "qualitativeFeedback": "Fictional test data: I observed zero replies. Views of the thread: not recorded.",
@@ -154,7 +154,7 @@
               "assessment": "insufficient",
               "reason": "Zero relevant people who tried the demo and gave feedback at 72h, and nothing recorded shows that anyone saw the post. That says nothing about the angle or about demand.",
               "advice": "Record what you can see on X / Twitter (views, upvotes, clicks or visits). If the reach cannot be known, send the same message to people you can reach directly before changing the angle.",
-              "decidedAt": "2027-01-07T10:00:00.000Z"
+              "decidedAt": "@0h"
             }
           }
         ],
@@ -177,7 +177,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@-73h"
             },
             {
               "id": "audience",
@@ -187,7 +187,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@-73h"
             },
             {
               "id": "f-stress",
@@ -197,7 +197,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@-73h"
             },
             {
               "id": "conversionGoal",
@@ -207,7 +207,7 @@
               "status": "user-confirmed",
               "sourceType": "user",
               "confidence": 1,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@-73h"
             },
             {
               "id": "f-pricing",
@@ -217,7 +217,7 @@
               "status": "unknown",
               "sourceType": "model",
               "confidence": 0,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@-73h"
             },
             {
               "id": "f-account",
@@ -227,7 +227,7 @@
               "status": "unknown",
               "sourceType": "model",
               "confidence": 0,
-              "lastVerifiedAt": "2027-01-04T09:00:00.000Z"
+              "lastVerifiedAt": "@-73h"
             }
           ],
           "draft": {
@@ -249,7 +249,7 @@
           "assessment": "insufficient",
           "reason": "Zero relevant people who tried the demo and gave feedback at 72h, and nothing recorded shows that anyone saw the post. That says nothing about the angle or about demand.",
           "advice": "Record what you can see on X / Twitter (views, upvotes, clicks or visits). If the reach cannot be known, send the same message to people you can reach directly before changing the angle.",
-          "decidedAt": "2027-01-07T10:00:00.000Z"
+          "decidedAt": "@0h"
         }
       }
     ],
