@@ -418,6 +418,16 @@ export interface Outcome {
     "post-removed" | "tracking-broken" | "wrong-audience" | "external-event" | "other";
   qualitativeFeedback?: string; // typed or pasted — comments, DMs, notes
   verdict?: ExperimentVerdict; // the contemporaneous read for THIS checkpoint
+  /** Present when this entry replaced an earlier one for the same scheduled
+   * checkpoint: the founder's correction, recorded rather than silent. */
+  correction?: OutcomeCorrection;
+}
+
+export interface OutcomeCorrection {
+  replacedAt: string; // ISO — when the correction was entered
+  previousRecordedAt: string; // ISO — when the first entry was made
+  previousCall?: VerdictCall; // the read the replaced entry had produced
+  count: number; // how many times this checkpoint was corrected
 }
 
 /** The code-computed read on an experiment (rule-based, explainable). */
