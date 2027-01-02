@@ -986,7 +986,8 @@ function ResultsWorkspace({
           activity={activity}
           onOpenTool={openTool}
           update={
-            tools.today.some((row) => row.id === "round")
+            // Read-only: there is nothing to start, so the entry is not offered.
+            !onRefused && tools.today.some((row) => row.id === "round")
               ? {
                   inProgress: Boolean(openRound),
                   onStart: (change) => {
@@ -1334,7 +1335,7 @@ export function ResultsView({ readOnly = false, ...props }: ResultsViewProps) {
       {refused && (
         <p
           role="status"
-          className="no-print sticky top-2 z-10 mb-4 rounded-md border border-amber-700/60 bg-amber-950 px-4 py-3 text-xs text-amber-200"
+          className="no-print sticky top-2 z-10 mb-4 rounded-md border border-amber-700/60 bg-amber-950 px-4 py-3 text-[13px] text-amber-200"
         >
           Nothing was changed. This project is read-only here: reload the page, then do that
           again.

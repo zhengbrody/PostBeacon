@@ -537,7 +537,7 @@ function AppFlow({
       )}
 
       {f.step === "input" && f.pendingDraft && !f.demo && (
-        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-2 px-4 py-3 text-xs">
+        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-2 px-4 py-3 text-[13px]">
           <span className="text-neutral-300">
             Pick up where you left off
             {f.pendingDraft.profile?.name ? ` — ${f.pendingDraft.profile.name}` : ""}?
@@ -555,7 +555,7 @@ function AppFlow({
 
       {/* In the workspace the example notice is part of the walkthrough strip. */}
       {f.demo && !inWorkspace && (
-        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-3 text-xs text-accent-200">
+        <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent-700/50 bg-accent-600/10 px-4 py-3 text-[13px] text-accent-200">
           <span>
             <span className="font-semibold">Fictional example · never saved.</span> This
             walkthrough makes no model calls and never posts anything.
@@ -567,7 +567,7 @@ function AppFlow({
       )}
 
       {f.availProviders.length === 0 && !f.demo && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-xs text-amber-300">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-[13px] text-amber-300">
           <span>
             {process.env.NODE_ENV === "development"
               ? "No model API key detected. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or DEEPSEEK_API_KEY to .env and restart — or explore the example plan."
@@ -582,7 +582,7 @@ function AppFlow({
       {f.readOnly && (
         <div
           role="alert"
-          className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-xs text-amber-300"
+          className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-950/60 px-4 py-3 text-[13px] text-amber-300"
         >
           <span>{NEWER_SCHEMA_MESSAGE}</span>
           <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
@@ -654,7 +654,7 @@ function AppFlow({
       )}
 
       {f.step === "strategy" && f.strategy && exampleNotice && (
-        <p role="note" className="no-print mb-4 text-xs text-neutral-400">
+        <p role="note" className="no-print mb-4 text-[13px] text-neutral-400">
           {exampleNotice}
         </p>
       )}

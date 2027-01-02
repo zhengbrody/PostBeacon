@@ -4,7 +4,7 @@ type OnSelect = (id: AppNavId) => void;
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="min-w-5 rounded-full bg-accent-600/20 px-1.5 text-center text-xs font-semibold text-accent-200">
+    <span className="min-w-5 rounded-full bg-accent-600/20 px-1.5 text-center text-[13px] font-semibold text-accent-200">
       <span className="sr-only">, </span>
       {value}
       <span className="sr-only"> waiting</span>
