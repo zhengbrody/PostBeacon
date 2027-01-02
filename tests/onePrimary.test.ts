@@ -328,3 +328,29 @@ describe("one <h1> per workspace surface (M30 review)", () => {
     expect(headings.map((node) => node.textContent)).toEqual([title]);
   });
 });
+
+describe("no control label under 13 px (M30 review)", () => {
+  const SMALL = /(^|\s)(text-xs|text-\[(9|10|11|12)px\])(\s|$)/;
+
+  it("the example strip's buttons and 'Compare'", async () => {
+    const twoDrafts = {
+      ...DEMO_PROJECT.result,
+      content: DEMO_PROJECT.result.content.map((c) =>
+        c.platformId === "twitter"
+          ? { ...c, posts: [c.posts[0], { ...c.posts[0], hook: "Why now?" }] }
+          : c
+      ),
+    };
+    const { container } = await show({ demo: true, result: twoDrafts }, "today");
+    const strip = container.querySelector('[aria-label="Example walkthrough"]');
+    const buttons = [
+      ...(strip?.querySelectorAll("button") ?? []),
+      ...[...container.querySelectorAll("button")].filter(
+        (node) => node.textContent === "Compare"
+      ),
+    ];
+    expect(buttons.length).toBeGreaterThanOrEqual(3);
+    expect(buttons.map((node) => node.textContent)).toContain("Compare");
+    for (const node of buttons) expect(node.className).not.toMatch(SMALL);
+  });
+});
