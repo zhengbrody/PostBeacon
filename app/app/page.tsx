@@ -534,7 +534,13 @@ function AppFlow({
         <DiagnoseStep
           f={f}
           profile={f.profile}
-          onBuildStrategy={() => guardHistory("strategy", () => void f.buildStrategy())}
+          // The example already holds its strategy: opening it keeps the
+          // walkthrough's promise that no step calls a model.
+          onBuildStrategy={() =>
+            f.demo && f.strategy
+              ? f.setStep("strategy")
+              : guardHistory("strategy", () => void f.buildStrategy())
+          }
           onReanalyze={(sources) =>
             guardHistory("analysis", () => void f.reanalyzeWithSources(sources))
           }

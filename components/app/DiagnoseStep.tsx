@@ -24,6 +24,45 @@ import {
 import type { EvidenceSourceInput, ProductProfile } from "@/lib/types";
 
 /**
+ * The page's one primary action. When it cannot proceed the reason is beside
+ * it, in words, without opening anything.
+ */
+export function DiagnoseActions({
+  blocker,
+  goal,
+  loading,
+  onStartOver,
+  onBuildStrategy,
+}: {
+  blocker: string | null;
+  goal?: string;
+  loading: boolean;
+  onStartOver: () => void;
+  onBuildStrategy: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <p
+        role={blocker ? "status" : undefined}
+        className={`min-w-0 flex-1 basis-56 text-sm ${
+          blocker ? "text-amber-300" : "text-neutral-400"
+        }`}
+      >
+        {blocker ?? `The strategy will optimize for ${goal}.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="ghost" touch onClick={onStartOver}>
+          ← Start over
+        </Button>
+        <Button touch onClick={onBuildStrategy} disabled={loading || Boolean(blocker)}>
+          Build focused strategy →
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * M29.2 Diagnose as one short page with one primary action: what was found,
  * any pending question, the goal, then "Build focused strategy". Everything
  * else is a closed row below the button whose status says what is inside.
@@ -42,7 +81,6 @@ export function DiagnoseStep({
   onBuildStrategy: () => void;
   onReanalyze: (sources: EvidenceSourceInput[]) => void;
 }) {
-  const blocker = strategyBlocker(profile);
   const tools = placeTools({
     hasProfile: true,
     hasGoal: Boolean(f.successContract),
@@ -97,24 +135,13 @@ export function DiagnoseStep({
         setPublisherVoice={(publisherVoice) => f.setProfile({ ...profile, publisherVoice })}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <p
-          role={blocker ? "status" : undefined}
-          className={`min-w-0 flex-1 basis-56 text-sm ${
-            blocker ? "text-amber-300" : "text-neutral-400"
-          }`}
-        >
-          {blocker ?? `The strategy will optimize for ${profile.conversionGoal}.`}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" touch onClick={f.reset}>
-            ← Start over
-          </Button>
-          <Button touch onClick={onBuildStrategy} disabled={f.loading || Boolean(blocker)}>
-            Build focused strategy →
-          </Button>
-        </div>
-      </div>
+      <DiagnoseActions
+        blocker={strategyBlocker(profile)}
+        goal={profile.conversionGoal}
+        loading={f.loading}
+        onStartOver={f.reset}
+        onBuildStrategy={onBuildStrategy}
+      />
 
       <div className="space-y-2 pt-2">
         <ToolDisclosure

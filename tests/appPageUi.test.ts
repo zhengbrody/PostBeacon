@@ -410,4 +410,37 @@ describe("/app: the one navigation", () => {
     expect(text()).toContain(DEMO_PROJECT.profile.name);
     expect(currentNav()).toBe("Today");
   });
+
+  it("keeps Diagnose to one primary button and closed rows, and builds the example without a request", async () => {
+    window.history.replaceState({}, "", "/app?demo=1");
+    await mount();
+    await settle(5000);
+    await act(async () => navButton("Setup").click());
+    const primary = [...container.querySelectorAll("button")].filter((item) =>
+      item.className.includes("bg-accent-600 text-white")
+    );
+    // Closed rows keep their tools mounted; only what is not hidden counts.
+    expect(
+      primary.filter((item) => !item.closest("[hidden]")).map((item) => item.textContent)
+    ).toEqual(["Build focused strategy →"]);
+    for (const row of [
+      "Edit the diagnosis",
+      "Review all evidence",
+      "This week's task",
+      "Update to invitation",
+      "People to contact",
+    ]) {
+      const toggle = button(row);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(
+        document.getElementById(toggle.getAttribute("aria-controls") ?? "")?.hidden
+      ).toBe(true);
+    }
+    const requests = vi.mocked(fetch).mock.calls.length;
+    await click("Build focused strategy");
+    expect(container.querySelector('[aria-current="step"]')?.textContent).toContain(
+      "Strategy"
+    );
+    expect(vi.mocked(fetch).mock.calls.length).toBe(requests);
+  });
 });
